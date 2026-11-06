@@ -1,0 +1,253 @@
+"""Pydantic models cho Topology DSL (apiVersion: cyberrange.io/v1).
+
+Đây là "hợp đồng dữ liệu" dùng chung giữa:
+  - Instructor (viết YAML)          -> docs/05-topology-dsl.md
+  - Orchestrator (dựng sandbox)     -> engine.py
+  - Backend (lưu Scenario, sinh challenge, chạy attack)
+  - Frontend (vẽ graph)             -> GET /sandboxes/{id}/topology
+
+Quy ước: field YAML dùng camelCase ở metadata, snake_case ở phần còn lại cho
+đơn giản (giữ nguyên tên Python). Mọi thay đổi schema phải cập nhật docs + test.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from enum import StrEnum
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+# Tên node/network: chữ thường, số, gạch ngang; ngắn để ghép vào tên container.
+NAME_RE = r"^[a-z][a-z0-9-]{0,19}$"
+IFACE_RE = r"^eth([1-9]|1[0-5])$"  # eth0 dành riêng (không dùng), tối đa 15 iface
+MEMORY_RE = re.compile(r"^\d+(\.\d+)?[kmg]$", re.IGNORECASE)
+
+MAX_NODES_PER_SANDBOX = 10  # spec 3.3: up to 10 nodes per student sandbox
+
+Name = Annotated[str, Field(pattern=NAME_RE)]
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+class NodeKind(StrEnum):
+    ROUTER = "router"  # FRRouting, ip_forward=1
+    HOST = "host"  # client/workstation Linux tối giản
+    SERVER = "server"  # dịch vụ mục tiêu (web, ssh, dns...)
+    ATTACKER = "attacker"  # nmap/hydra/hping3... nơi attack engine exec script
+    IDS = "ids"  # Suricata, nhận traffic mirror
+    TRAFFIC = "traffic"  # benign traffic generator
+    DESKTOP = "desktop"  # node có GUI (VNC) - tùy chọn, truy cập qua Guacamole
+
+
+class ConsoleType(StrEnum):
+    SHELL = "shell"  # xterm.js <-> WS <-> docker exec
+    VNC = "vnc"  # guacd -> VNC (stretch goal)
+    NONE = "none"
+
+
+# --------------------------------------------------------------------------- #
+# Metadata & defaults
+# --------------------------------------------------------------------------- #
+class Metadata(StrictModel):
+    name: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
+    title: str
+    description: str = ""
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    estimated_minutes: int = Field(default=60, alias="estimatedMinutes", ge=5, le=600)
+    tags: list[str] = []
+
+
+class Resources(StrictModel):
+    """Map trực tiếp sang cgroup v2 qua Docker (nano_cpus, mem_limit, pids_limit)."""
+
+    cpus: float = Field(default=0.25, gt=0, le=2.0)
+    memory: str = "128m"
+    pids: int = Field(default=256, ge=32, le=4096)
+
+    @field_validator("memory")
+    @classmethod
+    def _memory_fmt(cls, v: str) -> str:
+        if not MEMORY_RE.match(v):
+            raise ValueError("memory phải dạng <số><k|m|g>, ví dụ 128m")
+        return v.lower()
+
+
+class Defaults(StrictModel):
+    resources: Resources = Resources()
+
+
+# --------------------------------------------------------------------------- #
+# Networks & nodes
+# --------------------------------------------------------------------------- #
+class Network(StrictModel):
+    """Một L2 segment = một Linux bridge riêng của sandbox.
+
+    Link point-to-point giữa 2 router cũng là một Network có đúng 2 thành viên.
+    `subnet` chỉ dùng để validate IP của interface (không cấp DHCP).
+    """
+
+    name: Name
+    subnet: str | None = None
+    description: str = ""
+
+    @field_validator("subnet")
+    @classmethod
+    def _subnet(cls, v: str | None) -> str | None:
+        if v is not None:
+            ipaddress.ip_network(v, strict=True)
+        return v
+
+
+class Interface(StrictModel):
+    name: Annotated[str, Field(pattern=IFACE_RE)]
+    network: Name
+    ip: str | None = None  # CIDR, ví dụ 10.0.12.1/30. None = không cấu hình L3.
+
+    @field_validator("ip")
+    @classmethod
+    def _ip(cls, v: str | None) -> str | None:
+        if v is not None:
+            ipaddress.ip_interface(v)
+        return v
+
+
+class Route(StrictModel):
+    dst: str  # "default" hoặc CIDR
+    via: str
+
+    @field_validator("via")
+    @classmethod
+    def _via(cls, v: str) -> str:
+        ipaddress.ip_address(v)
+        return v
+
+
+class FileMount(StrictModel):
+    """Copy file từ thư mục scenario vào container (docker put_archive)."""
+
+    src: str  # đường dẫn tương đối so với file topology
+    dst: str  # đường dẫn tuyệt đối trong container
+    mode: str = "0644"
+
+
+class Console(StrictModel):
+    type: ConsoleType = ConsoleType.SHELL
+    shell: str = "/bin/sh"
+    user: str | None = None  # user trong container khi exec; None = default của image
+
+
+class Node(StrictModel):
+    name: Name
+    kind: NodeKind
+    image: str
+    resources: Resources | None = None
+    interfaces: list[Interface] = []
+    routes: list[Route] = []
+    files: list[FileMount] = []
+    exec: list[str] = Field(default=[], description="Lệnh chạy sau khi network đã sẵn sàng")
+    env: dict[str, str] = {}
+    console: Console = Console()
+    student_access: bool = True  # False = node ẩn khỏi student (vd: IDS, checker)
+
+
+# --------------------------------------------------------------------------- #
+# Monitoring / traffic / attacks / challenges
+# --------------------------------------------------------------------------- #
+class IdsConfig(StrictModel):
+    node: Name
+    networks: list[Name]  # các segment sẽ được mirror (tc mirred) sang IDS
+
+
+class Monitoring(StrictModel):
+    ids: IdsConfig | None = None
+
+
+class TrafficProfile(StrictModel):
+    name: Name
+    source: Name = Field(alias="from")
+    profile: Literal["http", "dns", "icmp", "ssh", "mixed"]
+    target: str  # IP hoặc hostname bên trong sandbox
+    rate: str = "1/s"
+    autostart: bool = True
+
+
+class AttackDef(StrictModel):
+    key: Name
+    title: str
+    source: Name = Field(alias="from")
+    script: str  # file trong images/attacker/scripts/
+    args: dict[str, str | int] = {}
+    mitre: str | None = None  # ví dụ T1046
+    timeout_seconds: int = Field(default=120, ge=5, le=1800)
+
+
+class FlagInjection(StrictModel):
+    node: Name
+    path: str  # file trong container chứa flag (flag sinh per-sandbox bằng HMAC)
+
+
+class FlagChallenge(StrictModel):
+    inject: FlagInjection
+
+
+class CheckKind(StrEnum):
+    PING = "ping"  # from -> target phải ping được
+    PING_BLOCKED = "ping_blocked"  # from -> target KHÔNG được ping
+    PORT_OPEN = "port_open"
+    PORT_CLOSED = "port_closed"
+    COMMAND = "command"  # exec trên node, so exit code / regex
+    FILE_CONTAINS = "file_contains"
+
+
+class CheckSpec(StrictModel):
+    kind: CheckKind
+    source: Name | None = Field(default=None, alias="from")
+    node: Name | None = None
+    target: str | None = None
+    port: int | None = Field(default=None, ge=1, le=65535)
+    protocol: Literal["tcp", "udp"] = "tcp"
+    command: str | None = None
+    path: str | None = None
+    expect_regex: str | None = None
+    expect_exit_code: int | None = 0
+
+
+class Challenge(StrictModel):
+    key: Name
+    title: str
+    description: str = ""
+    points: int = Field(ge=0, le=1000)
+    type: Literal["flag", "check"]
+    flag: FlagChallenge | None = None
+    check: CheckSpec | None = None
+    hints: list[str] = []
+
+
+# --------------------------------------------------------------------------- #
+# Root
+# --------------------------------------------------------------------------- #
+class Topology(StrictModel):
+    api_version: Literal["cyberrange.io/v1"] = Field(alias="apiVersion")
+    kind: Literal["Lab"]
+    metadata: Metadata
+    defaults: Defaults = Defaults()
+    networks: list[Network]
+    nodes: Annotated[list[Node], Field(min_length=1, max_length=MAX_NODES_PER_SANDBOX)]
+    monitoring: Monitoring = Monitoring()
+    traffic: list[TrafficProfile] = []
+    attacks: list[AttackDef] = []
+    challenges: list[Challenge] = []
+
+    # ---- helpers dùng chung --------------------------------------------- #
+    def node(self, name: str) -> Node:
+        return next(n for n in self.nodes if n.name == name)
+
+    def network(self, name: str) -> Network:
+        return next(n for n in self.networks if n.name == name)
+
+    def resources_for(self, node: Node) -> Resources:
+        return node.resources or self.defaults.resources

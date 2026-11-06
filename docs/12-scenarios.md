@@ -1,0 +1,66 @@
+# 12 — Kịch bản đào tạo (Training Scenarios)
+
+> Spec yêu cầu ≥ 2 scenario khác nhau. Owner: **D (SEC)**. Phần "Lời giải" chỉ dành cho instructor —
+> khi publish cho sinh viên, KHÔNG để lời giải trong repo public (chuyển sang file riêng không commit
+> hoặc repo private của GV). Ở đây để dàn ý cho nhóm.
+
+## Scenario 1 — WAF & SQL Injection Defense
+File: `topologies/scenario-01-waf-sqli/topology.yaml` · 5 node (đúng cấu hình benchmark)
+
+```
+attacker 10.10.1.66 ─┐                                 ┌─ webapp 10.10.2.10:5000 (Flask + SQLite, có SQLi)
+client   10.10.1.20 ─┼── dmz 10.10.1.0/24 ── waf ──────┤
+ids (mirror dmz) ────┘          10.10.1.10 / 10.10.2.1 └─ app-net 10.10.2.0/24
+```
+
+**Mục tiêu học tập**: hiểu SQLi (UNION-based); vận hành reverse proxy + ModSecurity/OWASP CRS;
+cân bằng giữa chặn tấn công và false positive; đọc alert IDS cho tấn công web.
+
+| Challenge | Loại | Điểm | Điều kiện |
+|---|---|---|---|
+| `sqli-flag` | flag | 200 | Lấy flag trong bảng `secrets` qua `/products?id=` |
+| `waf-blocks-sqli` | check | 300 | Payload `UNION SELECT` từ attacker nhận **HTTP 403** |
+| `legit-traffic-ok` | check | 100 | Client vẫn nhận **HTTP 200** với `/products?id=2` |
+
+**Attack có sẵn**: `recon-nmap` (T1046), `sqli-union` (T1190) → alert SID 9000004/9000005.
+
+**Lời giải (dàn ý)**: `1' UNION SELECT name,value,3 FROM secrets--` → flag. Trên `waf`: sửa
+`/etc/nginx/conf.d/default.conf`: `SecRuleEngine On` + include CRS setup → `nginx -s reload`.
+
+## Scenario 2 — OSPF Routing & Network Intrusion Detection
+File: `topologies/scenario-02-ospf-ids/topology.yaml` · 7 node
+
+```
+             10.0.12.0/30            10.0.23.0/30
+ lan-a ── r1 ─────────────── r2 ─────────────── r3 ── lan-b 10.20.2.0/24
+ h1 .10    \______________ 10.0.13.0/30 _______/       srv1 .10 (sshd, user yếu)
+ attacker .66                                           ids (mirror lan-b)
+```
+
+**Mục tiêu học tập**: cấu hình OSPF trên FRRouting (router-id, network, passive-interface,
+p2p); kiểm tra hội tụ; đọc alert Suricata để nhận diện brute-force; viết firewall có chọn lọc
+(chặn attacker, không chặn h1).
+
+| Challenge | Loại | Điểm | Điều kiện |
+|---|---|---|---|
+| `ospf-converged` | check | 200 | h1 ping được srv1 |
+| `ospf-r3-neighbors` | check | 100 | `show ip ospf neighbor` trên r3 có 2 dòng `Full` |
+| `block-attacker-ssh` | check | 200 | attacker → srv1:22 **đóng** |
+| `srv1-flag` | flag | 150 | đọc `/home/ops/flag.txt` qua SSH |
+
+**Attack có sẵn**: `ssh-bruteforce` (T1110.001, SID 9000002), `syn-flood` (T1498, SID 9000003),
+`recon-nmap` (T1046, SID 9000001).
+
+**Lời giải (dàn ý)**: trên r3 `vtysh` → `router ospf` / `ospf router-id 3.3.3.3` /
+`network 10.0.23.0/30 area 0` / `network 10.0.13.0/30 area 0` / `network 10.20.2.0/24 area 0` /
+`passive-interface eth3`; `interface eth1|eth2` → `ip ospf network point-to-point`.
+Firewall trên r3: `iptables -A FORWARD -s 10.20.1.66 -d 10.20.2.10 -p tcp --dport 22 -j DROP`.
+Credential `ops / summer2024` có trong wordlist → hydra tìm ra → ssh lấy flag.
+
+> Lưu ý thiết kế: check `block-attacker-ssh` sẽ PASS cả khi srv1 tắt sshd. Cải tiến (TODO SEC):
+> thêm check ẩn "h1 → srv1:22 vẫn mở" để buộc chặn có chọn lọc.
+
+## Ý tưởng scenario bổ sung (điểm cộng)
+- **BGP hijack** giữa 2 AS (FRR bgpd) — phát hiện & lọc prefix.
+- **DNS tunneling** — traffic generator + rule Suricata DNS.
+- **Lateral movement** — nhiều subnet, chia VLAN/ACL.

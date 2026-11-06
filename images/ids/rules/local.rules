@@ -1,0 +1,34 @@
+# Rule tự viết cho các attack trong scenario. SID 9000000+ dành cho lab.
+# Spec Step 7: "verifiable threat signature generation captured by IDS".
+
+# --- Recon: nmap SYN scan (nhiều SYN tới nhiều port trong thời gian ngắn) ---
+alert tcp any any -> $HOME_NET any (msg:"CR Recon - Possible Nmap SYN scan"; flags:S,12; \
+  threshold:type both, track by_src, count 50, seconds 5; classtype:attempted-recon; \
+  metadata:mitre_technique_id T1046; sid:9000001; rev:1;)
+
+# --- SSH brute force (nhiều kết nối mới tới port 22 từ cùng nguồn) ---
+alert tcp any any -> $HOME_NET 22 (msg:"CR Credential Access - SSH brute force"; flow:to_server; \
+  flags:S,12; threshold:type both, track by_src, count 10, seconds 30; \
+  classtype:attempted-admin; metadata:mitre_technique_id T1110.001; sid:9000002; rev:1;)
+
+# --- SYN flood ---
+alert tcp any any -> $HOME_NET any (msg:"CR Impact - SYN flood"; flags:S,12; \
+  threshold:type both, track by_dst, count 500, seconds 2; classtype:attempted-dos; \
+  metadata:mitre_technique_id T1498; sid:9000003; rev:1;)
+
+# --- SQL injection trong URI ---
+alert http any any -> $HOME_NET any (msg:"CR Initial Access - SQLi UNION SELECT in URI"; \
+  flow:established,to_server; http.uri; content:"union"; nocase; content:"select"; nocase; \
+  distance:0; classtype:web-application-attack; metadata:mitre_technique_id T1190; \
+  sid:9000004; rev:1;)
+
+alert http any any -> $HOME_NET any (msg:"CR Initial Access - SQLi tautology"; \
+  flow:established,to_server; http.uri; pcre:"/(%27|')\s*(or|%6f%72)\s*(%27|')?\d/Ui"; \
+  classtype:web-application-attack; sid:9000005; rev:1;)
+
+# --- ICMP sweep ---
+alert icmp any any -> $HOME_NET any (msg:"CR Recon - ICMP sweep"; itype:8; \
+  threshold:type both, track by_src, count 20, seconds 5; classtype:attempted-recon; \
+  sid:9000006; rev:1;)
+
+# TODO(SEC): thêm rule cho DNS tunneling / traffic bất thường nếu làm thêm scenario.

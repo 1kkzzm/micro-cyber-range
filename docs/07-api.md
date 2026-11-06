@@ -1,0 +1,100 @@
+# 07 — REST & WebSocket API
+
+> Spec đầy đủ (sinh từ code, CI đảm bảo luôn đồng bộ): [`docs/api/openapi.yaml`](api/openapi.yaml)
+> · Swagger UI khi chạy: `http://localhost:8080/docs` · Owner: **B (BE)**.
+
+## 1. Quy ước
+
+| Mục | Quy ước |
+|---|---|
+| Base path | `/api/v1` (REST), `/ws` (WebSocket) |
+| Auth | `Authorization: Bearer <access JWT>` (30'); refresh token 7 ngày qua `/auth/refresh` |
+| Swagger "Authorize" | dùng `/auth/token` (form) |
+| WS auth | `?ticket=` lấy từ `POST /auth/ws-ticket` (dùng 1 lần, sống 30 s) — tránh lộ JWT trong URL/log |
+| Định dạng | JSON UTF-8; riêng `/scenarios/validate`, `/scenarios/preview` nhận `text/plain` (YAML) |
+| Phân trang | `?limit=&offset=` → `{items, total, limit, offset}` |
+| Tác vụ dài | trả **202** + `{job_id}` hoặc resource ở trạng thái trung gian; tiến độ qua WS |
+| Lỗi | `{"detail": "..."}` hoặc `{"detail": [...]}`; 401 chưa đăng nhập, 403 sai role, 404, 409 xung đột trạng thái/trùng, 422 validate, 429 quota/rate-limit, **501 = endpoint còn TODO** |
+| Phiên bản OpenAPI | FastAPI sinh **3.1.0** (superset của 3.0, nullable dạng `anyOf: [.., null]`). Nếu GV bắt buộc 3.0, convert bằng `npx @apiture/openapi-down-convert` |
+
+## 2. RBAC
+
+| Role | Quyền |
+|---|---|
+| `student` | xem scenario được giao; tạo/điều khiển/xem **sandbox của mình**; terminal node `student_access=true`; nộp flag; xem scoreboard |
+| `instructor` | + CRUD scenario, giao bài, xem/điều khiển **mọi** sandbox, chạy attack/traffic, xem alert, chấm tay |
+| `admin` | + quản lý user, system stats, cleanup, audit log |
+
+## 3. Danh sách endpoint
+
+Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) — owner trong ngoặc.
+
+| Method | Path | Role | Mô tả | Trạng thái |
+|---|---|---|---|---|
+| GET | `/health`, `/health/ready` | public | probe | ✅ / 🔧 phần Redis (BE) |
+| POST | `/auth/login` | public | JSON login → TokenPair | ✅ |
+| POST | `/auth/token` | public | form login (Swagger) | ✅ |
+| POST | `/auth/refresh` | public | đổi refresh → cặp token mới | ✅ (rotate 🔧) |
+| GET | `/auth/me` | any | user hiện tại | ✅ |
+| POST | `/auth/ws-ticket` | any | vé mở WS | 🔧 BE W5 |
+| GET/POST | `/users` | admin | list (lọc role, q) / tạo | ✅ |
+| GET/PATCH/DELETE | `/users/{id}` | admin (GET: chính mình) | chi tiết / sửa / vô hiệu hóa | ✅ |
+| POST | `/scenarios/validate` | staff | validate YAML → lỗi chi tiết | ✅ |
+| POST | `/scenarios/preview` | staff | YAML → graph (chưa lưu) | ✅ |
+| GET/POST | `/scenarios` | any / staff | list theo quyền / tạo từ YAML | 🔧 BE W2 |
+| POST | `/scenarios/import` | staff | upload `.yaml`/`.zip` | 🔧 BE W2 |
+| GET/PUT/DELETE | `/scenarios/{id}` | any / staff | | 🔧 BE W2 |
+| GET | `/scenarios/{id}/graph` | any | graph tĩnh | 🔧 BE W3 |
+| GET/POST | `/assignments` | any / staff | | 🔧 BE W2 |
+| DELETE | `/assignments/{id}` | staff | | 🔧 BE W2 |
+| GET/POST | `/sandboxes` | any | list / tạo (202) | 🔧 BE W3 |
+| GET/DELETE | `/sandboxes/{id}` | owner, staff | chi tiết / destroy (202) | 🔧 BE W3 |
+| GET | `/sandboxes/{id}/topology` | owner, staff | graph + trạng thái node | 🔧 BE W3 |
+| POST | `/sandboxes/{id}/actions/{start\|stop\|reset}` | owner, staff | 202 | 🔧 BE W3–4 |
+| POST | `/sandboxes/{id}/nodes/{node}/actions/{start\|stop\|restart}` | owner, staff | 202 | 🔧 BE+INFRA W4 |
+| GET | `/sandboxes/{id}/attacks` | staff | catalog | 🔧 SEC W5 |
+| POST | `/sandboxes/{id}/attacks/{key}/run` | staff | 202 AttackRun | 🔧 SEC W6 |
+| GET | `/sandboxes/{id}/attack-runs` | staff | lịch sử | 🔧 SEC W6 |
+| POST | `/sandboxes/{id}/traffic/{profile}/{start\|stop}` | staff | | 🔧 SEC W5 |
+| GET | `/sandboxes/{id}/alerts` | owner, staff | alert Suricata | 🔧 SEC W6 |
+| GET | `/sandboxes/{id}/challenges` | owner, staff | trạng thái challenge | 🔧 BE W7 |
+| POST | `/sandboxes/{id}/submissions` | owner | nộp flag | 🔧 BE W7 |
+| POST | `/sandboxes/{id}/checks/run` | owner, staff | chạy check ngay | 🔧 BE W7 |
+| POST | `/sandboxes/{id}/grade` | staff | chấm tay | 🔧 BE W7 |
+| GET | `/scoreboard?scenario_id=` | any | leaderboard | 🔧 BE W7 |
+| GET | `/admin/system` | admin | CPU/RAM/sandbox | 🔧 INFRA W7 |
+| POST | `/admin/cleanup` | admin | dọn mồ côi | 🔧 INFRA W3 |
+| GET | `/admin/audit` | admin | audit log | 🔧 BE W7 |
+
+## 4. WebSocket
+
+### 4.1 `/ws/sandboxes/{id}/events?ticket=`
+Server → client, mỗi message 1 JSON có `type` và `ts` (ISO-8601):
+
+| `type` | Payload | Phát bởi |
+|---|---|---|
+| `provision.step` | `step`, `count` | engine |
+| `provision.done` / `provision.failed` | `seconds` | engine / worker |
+| `node.status` | `node`, `status` (`running\|stopped\|error\|…`) | engine / node_action |
+| `attack.output` | `run_id`, `line` | run_attack |
+| `attack.finished` | `run_id`, `exit_code` | run_attack |
+| `check.result` | `challenge`, `passed` | run_checks |
+| `ids.alert` | `signature`, `src_ip`, `dest_ip`, … | ingest_ids_alerts |
+| `sandbox.destroyed` | — | teardown |
+
+Client có thể gửi `"ping"` để giữ kết nối. Đóng với code `4401` = ticket sai/hết hạn, `4403` = không đủ quyền.
+
+### 4.2 `/ws/sandboxes/{id}/nodes/{node}/terminal?ticket=`
+- Client → server: **text** = phím gõ; JSON `{"type":"resize","cols":120,"rows":40}`.
+- Server → client: **binary** = output TTY thô.
+- Đóng `1011` khi exec lỗi; `4404` node không tồn tại; `4403` node `student_access=false` với student.
+
+### 4.3 `/ws/scoreboard?ticket=`
+`{"type":"score.updated","scenario_id":..., "user_id":..., "score":...}`
+
+## 5. Quy trình thay đổi API
+
+1. Sửa schema (`backend/app/schemas`) + route.
+2. `make openapi` → commit `docs/api/openapi.{json,yaml}`.
+3. `cd frontend && npm run gen:api` → commit `src/api/schema.d.ts`.
+4. CI fail nếu quên bước 2 hoặc 3.

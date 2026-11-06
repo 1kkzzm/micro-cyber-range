@@ -1,0 +1,37 @@
+# AppArmor profile cho container node trong sandbox (Step 9).
+# Load:   sudo apparmor_parser -r -W deploy/security/apparmor/cyberrange-node
+# Dùng:   security_opt=["apparmor=cyberrange-node"] (DockerRuntime.build_create_kwargs)
+#
+# Dựa trên docker-default, bổ sung các deny để giảm bề mặt container breakout.
+# TODO(SEC): kiểm thử với FRR (router) + Suricata (ids) trước khi bật mặc định.
+
+#include <tunables/global>
+
+profile cyberrange-node flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  network,
+  capability,
+  file,
+  umount,
+  signal (receive) peer=unconfined,
+  signal (send,receive) peer=cyberrange-node,
+
+  # Không mount, không đụng kernel/proc nhạy cảm
+  deny mount,
+  deny /sys/[^f]*/** wklx,
+  deny /sys/f[^s]*/** wklx,
+  deny /sys/fs/[^c]*/** wklx,
+  deny /sys/fs/c[^g]*/** wklx,
+  deny /sys/kernel/security/** rwklx,
+  deny @{PROC}/sys/kernel/** wklx,
+  deny @{PROC}/sysrq-trigger rwklx,
+  deny @{PROC}/kcore rwklx,
+  deny @{PROC}/kmem rwklx,
+  deny @{PROC}/mem rwklx,
+
+  # Cho phép sysctl mạng trong netns của chính container (router cần ip_forward)
+  @{PROC}/sys/net/** rw,
+
+  ptrace (trace,read,tracedby,readby) peer=cyberrange-node,
+}

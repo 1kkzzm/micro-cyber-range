@@ -1,0 +1,67 @@
+from httpx import AsyncClient
+
+
+async def test_health(client: AsyncClient):
+    r = await client.get("/api/v1/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok"}
+
+
+async def test_login_wrong_password(client: AsyncClient, admin_headers):
+    r = await client.post("/api/v1/auth/login", json={"username": "admin", "password": "nope"})
+    assert r.status_code == 401
+
+
+async def test_me(client: AsyncClient, student_headers):
+    r = await client.get("/api/v1/auth/me", headers=student_headers)
+    assert r.status_code == 200
+    assert r.json()["role"] == "student"
+
+
+async def test_protected_requires_token(client: AsyncClient):
+    r = await client.get("/api/v1/auth/me")
+    assert r.status_code == 401
+
+
+async def test_refresh_flow(client: AsyncClient, admin_headers):
+    r = await client.post("/api/v1/auth/login", json={"username": "admin", "password": "Passw0rd!"})
+    refresh = r.json()["refresh_token"]
+    r2 = await client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
+    assert r2.status_code == 200
+    # access token không được dùng làm refresh token
+    access = r.json()["access_token"]
+    r3 = await client.post("/api/v1/auth/refresh", json={"refresh_token": access})
+    assert r3.status_code == 401
+
+
+async def test_admin_crud_user(client: AsyncClient, admin_headers):
+    body = {
+        "username": "sv001",
+        "email": "sv001@uni.edu",
+        "password": "Secret123",
+        "role": "student",
+    }
+    r = await client.post("/api/v1/users", json=body, headers=admin_headers)
+    assert r.status_code == 201, r.text
+    uid = r.json()["id"]
+
+    r = await client.post("/api/v1/users", json=body, headers=admin_headers)
+    assert r.status_code == 409
+
+    r = await client.get("/api/v1/users?role=student", headers=admin_headers)
+    assert r.json()["total"] == 1
+
+    r = await client.patch(
+        f"/api/v1/users/{uid}", json={"full_name": "SV Một"}, headers=admin_headers
+    )
+    assert r.json()["full_name"] == "SV Một"
+
+    r = await client.delete(f"/api/v1/users/{uid}", headers=admin_headers)
+    assert r.status_code == 204
+    r = await client.get(f"/api/v1/users/{uid}", headers=admin_headers)
+    assert r.json()["is_active"] is False
+
+
+async def test_student_cannot_list_users(client: AsyncClient, student_headers):
+    r = await client.get("/api/v1/users", headers=student_headers)
+    assert r.status_code == 403

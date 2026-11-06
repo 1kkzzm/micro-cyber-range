@@ -1,0 +1,165 @@
+# Scenario 2: OSPF Routing & Network Intrusion Detection
+#
+#                 10.0.12.0/30            10.0.23.0/30
+#   lan-a ─ r1 ─────────────── r2 ───────────────── r3 ─ lan-b
+#  (h1,attacker) \_________ 10.0.13.0/30 ________/     (srv1, ids mirror)
+#
+# Mục tiêu học viên:
+#   1. r3 chưa cấu hình OSPF -> h1 không tới được srv1. Cấu hình OSPF area 0 trên r3.
+#   2. Attacker brute-force SSH srv1. Đọc alert Suricata, xác định IP tấn công.
+#   3. Viết rule nftables/iptables trên r3 chặn attacker -> srv1:22 nhưng h1 vẫn ping được.
+#   4. Lấy flag trên srv1 (SSH bằng credential yếu tìm được).
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: scenario-02-ospf-ids
+  title: "OSPF Routing & Network Intrusion Detection"
+  description: >
+    Hoàn thiện cấu hình OSPF trên mạng 3 router dùng FRRouting, phân tích cảnh
+    báo Suricata về tấn công brute-force SSH và áp dụng firewall để ngăn chặn.
+  difficulty: hard
+  estimatedMinutes: 120
+  tags: [ospf, frr, ids, suricata, firewall, ssh]
+
+defaults:
+  resources: { cpus: 0.25, memory: 96m, pids: 256 }
+
+networks:
+  - { name: lan-a, subnet: 10.20.1.0/24 }
+  - { name: lan-b, subnet: 10.20.2.0/24 }
+  - { name: p2p-r1-r2, subnet: 10.0.12.0/30 }
+  - { name: p2p-r2-r3, subnet: 10.0.23.0/30 }
+  - { name: p2p-r1-r3, subnet: 10.0.13.0/30 }
+
+nodes:
+  - name: r1
+    kind: router
+    image: cyberrange/router:latest
+    interfaces:
+      - { name: eth1, network: lan-a, ip: 10.20.1.1/24 }
+      - { name: eth2, network: p2p-r1-r2, ip: 10.0.12.1/30 }
+      - { name: eth3, network: p2p-r1-r3, ip: 10.0.13.1/30 }
+    files:
+      - { src: configs/r1/frr.conf, dst: /etc/frr/frr.conf }
+    exec: ["/usr/lib/frr/frrinit.sh restart"]
+    console: { type: shell, shell: /usr/bin/vtysh }
+
+  - name: r2
+    kind: router
+    image: cyberrange/router:latest
+    interfaces:
+      - { name: eth1, network: p2p-r1-r2, ip: 10.0.12.2/30 }
+      - { name: eth2, network: p2p-r2-r3, ip: 10.0.23.1/30 }
+    files:
+      - { src: configs/r2/frr.conf, dst: /etc/frr/frr.conf }
+    exec: ["/usr/lib/frr/frrinit.sh restart"]
+    console: { type: shell, shell: /usr/bin/vtysh }
+
+  - name: r3
+    kind: router
+    image: cyberrange/router:latest
+    interfaces:
+      - { name: eth1, network: p2p-r2-r3, ip: 10.0.23.2/30 }
+      - { name: eth2, network: p2p-r1-r3, ip: 10.0.13.2/30 }
+      - { name: eth3, network: lan-b, ip: 10.20.2.1/24 }
+    files:
+      - { src: configs/r3/frr.conf, dst: /etc/frr/frr.conf }
+    exec: ["/usr/lib/frr/frrinit.sh restart"]
+    console: { type: shell, shell: /bin/bash }
+
+  - name: h1
+    kind: host
+    image: cyberrange/host:latest
+    resources: { cpus: 0.1, memory: 48m, pids: 64 }
+    interfaces:
+      - { name: eth1, network: lan-a, ip: 10.20.1.10/24 }
+    routes: [{ dst: default, via: 10.20.1.1 }]
+
+  - name: attacker
+    kind: attacker
+    image: cyberrange/attacker:latest
+    resources: { cpus: 0.5, memory: 192m, pids: 256 }
+    interfaces:
+      - { name: eth1, network: lan-a, ip: 10.20.1.66/24 }
+    routes: [{ dst: default, via: 10.20.1.1 }]
+    console: { type: shell, shell: /bin/bash }
+
+  - name: srv1
+    kind: server
+    image: cyberrange/server:latest
+    interfaces:
+      - { name: eth1, network: lan-b, ip: 10.20.2.10/24 }
+    routes: [{ dst: default, via: 10.20.2.1 }]
+    env: { WEAK_USER: "ops", WEAK_PASS: "summer2024" }
+    student_access: false
+
+  - name: ids
+    kind: ids
+    image: cyberrange/ids:latest
+    resources: { cpus: 0.5, memory: 256m, pids: 256 }
+    interfaces:
+      - { name: eth1, network: lan-b }
+    console: { type: shell, shell: /bin/sh }
+
+monitoring:
+  ids:
+    node: ids
+    networks: [lan-b]
+
+traffic:
+  - name: h1-ping-srv
+    from: h1
+    profile: icmp
+    target: 10.20.2.10
+    rate: 1/s
+
+attacks:
+  - key: ssh-bruteforce
+    title: "Hydra SSH brute-force srv1"
+    from: attacker
+    script: hydra_ssh.sh
+    args: { target: 10.20.2.10, user: ops }
+    mitre: T1110.001
+  - key: syn-flood
+    title: "SYN flood (hping3) 20s"
+    from: attacker
+    script: syn_flood.sh
+    args: { target: 10.20.2.10, port: 22, seconds: 20 }
+    mitre: T1498
+  - key: recon-nmap
+    title: "Nmap SYN scan lan-b"
+    from: attacker
+    script: nmap_scan.sh
+    args: { target: 10.20.2.0/24, mode: syn }
+    mitre: T1046
+
+challenges:
+  - key: ospf-converged
+    title: "h1 tới được srv1 qua OSPF"
+    points: 200
+    type: check
+    check: { kind: ping, from: h1, target: 10.20.2.10 }
+
+  - key: ospf-r3-neighbors
+    title: "r3 có đủ 2 OSPF neighbor Full"
+    points: 100
+    type: check
+    check:
+      kind: command
+      node: r3
+      command: "vtysh -c 'show ip ospf neighbor' | grep -c Full"
+      expect_regex: "^2\\s*$"
+
+  - key: block-attacker-ssh
+    title: "Chặn attacker SSH tới srv1"
+    points: 200
+    type: check
+    check: { kind: port_closed, from: attacker, target: 10.20.2.10, port: 22 }
+
+  - key: srv1-flag
+    title: "Flag trên srv1"
+    points: 150
+    type: flag
+    flag:
+      inject: { node: srv1, path: /home/ops/flag.txt }
+    hints: ["Credential yếu xuất hiện trong alert/log brute-force."]

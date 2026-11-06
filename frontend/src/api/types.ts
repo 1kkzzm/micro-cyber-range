@@ -1,0 +1,37 @@
+/**
+ * Alias type từ schema.d.ts (sinh tự động bằng `npm run gen:api` từ docs/api/openapi.json).
+ * KHÔNG sửa tay schema.d.ts — đổi backend schema rồi chạy lại `make openapi && npm run gen:api`.
+ */
+import type { components } from "./schema";
+
+type S = components["schemas"];
+
+export type Role = S["UserRole"];
+export type User = S["UserOut"];
+export type TokenPair = S["TokenPair"];
+export type ScenarioSummary = S["ScenarioSummary"];
+export type Scenario = S["ScenarioOut"];
+export type ValidationResult = S["ValidationResult"];
+export type Sandbox = S["SandboxOut"];
+export type SandboxStatus = S["SandboxStatus"];
+export type TopologyGraph = S["TopologyGraph"];
+export type GraphNode = S["GraphNode"];
+export type GraphEdge = S["GraphEdge"];
+export type ChallengeStatus = S["ChallengeStatus"];
+export type SubmitResult = S["SubmitResult"];
+export type Leaderboard = S["Leaderboard"];
+export type AttackCatalogItem = S["AttackCatalogItem"];
+export type AttackRun = S["AttackRunOut"];
+export type IdsAlert = S["IdsAlertOut"];
+
+/** Event đẩy qua WS /ws/sandboxes/{id}/events (xem docs/07-api.md mục WebSocket). */
+export type SandboxEvent =
+  | { type: "node.status"; node: string; status: string; ts: string }
+  | { type: "provision.step"; step: string; count?: number; ts: string }
+  | { type: "provision.done"; seconds: number; ts: string }
+  | { type: "provision.failed"; ts: string }
+  | { type: "attack.output"; run_id: string; line: string; ts: string }
+  | { type: "attack.finished"; run_id: string; exit_code: number; ts: string }
+  | { type: "check.result"; challenge: string; passed: boolean; ts: string }
+  | { type: "ids.alert"; signature: string; src_ip: string; dest_ip: string; ts: string }
+  | { type: "sandbox.destroyed"; ts: string };

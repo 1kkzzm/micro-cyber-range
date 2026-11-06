@@ -1,0 +1,82 @@
+# 08 — Bảo mật, cô lập & hardening (Step 9)
+
+> Owner: **A (INFRA)** + **D (SEC)**. Nền tảng này **cố ý chạy mã tấn công** — nên mô hình
+> mối đe dọa phải coi **mọi thứ bên trong sandbox là thù địch**, kể cả sinh viên có root trong node.
+
+## 1. Ranh giới tin cậy
+
+```mermaid
+flowchart LR
+  subgraph U[Không tin cậy]
+    B[Trình duyệt sinh viên]
+    SB[Mọi container sandbox<br/>sinh viên có root bên trong]
+  end
+  subgraph T[Tin cậy một phần]
+    W[web/nginx] --> API[api — non-root, read-only, qua socket-proxy]
+  end
+  subgraph P[Đặc quyền]
+    WK[worker — root, host netns]
+    DE[Docker Engine]
+  end
+  B -->|JWT, RBAC| W
+  API -->|chỉ containers+exec| DE
+  WK --> DE
+  WK -->|netlink| SB
+  SB -.->|KHÔNG có đường mạng| T
+  SB -.->|KHÔNG có đường mạng| P
+```
+
+## 2. Mối đe dọa (STRIDE rút gọn) → biện pháp
+
+| # | Mối đe dọa | Biện pháp | Ở đâu |
+|---|---|---|---|
+| T1 | Sinh viên A tấn công sandbox sinh viên B | Bridge riêng, không IP host, `CR-FORWARD` | `docs/04` §5–6 |
+| T2 | Từ sandbox tấn công platform (API, DB, Redis) | Container `network_mode=none`; terminal qua `docker exec` (không có mạng quản lý); DB/Redis chỉ bind 127.0.0.1 | compose, runtime |
+| T3 | Container breakout ra host | `cap_drop: ALL` + cap tối thiểu theo kind; `no-new-privileges`; seccomp tùy biến; AppArmor `cyberrange-node`; không `--privileged`; không mount socket/host path | `docker_runtime.py`, `deploy/security/` |
+| T4 | DoS host (fork bomb, RAM, CPU, flood) | `pids_limit`, `mem_limit`=`memswap_limit`, `nano_cpus`; `syn_flood.sh` giới hạn 60 s + `--faster`; quota sandbox/người & toàn hệ thống | runtime, settings |
+| T5 | Lạm dụng API Docker qua `api` | `api` không có socket — dùng `docker-socket-proxy` (CONTAINERS, EXEC, INFO) | compose |
+| T6 | Leo thang quyền trong web (student → instructor) | RBAC bằng dependency `require_roles`; kiểm tra owner sandbox ở service; test RBAC | `api/deps.py`, tests |
+| T7 | Đánh cắp/chia sẻ flag | Flag HMAC theo sandbox; so sánh constant-time; rate-limit 10/phút; phát hiện flag của sandbox khác | `flag_service.py`, `scoring_service.py` |
+| T8 | Lộ JWT qua URL WebSocket | WS ticket dùng 1 lần, 30 s | `/auth/ws-ticket` |
+| T9 | Path traversal khi copy file scenario / zip-slip khi import | `resolve()` phải nằm trong `base_dir`; giới hạn 5 MB | engine, import |
+| T10 | Injection lệnh qua attack/check | Script name không chứa `/`; args truyền dạng list (`--k v`), không qua shell; check dùng `shlex.quote` | `attacks.py`, `checks.py` |
+| T11 | Lộ secret | `.env` sinh ngẫu nhiên bởi `setup.sh`, không commit; `detect-private-key` pre-commit | setup.sh |
+| T12 | Thiếu truy vết | `audit_logs` cho: login, sandbox.*, attack.run, terminal.open, integrity.flag_shared | services |
+
+## 3. Vì sao worker phải có đặc quyền — và cách khoanh vùng
+
+Tạo veth/bridge/tc/iptables trong **host netns** và đẩy interface vào netns container **bắt buộc**
+`CAP_NET_ADMIN` (+ `CAP_SYS_ADMIN` để `setns`, `CAP_SYS_PTRACE` để mở `/proc/<pid>/ns/net`).
+Không có cách làm rootless tương đương. Vì vậy:
+
+- **Chỉ duy nhất** worker có đặc quyền; nó **không mở cổng mạng nào** (chỉ kéo job từ Redis).
+- Input của worker là ID (sandbox, attack run) — dữ liệu thật đọc từ DB đã được API validate.
+- Mọi tên tài nguyên kernel sinh từ `naming.py` (regex-safe), không lấy chuỗi tự do từ người dùng.
+- Ghi trong báo cáo như một **trade-off có ý thức** (đúng tinh thần "non-root Docker execution":
+  API + mọi node sandbox đều non-root/giảm quyền).
+
+## 4. Hardening container node (mặc định trong `DockerRuntime.build_create_kwargs`)
+
+| Thiết lập | Giá trị |
+|---|---|
+| `network_mode` | `none` |
+| `cap_drop` | `ALL` |
+| `cap_add` | theo kind — router: NET_ADMIN, NET_RAW, NET_BIND_SERVICE, SYS_ADMIN (FRR) · host: NET_ADMIN, NET_RAW · server: + CHOWN, SETUID, SETGID, NET_BIND_SERVICE · attacker: NET_RAW, NET_ADMIN · ids: NET_RAW, NET_ADMIN, SYS_NICE |
+| `security_opt` | `no-new-privileges:true`, `seccomp=<node.json>` (W7), `apparmor=cyberrange-node` (W7) |
+| `mem_limit` = `memswap_limit` | theo DSL (không swap) |
+| `pids_limit` | theo DSL (mặc định 256) |
+| `init` | `true` (tini) |
+| Mount | không mount host path, không docker.sock |
+
+TODO(INFRA, W7): thử `read_only=True` + `tmpfs` cho IDS/traffic; user non-root cho node không cần
+root (webapp đã chạy `USER web`).
+
+## 5. Checklist nghiệm thu Step 9
+
+- [ ] `make isolation` → **PASS** (0 gói rò rỉ, có pcap làm bằng chứng)
+- [ ] Từ node attacker: không ping được `172.17.0.1`, IP LAN host, 8.8.8.8
+- [ ] Từ node bất kỳ: `cat /proc/1/cgroup`, `mount`, `insmod` bị chặn / vô hại
+- [ ] Fork bomb trong node → node chết, host & sandbox khác không ảnh hưởng
+- [ ] `docker inspect` mọi node: `CapDrop=[ALL]`, `NetworkMode=none`, `SecurityOpt` đủ
+- [ ] Coverage backend ≥ 70% (`fail_under = 70` trong `backend/pyproject.toml`)
+- [ ] RAM idle 1 sandbox 5 node + platform < 2.5 GB (`make bench`)

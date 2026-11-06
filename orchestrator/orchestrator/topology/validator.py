@@ -1,0 +1,132 @@
+"""Validate ngữ nghĩa (những gì pydantic không tự kiểm được).
+
+Mỗi rule là một hàm nhỏ `_rule_xxx(topo) -> list[str]` để dễ test riêng lẻ.
+Thêm rule mới: viết hàm + thêm vào RULES + viết test trong tests/test_validator.py.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from collections import Counter
+from collections.abc import Callable
+
+from .schema import NodeKind, Topology
+
+Rule = Callable[[Topology], list[str]]
+
+
+def _dupes(items: list[str]) -> list[str]:
+    return [k for k, c in Counter(items).items() if c > 1]
+
+
+def _rule_unique_names(t: Topology) -> list[str]:
+    errs = [f"Trùng tên node: {d}" for d in _dupes([n.name for n in t.nodes])]
+    errs += [f"Trùng tên network: {d}" for d in _dupes([n.name for n in t.networks])]
+    errs += [f"Trùng key challenge: {d}" for d in _dupes([c.key for c in t.challenges])]
+    errs += [f"Trùng key attack: {d}" for d in _dupes([a.key for a in t.attacks])]
+    return errs
+
+
+def _rule_interface_refs(t: Topology) -> list[str]:
+    nets = {n.name for n in t.networks}
+    errs: list[str] = []
+    for node in t.nodes:
+        for d in _dupes([i.name for i in node.interfaces]):
+            errs.append(f"Node {node.name}: trùng interface {d}")
+        for iface in node.interfaces:
+            if iface.network not in nets:
+                errs.append(
+                    f"Node {node.name}.{iface.name}: network '{iface.network}' không tồn tại"
+                )
+    return errs
+
+
+def _rule_ip_in_subnet_and_unique(t: Topology) -> list[str]:
+    """IP phải nằm trong subnet (nếu khai báo) và không trùng trong cùng network."""
+    errs: list[str] = []
+    seen: dict[str, dict[str, str]] = {}
+    subnets = {n.name: ipaddress.ip_network(n.subnet) for n in t.networks if n.subnet}
+    for node in t.nodes:
+        for iface in node.interfaces:
+            if iface.ip is None:
+                continue
+            ipi = ipaddress.ip_interface(iface.ip)
+            net = subnets.get(iface.network)
+            if net is not None and ipi.ip not in net:
+                errs.append(f"{node.name}.{iface.name}: {ipi.ip} không thuộc {net}")
+            owner = seen.setdefault(iface.network, {}).get(str(ipi.ip))
+            if owner:
+                errs.append(
+                    f"IP {ipi.ip} bị trùng giữa {owner} và {node.name} trên {iface.network}"
+                )
+            seen[iface.network][str(ipi.ip)] = node.name
+    return errs
+
+
+def _rule_node_refs(t: Topology) -> list[str]:
+    """Mọi tham chiếu tới node (traffic.from, attacks.from, checks...) phải tồn tại."""
+    names = {n.name for n in t.nodes}
+    errs: list[str] = []
+    for tr in t.traffic:
+        if tr.source not in names:
+            errs.append(f"traffic {tr.name}: node nguồn '{tr.source}' không tồn tại")
+    for atk in t.attacks:
+        if atk.source not in names:
+            errs.append(f"attack {atk.key}: node nguồn '{atk.source}' không tồn tại")
+        elif t.node(atk.source).kind != NodeKind.ATTACKER:
+            errs.append(f"attack {atk.key}: node '{atk.source}' phải có kind=attacker")
+    for ch in t.challenges:
+        if ch.flag and ch.flag.inject.node not in names:
+            errs.append(f"challenge {ch.key}: node inject '{ch.flag.inject.node}' không tồn tại")
+        if ch.check:
+            for ref in (ch.check.source, ch.check.node):
+                if ref and ref not in names:
+                    errs.append(f"challenge {ch.key}: node '{ref}' không tồn tại")
+    return errs
+
+
+def _rule_challenge_shape(t: Topology) -> list[str]:
+    errs: list[str] = []
+    for ch in t.challenges:
+        if ch.type == "flag" and ch.flag is None:
+            errs.append(f"challenge {ch.key}: type=flag cần khối 'flag'")
+        if ch.type == "check" and ch.check is None:
+            errs.append(f"challenge {ch.key}: type=check cần khối 'check'")
+    return errs
+
+
+def _rule_ids(t: Topology) -> list[str]:
+    ids = t.monitoring.ids
+    if ids is None:
+        return []
+    errs: list[str] = []
+    names = {n.name for n in t.nodes}
+    if ids.node not in names:
+        return [f"monitoring.ids.node '{ids.node}' không tồn tại"]
+    if t.node(ids.node).kind != NodeKind.IDS:
+        errs.append(f"monitoring.ids.node '{ids.node}' phải có kind=ids")
+    nets = {n.name for n in t.networks}
+    errs += [f"monitoring.ids.networks: '{n}' không tồn tại" for n in ids.networks if n not in nets]
+    return errs
+
+
+# TODO(BE): bổ sung các rule sau (mỗi rule 1 hàm + test):
+#   - _rule_router_has_two_ifaces: router nên có >= 2 interface (cảnh báo, không lỗi)
+#   - _rule_routes_reachable: route.via phải nằm trong subnet của 1 interface của node
+#   - _rule_resource_budget: tổng memory của mọi node <= 2.5g (mục tiêu benchmark RAM)
+#   - _rule_file_src_exists: FileMount.src tồn tại (cần base_dir -> truyền qua context)
+RULES: list[Rule] = [
+    _rule_unique_names,
+    _rule_interface_refs,
+    _rule_ip_in_subnet_and_unique,
+    _rule_node_refs,
+    _rule_challenge_shape,
+    _rule_ids,
+]
+
+
+def validate_semantics(topo: Topology) -> list[str]:
+    errors: list[str] = []
+    for rule in RULES:
+        errors.extend(rule(topo))
+    return errors

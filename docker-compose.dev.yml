@@ -1,0 +1,25 @@
+# Override cho phát triển:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#   - API hot-reload, mở port 8000 ra localhost
+#   - Frontend chạy ngoài Docker:  cd frontend && npm run dev  (Vite proxy /api,/ws -> :8000)
+services:
+  api:
+    environment:
+      CR_ENV: dev
+      CR_LOG_LEVEL: DEBUG
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"]
+    ports: ["127.0.0.1:8000:8000"]
+    read_only: false
+    volumes:
+      - ./backend/app:/srv/backend/app
+      - ./orchestrator/orchestrator:/srv/orchestrator/orchestrator
+      - ./topologies:/srv/topologies:ro
+
+  worker:
+    environment:
+      CR_ENV: dev
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./backend/app:/srv/backend/app
+      - ./orchestrator/orchestrator:/srv/orchestrator/orchestrator
+      - ./topologies:/srv/topologies:ro
+      - ./deploy/security/seccomp:/srv/seccomp:ro

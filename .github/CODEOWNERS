@@ -1,0 +1,15 @@
+# Thay @member-x bằng GitHub username thật của từng người (xem docs/02-project-plan.md).
+# Owner được tự động request review khi PR đụng vào vùng của mình.
+*                                   @member-a
+/orchestrator/                      @member-a
+/deploy/                            @member-a
+/setup.sh                           @member-a
+/backend/                           @member-b
+/docs/api/                          @member-b
+/frontend/                          @member-c
+/images/                            @member-d
+/topologies/                        @member-d
+/scripts/bench_*                    @member-d
+/scripts/test_isolation.sh          @member-d
+/tests/e2e/                         @member-d
+/docs/report/                       @member-d

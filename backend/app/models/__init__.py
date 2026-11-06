@@ -1,0 +1,28 @@
+"""Import tất cả model để Alembic autogenerate thấy đầy đủ metadata."""
+
+from .activity import AttackRun, AuditLog, IdsAlert
+from .enums import AwardSource, ChallengeType, JobStatus, SandboxStatus, UserRole
+from .sandbox import Sandbox, SandboxNode
+from .scenario import Assignment, Challenge, Scenario
+from .scoring import Award, CheckResult, Submission
+from .user import User
+
+__all__ = [
+    "Assignment",
+    "AttackRun",
+    "AuditLog",
+    "Award",
+    "AwardSource",
+    "Challenge",
+    "ChallengeType",
+    "CheckResult",
+    "IdsAlert",
+    "JobStatus",
+    "Sandbox",
+    "SandboxNode",
+    "SandboxStatus",
+    "Scenario",
+    "Submission",
+    "User",
+    "UserRole",
+]

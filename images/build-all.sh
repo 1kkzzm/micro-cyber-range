@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Build toàn bộ image node của sandbox. setup.sh gọi script này.
+#   ./images/build-all.sh            # build tất cả
+#   ./images/build-all.sh router ids # build một số
+set -euo pipefail
+cd "$(dirname "$0")"
+ALL=(router host server attacker traffic ids webapp waf)
+TARGETS=("${@:-${ALL[@]}}")
+for img in "${TARGETS[@]}"; do
+  echo "==> cyberrange/${img}:latest"
+  docker build -q -t "cyberrange/${img}:latest" "./${img}"
+done
+docker images "cyberrange/*" --format 'table {{.Repository}}\t{{.Size}}'

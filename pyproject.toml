@@ -1,0 +1,28 @@
+# uv workspace: một lockfile chung cho backend + orchestrator.
+#   uv sync --all-packages        # cài tất cả
+#   uv run pytest backend/tests   # chạy test backend
+[tool.uv.workspace]
+members = ["backend", "orchestrator"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["backend/alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
+ignore = [
+    "S101",  # assert trong test
+    "S104",  # bind 0.0.0.0 trong container là chủ ý
+    "B008",  # FastAPI Depends() trong default arg
+    "E501",  # ruff format lo độ dài code; comment/TODO dài được phép
+    "S105", "S107",  # false positive với token_type="access"/"bearer"; secret thật lấy từ env
+    "S603", "S607",  # gọi iptables/ip có chủ đích với tham số đã kiểm soát
+    "S604",  # tham số tên `shell` (đường dẫn shell trong container), không phải shell=True
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S105", "S106"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "orchestrator"]

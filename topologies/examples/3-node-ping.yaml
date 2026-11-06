@@ -1,0 +1,55 @@
+# Topology tối thiểu cho checkpoint tuần 4 (v0.5-alpha):
+# "parse YAML và spawn 3-node network có ping connectivity".
+#
+#   h1 (10.0.1.10) ── lan1 ── r1 ── lan2 ── h2 (10.0.2.10)
+#
+# Kiểm tra: crange exec <id> h1 -- ping -c3 10.0.2.10
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: example-3-node-ping
+  title: "3-node ping (checkpoint W4)"
+  description: Hai host ở hai subnet khác nhau, nối qua một router tĩnh.
+  difficulty: easy
+  estimatedMinutes: 10
+  tags: [routing, basic]
+
+defaults:
+  resources: { cpus: 0.25, memory: 64m, pids: 128 }
+
+networks:
+  - { name: lan1, subnet: 10.0.1.0/24 }
+  - { name: lan2, subnet: 10.0.2.0/24 }
+
+nodes:
+  - name: h1
+    kind: host
+    image: cyberrange/host:latest
+    interfaces:
+      - { name: eth1, network: lan1, ip: 10.0.1.10/24 }
+    routes:
+      - { dst: default, via: 10.0.1.1 }
+
+  - name: r1
+    kind: router
+    image: cyberrange/router:latest
+    resources: { cpus: 0.25, memory: 128m, pids: 256 }
+    interfaces:
+      - { name: eth1, network: lan1, ip: 10.0.1.1/24 }
+      - { name: eth2, network: lan2, ip: 10.0.2.1/24 }
+    console: { type: shell, shell: /usr/bin/vtysh }
+
+  - name: h2
+    kind: host
+    image: cyberrange/host:latest
+    interfaces:
+      - { name: eth1, network: lan2, ip: 10.0.2.10/24 }
+    routes:
+      - { dst: default, via: 10.0.2.1 }
+
+challenges:
+  - key: h1-reach-h2
+    title: "h1 ping được h2"
+    points: 10
+    type: check
+    check: { kind: ping, from: h1, target: 10.0.2.10 }

@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend + Orchestrator
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { enable-cache: true }
+      - run: uv sync --all-packages --frozen
+      - name: Lint
+        run: |
+          uv run ruff check backend orchestrator scripts
+          uv run ruff format --check backend orchestrator scripts
+      - name: Test orchestrator (unit)
+        run: uv run --package cyberrange-orchestrator pytest orchestrator/tests -q
+      - name: Test backend (coverage)
+        working-directory: backend
+        run: uv run pytest -q
+      - name: OpenAPI spec đồng bộ với code
+        run: |
+          uv run python scripts/export_openapi.py
+          git diff --exit-code docs/api/ || (echo "::error::Chạy 'make openapi' và commit docs/api/"; exit 1)
+      - name: Validate topology mẫu
+        run: for f in topologies/*/topology.yaml topologies/examples/*.yaml; do uv run crange validate "$f"; done
+      - uses: actions/upload-artifact@v4
+        with: { name: backend-coverage, path: backend/coverage.xml }
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - name: API types đồng bộ với OpenAPI
+        run: npm run gen:api && git diff --exit-code src/api/schema.d.ts
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm test -- --run
+      - run: npm run build
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-24.04
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose config hợp lệ
+        run: |
+          cp .env.example .env
+          docker compose config -q
+      - name: Build service images
+        run: docker compose build api web
+      - name: Build node images
+        run: ./images/build-all.sh host router attacker

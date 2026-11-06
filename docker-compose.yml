@@ -1,0 +1,125 @@
+# Micro Cyber Range — single-node deployment (Ubuntu 22.04/24.04, Docker >= 24, Compose >= 2.20)
+#
+#   ./setup.sh                 # cách khuyến nghị: kiểm tra host, sinh .env, build, migrate, seed
+#   docker compose up -d       # nếu đã setup
+#
+# Sơ đồ:
+#   browser ──► web (nginx: SPA + reverse proxy) ──► api (FastAPI) ──► postgres / redis
+#                                                     │  └──► docker-proxy (chỉ containers+exec)
+#   worker (Celery, host netns, root) ◄── redis ──────┘
+#      └──► Docker Engine + netlink (bridge/veth/tc/iptables) ──► sandbox containers
+name: cyberrange
+
+x-backend-env: &backend-env
+  CR_ENV: ${CR_ENV:-prod}
+  CR_LOG_LEVEL: ${CR_LOG_LEVEL:-INFO}
+  CR_JWT_SECRET: ${CR_JWT_SECRET:?Chạy ./setup.sh hoặc đặt CR_JWT_SECRET trong .env}
+  CR_FLAG_SECRET: ${CR_FLAG_SECRET:?Chạy ./setup.sh hoặc đặt CR_FLAG_SECRET trong .env}
+  CR_BOOTSTRAP_ADMIN_PASSWORD: ${CR_BOOTSTRAP_ADMIN_PASSWORD:-}
+  CR_NETWORK_DRIVER: ${CR_NETWORK_DRIVER:-linux-bridge}
+  CR_TOPOLOGIES_DIR: /srv/topologies
+  CR_SANDBOX_TTL_MINUTES: ${CR_SANDBOX_TTL_MINUTES:-180}
+  CR_MAX_ACTIVE_SANDBOXES_TOTAL: ${CR_MAX_ACTIVE_SANDBOXES_TOTAL:-4}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cyberrange
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Đặt POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: cyberrange
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5432:5432"]   # worker (host netns) cần truy cập qua localhost
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cyberrange"]
+      interval: 5s
+      retries: 10
+    mem_limit: 256m
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=50"]
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb"]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+    mem_limit: 96m
+
+  # API không được đụng thẳng /var/run/docker.sock: proxy chỉ mở containers + exec.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      EXEC: 1
+      POST: 1
+      INFO: 1
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    mem_limit: 32m
+
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    image: cyberrange/backend:latest
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      CR_DATABASE_URL: postgresql+psycopg://cyberrange:${POSTGRES_PASSWORD}@postgres:5432/cyberrange
+      CR_REDIS_URL: redis://redis:6379/0
+      DOCKER_HOST: tcp://docker-proxy:2375
+    volumes: ["./topologies:/srv/topologies:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 10s
+
+  # Thành phần ĐẶC QUYỀN duy nhất: tạo bridge/veth/tc/iptables trên host netns.
+  # Xem docs/08-security.md (Threat model) để hiểu vì sao và cách giới hạn.
+  worker:
+    image: cyberrange/backend:latest
+    restart: unless-stopped
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "provision,attacks,scoring",
+              "-B", "-c", "4", "--loglevel=INFO", "-s", "/tmp/celerybeat-schedule"]
+    user: root
+    network_mode: host
+    pid: host
+    cap_add: [NET_ADMIN, SYS_ADMIN, SYS_PTRACE]
+    security_opt: ["apparmor=unconfined"]
+    environment:
+      <<: *backend-env
+      CR_DATABASE_URL: postgresql+psycopg://cyberrange:${POSTGRES_PASSWORD}@127.0.0.1:5432/cyberrange
+      CR_REDIS_URL: redis://127.0.0.1:6379/0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./topologies:/srv/topologies:ro
+      - ./deploy/security/seccomp:/srv/seccomp:ro
+    depends_on:
+      api: { condition: service_healthy }
+    mem_limit: 384m
+
+  web:
+    build: { context: ., dockerfile: frontend/Dockerfile }
+    image: cyberrange/web:latest
+    restart: unless-stopped
+    ports: ["${CR_HTTP_PORT:-8080}:80"]
+    depends_on: [api]
+    mem_limit: 32m
+
+  # (Tùy chọn) GUI qua VNC cho node kind=desktop. Bật: docker compose --profile gui up -d
+  guacd:
+    image: guacamole/guacd:1.5.5
+    profiles: ["gui"]
+    restart: unless-stopped
+    mem_limit: 128m
+
+volumes:
+  pgdata:

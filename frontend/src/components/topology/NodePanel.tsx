@@ -1,0 +1,72 @@
+import { Play, RotateCcw, Square, TerminalSquare } from "lucide-react";
+import { useNodeAction } from "../../api/hooks";
+import type { GraphNode } from "../../api/types";
+import ApiErrorBox from "../ApiErrorBox";
+import { KIND_STYLE, STATUS_COLOR } from "./graphStyle";
+
+/** Interactive Node Control Panel (Step 5): Start / Stop / Restart / Shell. */
+export default function NodePanel({
+  sandboxId,
+  node,
+  onOpenShell,
+}: {
+  sandboxId: string;
+  node: GraphNode;
+  onOpenShell: (node: string) => void;
+}) {
+  const action = useNodeAction(sandboxId);
+  const status = node.status ?? "unknown";
+  return (
+    <div className="card space-y-3">
+      <div className="flex items-center justify-between">
+        <div>
+          <div className="text-lg font-semibold">{node.label}</div>
+          <div className="text-xs" style={{ color: KIND_STYLE[node.kind]?.color }}>
+            {node.kind}
+          </div>
+        </div>
+        <span
+          className="rounded-full px-2 py-0.5 text-xs"
+          style={{ background: `${STATUS_COLOR[status]}33`, color: STATUS_COLOR[status] }}
+        >
+          {status}
+        </span>
+      </div>
+
+      <table className="w-full text-xs">
+        <tbody>
+          {(node.interfaces ?? []).map((i) => (
+            <tr key={String(i.name)} className="border-t border-slate-800">
+              <td className="py-1 font-mono">{String(i.name)}</td>
+              <td className="font-mono text-cyan-300">{String(i.ip ?? "—")}</td>
+              <td className="text-slate-500">{String(i.network)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          className="btn-primary"
+          disabled={!node.accessible || node.console === "none"}
+          onClick={() => onOpenShell(node.id)}
+        >
+          <TerminalSquare size={14} /> Shell
+        </button>
+        <button className="btn-ghost" onClick={() => action.mutate({ node: node.id, action: "start" })}>
+          <Play size={14} /> Start
+        </button>
+        <button className="btn-ghost" onClick={() => action.mutate({ node: node.id, action: "stop" })}>
+          <Square size={14} /> Stop
+        </button>
+        <button
+          className="btn-ghost"
+          onClick={() => action.mutate({ node: node.id, action: "restart" })}
+        >
+          <RotateCcw size={14} /> Restart
+        </button>
+      </div>
+      <ApiErrorBox error={action.error} />
+    </div>
+  );
+}

@@ -1,0 +1,57 @@
+%YAML 1.1
+---
+# Cấu hình Suricata tối giản cho lab (tối ưu RAM). TODO(SEC): tinh chỉnh & đo RAM ở tuần 7.
+vars:
+  address-groups:
+    HOME_NET: "[10.0.0.0/8]"
+    EXTERNAL_NET: "any"
+  port-groups:
+    HTTP_PORTS: "80"
+    SSH_PORTS: "22"
+
+default-log-dir: /var/log/suricata/
+
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      types:
+        - alert:
+            payload-printable: yes
+            http-body-printable: yes
+        - http
+        - ssh
+        - flow
+
+af-packet:
+  - interface: default
+    threads: 1
+    cluster-type: cluster_flow
+    defrag: yes
+
+detect:
+  profile: low
+  sgh-mpm-context: single
+
+app-layer:
+  protocols:
+    http: { enabled: yes }
+    ssh: { enabled: yes }
+    dns: { tcp: { enabled: yes }, udp: { enabled: yes } }
+    tls: { enabled: yes }
+
+stream:
+  memcap: 32mb
+flow:
+  memcap: 32mb
+  hash-size: 16384
+defrag:
+  memcap: 16mb
+
+default-rule-path: /etc/suricata/rules
+rule-files:
+  - local.rules
+
+classification-file: /etc/suricata/classification.config
+reference-config-file: /etc/suricata/reference.config

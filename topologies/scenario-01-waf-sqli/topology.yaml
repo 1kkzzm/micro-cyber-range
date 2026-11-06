@@ -1,0 +1,136 @@
+# Scenario 1: Web Application Firewall & SQL Injection Defense
+#
+#   attacker ─┐                          ┌─ webapp (Flask + SQLite, có lỗ hổng SQLi)
+#             ├── dmz ── waf (nginx+ModSecurity) ── app-net
+#   client ───┘   │
+#                 └──(mirror)──► ids (Suricata)
+#
+# Mục tiêu học viên:
+#   1. Khai thác SQLi để lấy flag (hiểu lỗ hổng).
+#   2. Bật ModSecurity + OWASP CRS ở chế độ blocking trên `waf` để chặn SQLi.
+#   3. Đảm bảo traffic hợp lệ của `client` vẫn đi qua được (không chặn nhầm).
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: scenario-01-waf-sqli
+  title: "WAF & SQL Injection Defense"
+  description: >
+    Khai thác lỗ hổng SQL injection trên ứng dụng web nội bộ, sau đó cấu hình
+    ModSecurity/OWASP CRS trên reverse proxy để chặn tấn công mà không làm gián
+    đoạn người dùng hợp lệ. Suricata giám sát segment DMZ.
+  difficulty: medium
+  estimatedMinutes: 90
+  tags: [web, waf, sqli, modsecurity, ids]
+
+defaults:
+  resources: { cpus: 0.25, memory: 128m, pids: 256 }
+
+networks:
+  - { name: dmz, subnet: 10.10.1.0/24, description: "Vùng public trước WAF" }
+  - { name: app-net, subnet: 10.10.2.0/24, description: "Mạng nội bộ ứng dụng" }
+
+nodes:
+  - name: attacker
+    kind: attacker
+    image: cyberrange/attacker:latest
+    resources: { cpus: 0.5, memory: 256m, pids: 256 }
+    interfaces:
+      - { name: eth1, network: dmz, ip: 10.10.1.66/24 }
+    console: { type: shell, shell: /bin/bash }
+
+  - name: client
+    kind: traffic
+    image: cyberrange/traffic:latest
+    resources: { cpus: 0.1, memory: 64m, pids: 64 }
+    interfaces:
+      - { name: eth1, network: dmz, ip: 10.10.1.20/24 }
+    student_access: false
+
+  - name: waf
+    kind: server
+    image: cyberrange/waf:latest
+    interfaces:
+      - { name: eth1, network: dmz, ip: 10.10.1.10/24 }
+      - { name: eth2, network: app-net, ip: 10.10.2.1/24 }
+    files:
+      - { src: configs/waf-default.conf, dst: /etc/nginx/conf.d/default.conf }
+    exec:
+      - "nginx -s reload || true"
+    console: { type: shell, shell: /bin/sh }
+
+  - name: webapp
+    kind: server
+    image: cyberrange/webapp:latest
+    interfaces:
+      - { name: eth1, network: app-net, ip: 10.10.2.10/24 }
+    routes:
+      - { dst: default, via: 10.10.2.1 }
+    student_access: false
+
+  - name: ids
+    kind: ids
+    image: cyberrange/ids:latest
+    resources: { cpus: 0.5, memory: 256m, pids: 256 }
+    interfaces:
+      - { name: eth1, network: dmz }   # không IP: chỉ nhận mirror
+    console: { type: shell, shell: /bin/sh }
+
+monitoring:
+  ids:
+    node: ids
+    networks: [dmz]
+
+traffic:
+  - name: browse-shop
+    from: client
+    profile: http
+    target: http://10.10.1.10/
+    rate: 2/s
+
+attacks:
+  - key: recon-nmap
+    title: "Nmap service scan DMZ"
+    from: attacker
+    script: nmap_scan.sh
+    args: { target: 10.10.1.0/24, mode: service }
+    mitre: T1046
+  - key: sqli-union
+    title: "SQLi UNION-based dump"
+    from: attacker
+    script: sqli_probe.sh
+    args: { url: "http://10.10.1.10/products" }
+    mitre: T1190
+
+challenges:
+  - key: sqli-flag
+    title: "Lấy flag bằng SQL injection"
+    description: "Bảng `secrets` chứa flag. Tìm tham số dễ tổn thương trên /products."
+    points: 200
+    type: flag
+    flag:
+      inject: { node: webapp, path: /app/data/flag.txt }
+    hints:
+      - "Thử thêm dấu nháy đơn vào tham số id."
+      - "UNION SELECT cần đúng số cột."
+
+  - key: waf-blocks-sqli
+    title: "WAF chặn được SQLi (HTTP 403)"
+    points: 300
+    type: check
+    check:
+      kind: command
+      node: attacker
+      command: >-
+        curl -s -o /dev/null -w '%{http_code}'
+        "http://10.10.1.10/products?id=1%27%20UNION%20SELECT%201,2,3--"
+      expect_regex: "^403$"
+
+  - key: legit-traffic-ok
+    title: "Người dùng hợp lệ vẫn truy cập được"
+    points: 100
+    type: check
+    check:
+      kind: command
+      node: client
+      command: "curl -s -o /dev/null -w '%{http_code}' http://10.10.1.10/products?id=2"
+      expect_regex: "^200$"
