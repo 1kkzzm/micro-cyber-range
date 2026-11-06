@@ -138,11 +138,11 @@ monitoring:
 subnet; IP trùng trong cùng network; tham chiếu node không tồn tại; attack phải từ node
 `attacker`; challenge `flag/check` thiếu khối tương ứng; IDS node phải `kind: ids`.
 
-TODO(BE) — xem `validator.py`: router nên có ≥ 2 interface; `route.via` phải nằm trong subnet
+TODO(LAB) — xem `validator.py`: router nên có ≥ 2 interface; `route.via` phải nằm trong subnet
 của một interface; tổng memory ≤ 2.5g; `files[].src` tồn tại.
 
 ## 11. Ví dụ
 
-- `topologies/examples/3-node-ping.yaml` — tối thiểu (checkpoint tuần 4)
+- `topologies/examples/3-node-ping.yaml` — tối thiểu (checkpoint giữa kỳ v0.5-alpha)
 - `topologies/scenario-01-waf-sqli/topology.yaml` — 5 node, WAF + SQLi + IDS
 - `topologies/scenario-02-ospf-ids/topology.yaml` — 7 node, OSPF 3 router + SSH brute force + IDS

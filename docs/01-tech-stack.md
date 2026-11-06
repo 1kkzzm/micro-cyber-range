@@ -80,7 +80,7 @@ trong khi ngân sách **RAM idle < 2.5 GB** tính cả platform. Xem `adr/0001`.
   thiểu đã ~512 MB.
 - Khởi động container < 1 s → đạt **< 15 s cho 5 node**.
 - QEMU/KVM vẫn nằm trong scope (spec cho phép "light VMs") nhưng để **mở rộng tùy chọn**
-  (`kind: desktop` / node VM) nếu còn thời gian ở tuần 8.
+  (`kind: desktop` / node VM) nếu còn thời gian.
 
 ### 2.5 Remote console: xterm.js + WebSocket ↔ `docker exec` (Guacamole là tùy chọn)
 - Không cần mạng quản lý vào sandbox (exec đi qua Docker API) → **không phá isolation**.
@@ -91,8 +91,8 @@ trong khi ngân sách **RAM idle < 2.5 GB** tính cả platform. Xem `adr/0001`.
 
 ### 2.6 Frontend: React + Vite + Tailwind + Cytoscape.js + xterm.js
 - Hệ sinh thái lớn nhất cho đúng 2 thư viện khó: Cytoscape (graph) & xterm (terminal).
-- TypeScript **types sinh tự động từ OpenAPI** (`npm run gen:api`) → FE/BE không lệch hợp đồng.
-- Vite dev server proxy `/api`, `/ws` → FE dev được độc lập.
+- TypeScript **types sinh tự động từ OpenAPI** (`npm run gen:api`) → frontend và backend không lệch hợp đồng.
+- Vite dev server proxy `/api`, `/ws` → phần giao diện dev được độc lập.
 - *Loại Vis.js*: ít được bảo trì hơn, API kém linh hoạt khi cập nhật style theo trạng thái.
 
 ### 2.7 IDS: Suricata thay vì Snort
@@ -116,4 +116,4 @@ trong khi ngân sách **RAM idle < 2.5 GB** tính cả platform. Xem `adr/0001`.
 | Git | ≥ 2.40 | |
 
 > Lưu ý Node: spec ghi "Node.js 18+", nhưng Vite 8 yêu cầu Node ≥ 20.19. Image build frontend
-> dùng `node:22-alpine`, nên **máy chạy `setup.sh` không cần cài Node**. Chỉ máy dev FE cần Node 22.
+> dùng `node:22-alpine`, nên **máy chạy `setup.sh` không cần cài Node**. Máy dev cần Node 22 để chạy frontend.

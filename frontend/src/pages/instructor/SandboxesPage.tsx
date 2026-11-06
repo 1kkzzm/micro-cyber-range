@@ -5,7 +5,7 @@ import ApiErrorBox from "../../components/ApiErrorBox";
 
 /**
  * Instructor Control Panel (Spec 3.4 #6): create/start/stop/reset/destroy/grade mọi sandbox.
- * TODO(FE) [Step 5]: lọc theo scenario/sinh viên, cột điểm, tạo sandbox hàng loạt cho lớp.
+ * TODO(LAB) [Step 5]: lọc theo scenario/sinh viên, cột điểm, tạo sandbox hàng loạt cho lớp.
  */
 export default function SandboxesPage() {
   const q = useSandboxes();

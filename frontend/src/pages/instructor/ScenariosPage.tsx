@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useScenarios } from "../../api/hooks";
 import ApiErrorBox from "../../components/ApiErrorBox";
 
-/** TODO(FE) [Step 4-5]: nút publish/unpublish, xóa, giao bài (assignments), import .zip. */
+/** TODO(LAB) [Step 4-5]: nút publish/unpublish, xóa, giao bài (assignments), import .zip. */
 export default function ScenariosPage() {
   const q = useScenarios();
   return (

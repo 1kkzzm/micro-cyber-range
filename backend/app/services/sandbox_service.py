@@ -44,7 +44,7 @@ def transition(sb: Sandbox, dst: SandboxStatus) -> None:
 async def create_sandbox(
     db: AsyncSession, *, scenario_id: uuid.UUID, owner: User, requested_by: User
 ) -> Sandbox:
-    # TODO(BE) [Step 4]:
+    # TODO(LAB) [Step 4]:
     #   1. Scenario tồn tại & is_published (instructor/admin bỏ qua điều kiện published)
     #   2. Student chỉ tạo cho chính mình và phải có Assignment cho scenario đó
     #   3. Quota: số sandbox ACTIVE của owner < settings.max_active_sandboxes_per_user
@@ -56,5 +56,5 @@ async def create_sandbox(
 
 
 async def get_sandbox_for_user(db: AsyncSession, sandbox_id: uuid.UUID, user: User) -> Sandbox:
-    # TODO(BE): 404 nếu không có; student chỉ xem sandbox của mình (403 nếu khác owner)
+    # TODO(LAB): 404 nếu không có; student chỉ xem sandbox của mình (403 nếu khác owner)
     raise NotImplementedError

@@ -2,7 +2,7 @@ import { useScoreboard } from "../api/hooks";
 import ApiErrorBox from "../components/ApiErrorBox";
 import Leaderboard from "../components/scoreboard/Leaderboard";
 
-/** TODO(FE) [Step 8]: subscribe WS /ws/scoreboard -> invalidate query khi có score.updated. */
+/** TODO(SEC) [Step 8]: subscribe WS /ws/scoreboard -> invalidate query khi có score.updated. */
 export default function ScoreboardPage() {
   const lb = useScoreboard();
   return (

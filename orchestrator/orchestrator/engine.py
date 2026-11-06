@@ -88,7 +88,7 @@ class Orchestrator:
         Dựa vào label + prefix tên (không chỉ dựa vào `state`) để vẫn dọn được
         khi worker chết giữa chừng và state bị mất.
         """
-        # TODO(INFRA) [Step 3]:
+        # TODO(NET) [Step 3]:
         #   1. self.runtime.remove_sandbox_containers(sandbox_id)
         #      (xóa container -> netns biến mất -> veth peer bị kernel xóa theo)
         #   2. sid = naming.short_id(sandbox_id)
@@ -103,7 +103,7 @@ class Orchestrator:
         LƯU Ý: restart container -> netns MỚI -> mất hết veth! Phải re-attach
         interface sau khi start lại (gọi lại _wire_interfaces cho riêng node đó).
         """
-        # TODO(INFRA) [Step 5 - Node Control Panel]
+        # TODO(LAB) [Step 5 - Node Control Panel]
         raise NotImplementedError
 
     # ------------------------------------------------------------------ #
@@ -121,7 +121,7 @@ class Orchestrator:
     def _create_nodes(
         self, sid: str, topo: Topology, state: SandboxState, on_event: EventCallback
     ) -> None:
-        # TODO(INFRA) [Step 3]: chạy song song bằng ThreadPoolExecutor(self.max_workers):
+        # TODO(NET) [Step 3]: chạy song song bằng ThreadPoolExecutor(self.max_workers):
         #   for node in topo.nodes: runtime.create_and_start(sid, node, topo.resources_for(node), env)
         #   -> state.nodes[node.name] = NodeState(..., pid=pid, status="running")
         #   on_event({"type": "node.status", "node": name, "status": "running"}) mỗi node
@@ -131,7 +131,7 @@ class Orchestrator:
     def _wire_interfaces(
         self, sid: str, topo: Topology, state: SandboxState, on_event: EventCallback
     ) -> None:
-        # TODO(INFRA) [Step 2/3]: với node index i, interface index j:
+        # TODO(NET) [Step 2/3]: với node index i, interface index j:
         #   host_if = naming.veth_host_name(sid, i, j)
         #   self.net.attach(bridge=state.networks[iface.network].bridge,
         #                   container_pid=state.nodes[node.name].pid,
@@ -141,24 +141,24 @@ class Orchestrator:
         raise NotImplementedError
 
     def _apply_routes(self, topo: Topology, state: SandboxState) -> None:
-        # TODO(INFRA): for node in topo.nodes: for r in node.routes: self.net.add_route(...)
+        # TODO(NET): for node in topo.nodes: for r in node.routes: self.net.add_route(...)
         raise NotImplementedError
 
     def _copy_files_and_flags(
         self, topo: Topology, state: SandboxState, base_dir: Path, flags: dict[str, str]
     ) -> None:
-        # TODO(INFRA+SEC):
+        # TODO(SEC):
         #   - FileMount: đọc (base_dir / f.src), chặn path traversal (resolve() phải nằm
         #     trong base_dir), runtime.put_file(container, f.dst, bytes, int(f.mode, 8))
         #   - Challenge type=flag: put_file(node, inject.path, flags[key].encode(), 0o640)
         raise NotImplementedError
 
     def _post_exec(self, topo: Topology, state: SandboxState) -> None:
-        # TODO(INFRA): chạy node.exec theo thứ tự (vd: khởi động FRR sau khi có interface)
+        # TODO(NET): chạy node.exec theo thứ tự (vd: khởi động FRR sau khi có interface)
         raise NotImplementedError
 
     def _setup_ids_mirror(self, topo: Topology, state: SandboxState) -> None:
-        # TODO(INFRA) [Step 7]: nếu topo.monitoring.ids:
+        # TODO(SEC) [Step 7]: nếu topo.monitoring.ids:
         #   sources = veth host của mọi member trong các network được monitor
         #   target  = veth host của interface IDS
         #   self.net.mirror_to(source_ifnames=sources, target_ifname=target)

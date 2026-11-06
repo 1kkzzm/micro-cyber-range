@@ -81,7 +81,7 @@ class DockerRuntime:
     def create_and_start(
         self, sandbox_id: str, node: Node, resources: Resources, extra_env: dict[str, str]
     ):
-        # TODO(INFRA) [Step 3]:
+        # TODO(NET) [Step 3]:
         #   kwargs = self.build_create_kwargs(...)
         #   container = self.client.containers.run(**kwargs)
         #   container.reload(); pid = container.attrs["State"]["Pid"]
@@ -103,7 +103,7 @@ class DockerRuntime:
     def exec(
         self, container, cmd: str | list[str], user: str | None = None, timeout: int | None = None
     ) -> ExecResult:
-        # TODO(INFRA): container.exec_run(cmd, user=user or "", demux=False)
+        # TODO(NET): container.exec_run(cmd, user=user or "", demux=False)
         #   -> ExecResult(exit_code, output.decode(errors="replace"))
         #   timeout: bọc lệnh bằng `timeout <n> sh -c '...'` vì exec_run không có timeout.
         raise NotImplementedError

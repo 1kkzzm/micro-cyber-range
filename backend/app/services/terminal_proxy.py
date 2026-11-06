@@ -19,7 +19,7 @@ from fastapi import WebSocket
 async def bridge_terminal(
     ws: WebSocket, *, container_name: str, shell: str, user: str | None
 ) -> None:
-    # TODO(BE) [Step 6]:
+    # TODO(ACCESS) [Step 6]:
     #   1. exec_id = docker_client.api.exec_create(container_name, [shell], tty=True,
     #                                             stdin=True, user=user or "")["Id"]
     #   2. sock = docker_client.api.exec_start(exec_id, tty=True, socket=True, demux=False)

@@ -1,7 +1,7 @@
 # 07 — REST & WebSocket API
 
 > Spec đầy đủ (sinh từ code, CI đảm bảo luôn đồng bộ): [`docs/api/openapi.yaml`](api/openapi.yaml)
-> · Swagger UI khi chạy: `http://localhost:8080/docs` · Owner: **B (BE)**.
+> · Swagger UI khi chạy: `http://localhost:8080/docs` · Quy ước & auth: **C (ACCESS)**; mỗi nhóm endpoint do role của mảng đó làm (cột Trạng thái).
 
 ## 1. Quy ước
 
@@ -31,40 +31,40 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 
 | Method | Path | Role | Mô tả | Trạng thái |
 |---|---|---|---|---|
-| GET | `/health`, `/health/ready` | public | probe | ✅ / 🔧 phần Redis (BE) |
+| GET | `/health`, `/health/ready` | public | probe | ✅ / 🔧 phần Redis (ACCESS) |
 | POST | `/auth/login` | public | JSON login → TokenPair | ✅ |
 | POST | `/auth/token` | public | form login (Swagger) | ✅ |
 | POST | `/auth/refresh` | public | đổi refresh → cặp token mới | ✅ (rotate 🔧) |
 | GET | `/auth/me` | any | user hiện tại | ✅ |
-| POST | `/auth/ws-ticket` | any | vé mở WS | 🔧 BE W5 |
+| POST | `/auth/ws-ticket` | any | vé mở WS | 🔧 ACCESS |
 | GET/POST | `/users` | admin | list (lọc role, q) / tạo | ✅ |
 | GET/PATCH/DELETE | `/users/{id}` | admin (GET: chính mình) | chi tiết / sửa / vô hiệu hóa | ✅ |
 | POST | `/scenarios/validate` | staff | validate YAML → lỗi chi tiết | ✅ |
 | POST | `/scenarios/preview` | staff | YAML → graph (chưa lưu) | ✅ |
-| GET/POST | `/scenarios` | any / staff | list theo quyền / tạo từ YAML | 🔧 BE W2 |
-| POST | `/scenarios/import` | staff | upload `.yaml`/`.zip` | 🔧 BE W2 |
-| GET/PUT/DELETE | `/scenarios/{id}` | any / staff | | 🔧 BE W2 |
-| GET | `/scenarios/{id}/graph` | any | graph tĩnh | 🔧 BE W3 |
-| GET/POST | `/assignments` | any / staff | | 🔧 BE W2 |
-| DELETE | `/assignments/{id}` | staff | | 🔧 BE W2 |
-| GET/POST | `/sandboxes` | any | list / tạo (202) | 🔧 BE W3 |
-| GET/DELETE | `/sandboxes/{id}` | owner, staff | chi tiết / destroy (202) | 🔧 BE W3 |
-| GET | `/sandboxes/{id}/topology` | owner, staff | graph + trạng thái node | 🔧 BE W3 |
-| POST | `/sandboxes/{id}/actions/{start\|stop\|reset}` | owner, staff | 202 | 🔧 BE W3–4 |
-| POST | `/sandboxes/{id}/nodes/{node}/actions/{start\|stop\|restart}` | owner, staff | 202 | 🔧 BE+INFRA W4 |
-| GET | `/sandboxes/{id}/attacks` | staff | catalog | 🔧 SEC W5 |
-| POST | `/sandboxes/{id}/attacks/{key}/run` | staff | 202 AttackRun | 🔧 SEC W6 |
-| GET | `/sandboxes/{id}/attack-runs` | staff | lịch sử | 🔧 SEC W6 |
-| POST | `/sandboxes/{id}/traffic/{profile}/{start\|stop}` | staff | | 🔧 SEC W5 |
-| GET | `/sandboxes/{id}/alerts` | owner, staff | alert Suricata | 🔧 SEC W6 |
-| GET | `/sandboxes/{id}/challenges` | owner, staff | trạng thái challenge | 🔧 BE W7 |
-| POST | `/sandboxes/{id}/submissions` | owner | nộp flag | 🔧 BE W7 |
-| POST | `/sandboxes/{id}/checks/run` | owner, staff | chạy check ngay | 🔧 BE W7 |
-| POST | `/sandboxes/{id}/grade` | staff | chấm tay | 🔧 BE W7 |
-| GET | `/scoreboard?scenario_id=` | any | leaderboard | 🔧 BE W7 |
-| GET | `/admin/system` | admin | CPU/RAM/sandbox | 🔧 INFRA W7 |
-| POST | `/admin/cleanup` | admin | dọn mồ côi | 🔧 INFRA W3 |
-| GET | `/admin/audit` | admin | audit log | 🔧 BE W7 |
+| GET/POST | `/scenarios` | any / staff | list theo quyền / tạo từ YAML | 🔧 LAB |
+| POST | `/scenarios/import` | staff | upload `.yaml`/`.zip` | 🔧 LAB |
+| GET/PUT/DELETE | `/scenarios/{id}` | any / staff | | 🔧 LAB |
+| GET | `/scenarios/{id}/graph` | any | graph tĩnh | 🔧 LAB |
+| GET/POST | `/assignments` | any / staff | | 🔧 LAB |
+| DELETE | `/assignments/{id}` | staff | | 🔧 LAB |
+| GET/POST | `/sandboxes` | any | list / tạo (202) | 🔧 LAB |
+| GET/DELETE | `/sandboxes/{id}` | owner, staff | chi tiết / destroy (202) | 🔧 LAB |
+| GET | `/sandboxes/{id}/topology` | owner, staff | graph + trạng thái node | 🔧 LAB |
+| POST | `/sandboxes/{id}/actions/{start\|stop\|reset}` | owner, staff | 202 | 🔧 LAB |
+| POST | `/sandboxes/{id}/nodes/{node}/actions/{start\|stop\|restart}` | owner, staff | 202 | 🔧 LAB |
+| GET | `/sandboxes/{id}/attacks` | staff | catalog | 🔧 SEC |
+| POST | `/sandboxes/{id}/attacks/{key}/run` | staff | 202 AttackRun | 🔧 SEC |
+| GET | `/sandboxes/{id}/attack-runs` | staff | lịch sử | 🔧 SEC |
+| POST | `/sandboxes/{id}/traffic/{profile}/{start\|stop}` | staff | | 🔧 SEC |
+| GET | `/sandboxes/{id}/alerts` | owner, staff | alert Suricata | 🔧 SEC |
+| GET | `/sandboxes/{id}/challenges` | owner, staff | trạng thái challenge | 🔧 SEC |
+| POST | `/sandboxes/{id}/submissions` | owner | nộp flag | 🔧 SEC |
+| POST | `/sandboxes/{id}/checks/run` | owner, staff | chạy check ngay | 🔧 SEC |
+| POST | `/sandboxes/{id}/grade` | staff | chấm tay | 🔧 SEC |
+| GET | `/scoreboard?scenario_id=` | any | leaderboard | 🔧 SEC |
+| GET | `/admin/system` | admin | CPU/RAM/sandbox | 🔧 NET |
+| POST | `/admin/cleanup` | admin | dọn mồ côi | 🔧 NET |
+| GET | `/admin/audit` | admin | audit log | 🔧 ACCESS |
 
 ## 4. WebSocket
 

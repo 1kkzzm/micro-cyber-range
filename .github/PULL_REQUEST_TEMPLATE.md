@@ -3,7 +3,7 @@
 
 ## Thuộc Step / Role
 - Step: <!-- 1..10 theo spec -->
-- Role: <!-- INFRA / BE / FE / SEC -->
+- Role: <!-- A-network / B-routing-lab / C-access-realtime / D-security-scoring -->
 
 ## Kiểm thử
 - [ ] `make lint` sạch

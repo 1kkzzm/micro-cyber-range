@@ -1,15 +1,48 @@
-# Thay @member-x bằng GitHub username thật của từng người (xem docs/02-project-plan.md).
-# Owner được tự động request review khi PR đụng vào vùng của mình.
-*                                   @member-a
-/orchestrator/                      @member-a
-/deploy/                            @member-a
-/setup.sh                           @member-a
-/backend/                           @member-b
-/docs/api/                          @member-b
-/frontend/                          @member-c
-/images/                            @member-d
-/topologies/                        @member-d
-/scripts/bench_*                    @member-d
-/scripts/test_isolation.sh          @member-d
-/tests/e2e/                         @member-d
-/docs/report/                       @member-d
+# Thay @member-a..d bằng GitHub username thật (xem docs/02-project-plan.md §1).
+# A = Network Core & Isolation · B = Routing & Lab · C = Remote Access & Realtime · D = Security & Scoring
+*                                         @member-a @member-b
+
+# A — data-plane, cô lập, hardening, triển khai
+/orchestrator/orchestrator/network/       @member-a
+/orchestrator/orchestrator/runtime/       @member-a
+/orchestrator/orchestrator/engine.py      @member-a @member-b
+/orchestrator/orchestrator/cli.py         @member-a
+/deploy/security/                         @member-a
+/setup.sh                                 @member-a
+/scripts/test_isolation.sh                @member-a
+/scripts/bench_*                          @member-a
+
+# B — DSL, định tuyến, vòng đời lab
+/orchestrator/orchestrator/topology/      @member-b
+/images/router/                           @member-b
+/topologies/scenario-02-ospf-ids/         @member-b @member-d
+/backend/app/models/                      @member-b
+/backend/alembic/                         @member-b
+/backend/app/services/scenario_service.py @member-b
+/backend/app/services/sandbox_service.py  @member-b
+/backend/app/workers/tasks/provision.py   @member-b
+/frontend/src/pages/instructor/           @member-b
+/frontend/src/components/topology/        @member-b
+
+# C — gateway, auth, realtime, terminal
+/deploy/nginx/                            @member-c
+/backend/app/api/routes/auth.py           @member-c
+/backend/app/api/ws/                      @member-c
+/backend/app/services/event_bus.py        @member-c
+/backend/app/services/terminal_proxy.py   @member-c
+/frontend/src/components/terminal/        @member-c
+/frontend/src/lib/                        @member-c
+/frontend/src/store/                      @member-c
+/tests/e2e/test_latency.py                @member-c
+
+# D — tấn công, IDS, chấm điểm
+/images/                                  @member-d
+/images/router/                           @member-b
+/topologies/scenario-01-waf-sqli/         @member-d
+/backend/app/services/scoring_service.py  @member-d
+/backend/app/services/checks.py           @member-d
+/backend/app/workers/tasks/attacks.py     @member-d
+/backend/app/workers/tasks/scoring.py     @member-d
+/frontend/src/pages/instructor/AttackPanel.tsx @member-d
+/frontend/src/pages/ScoreboardPage.tsx    @member-d
+/docs/report/                             @member-d

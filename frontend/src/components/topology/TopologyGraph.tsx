@@ -15,7 +15,7 @@ interface Props {
  * Topology visualizer (Step 5) dùng Cytoscape.js.
  * - Mô hình bipartite: thiết bị <-> segment (network).
  * - Layout `cose` (force-directed); kéo thả node tự do.
- * TODO(FE): lưu vị trí node đã kéo (localStorage theo scenario) và nút "Auto layout".
+ * TODO(LAB): lưu vị trí node đã kéo (localStorage theo scenario) và nút "Auto layout".
  */
 export default function TopologyGraph({ graph, statusOverrides, onSelectNode, height = 520 }: Props) {
   const container = useRef<HTMLDivElement>(null);

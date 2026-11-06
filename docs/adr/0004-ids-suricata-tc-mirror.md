@@ -1,6 +1,6 @@
 # ADR-0004: IDS = Suricata thụ động nhận bản sao qua `tc mirred`
 
-- Trạng thái: Chấp nhận · Ngày: 2026-11-09 · Người quyết định: A + D
+- Trạng thái: Chấp nhận · Ngày: 2026-11-09 · Người quyết định: D (SEC) + A (NET)
 
 ## Quyết định
 Node `kind: ids` có interface KHÔNG gắn bridge; orchestrator mirror ingress của mọi veth thuộc

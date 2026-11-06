@@ -26,7 +26,7 @@ router = APIRouter(prefix="/sandboxes", tags=["sandboxes"])
 )
 async def create_sandbox(body: SandboxCreate, db: DbSession, user: CurrentUser):
     # -> sandbox_service.create_sandbox(...)
-    todo("Step 4", "BE", "tạo sandbox + enqueue provision")
+    todo("Step 4", "LAB", "tạo sandbox + enqueue provision")
 
 
 @router.get("", response_model=Page[SandboxOut])
@@ -40,12 +40,12 @@ async def list_sandboxes(
     offset: int = Query(0, ge=0),
 ):
     # Student: chỉ của mình. Instructor/Admin: tất cả, lọc được theo owner/scenario.
-    todo("Step 4", "BE", "list sandboxes")
+    todo("Step 4", "LAB", "list sandboxes")
 
 
 @router.get("/{sandbox_id}", response_model=SandboxOut)
 async def get_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 4", "BE", "chi tiết sandbox")
+    todo("Step 4", "LAB", "chi tiết sandbox")
 
 
 @router.get(
@@ -56,7 +56,7 @@ async def get_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
 async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
     # parse scenario.topology_yaml -> graph_service.topology_to_graph(topo, {node: status},
     #   hide_restricted = user là student)
-    todo("Step 5", "BE", "graph sandbox")
+    todo("Step 5", "LAB", "graph sandbox")
 
 
 @router.post(
@@ -68,7 +68,7 @@ async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUs
 async def sandbox_action(
     sandbox_id: uuid.UUID, action: SandboxAction, db: DbSession, user: CurrentUser
 ):
-    todo("Step 4", "BE", "điều khiển sandbox qua state machine + Celery")
+    todo("Step 4", "LAB", "điều khiển sandbox qua state machine + Celery")
 
 
 @router.delete(
@@ -78,7 +78,7 @@ async def sandbox_action(
     summary="Destroy sandbox",
 )
 async def destroy_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 4", "BE", "destroy sandbox -> teardown_sandbox.delay")
+    todo("Step 4", "LAB", "destroy sandbox -> teardown_sandbox.delay")
 
 
 @router.post(
@@ -90,4 +90,4 @@ async def destroy_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUse
 async def node_action(
     sandbox_id: uuid.UUID, node: str, action: NodeAction, db: DbSession, user: CurrentUser
 ):
-    todo("Step 5", "BE", "điều khiển node -> node_action.delay")
+    todo("Step 5", "LAB", "điều khiển node -> node_action.delay")

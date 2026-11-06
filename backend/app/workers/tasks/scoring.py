@@ -7,14 +7,14 @@ from app.workers.celery_app import celery_app
 
 @celery_app.task
 def run_checks_all() -> int:
-    # TODO(BE): SELECT id FROM sandboxes WHERE status='running' -> run_checks.delay(id) mỗi cái.
+    # TODO(SEC): SELECT id FROM sandboxes WHERE status='running' -> run_checks.delay(id) mỗi cái.
     #   Dùng Redis lock "checks:<sid>" (SET NX EX 30) để không chạy chồng.
     raise NotImplementedError
 
 
 @celery_app.task
 def run_checks(sandbox_id: str) -> list[dict]:
-    # TODO(BE+SEC) [Step 8]:
+    # TODO(SEC) [Step 8]:
     #   for ch in challenges(type=check) chưa có Award:
     #       plan = checks.plan_check(CheckSpec(**ch.spec["check"]))
     #       res  = runtime.exec(container(plan.node), ["sh", "-c", plan.command], timeout=5)

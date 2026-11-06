@@ -49,7 +49,7 @@ async def refresh(body: RefreshRequest, db: DbSession) -> TokenPair:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token không hợp lệ") from exc
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Tài khoản không khả dụng")
-    # TODO(BE): rotate refresh token + blacklist jti cũ trong Redis
+    # TODO(ACCESS): rotate refresh token + blacklist jti cũ trong Redis
     return _issue(user)
 
 
@@ -60,7 +60,7 @@ async def me(user: CurrentUser) -> User:
 
 @router.post("/ws-ticket", response_model=WsTicket, summary="Vé 1 lần để mở WebSocket")
 async def ws_ticket(user: CurrentUser) -> WsTicket:
-    # TODO(BE) [Step 6]: ticket = secrets.token_urlsafe(24);
+    # TODO(ACCESS) [Step 6]: ticket = secrets.token_urlsafe(24);
     #   redis SET ws:ticket:<ticket> <user_id> EX settings.ws_ticket_seconds NX
     #   WS handler: GETDEL ws:ticket:<ticket> -> user_id (dùng 1 lần)
-    todo("Step 6", "BE", "cấp WS ticket qua Redis")
+    todo("Step 6", "ACCESS", "cấp WS ticket qua Redis")

@@ -5,7 +5,7 @@ import ApiErrorBox from "../../components/ApiErrorBox";
 
 type Stats = components["schemas"]["SystemStats"];
 
-/** TODO(FE) [Step 9]: biểu đồ RAM/CPU theo thời gian + nút cleanup orphan. */
+/** TODO(NET) [Step 9]: biểu đồ RAM/CPU theo thời gian + nút cleanup orphan. */
 export default function SystemPage() {
   const q = useQuery({
     queryKey: ["system"],

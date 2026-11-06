@@ -55,4 +55,4 @@ async def test_stub_returns_501(client: AsyncClient, instructor_headers):
     """Endpoint chưa làm trả 501 + chỉ rõ owner. Xóa test này khi đã hiện thực."""
     r = await client.get("/api/v1/scenarios", headers=instructor_headers)
     assert r.status_code == 501
-    assert "TODO(BE)" in r.json()["detail"]
+    assert "TODO(LAB)" in r.json()["detail"]

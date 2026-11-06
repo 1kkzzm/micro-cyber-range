@@ -29,7 +29,7 @@ nodes:
 
 /**
  * Editor YAML cho instructor: Validate + Preview graph đã chạy được với backend hiện tại
- * (POST /scenarios/validate, /scenarios/preview). Lưu (POST /scenarios) chờ BE Step 4.
+ * (POST /scenarios/validate, /scenarios/preview). Lưu (POST /scenarios) chờ LAB Step 4.
  */
 export default function ScenarioEditorPage() {
   const [text, setText] = useState(TEMPLATE);

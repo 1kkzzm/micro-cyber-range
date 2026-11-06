@@ -1,4 +1,4 @@
-# End-to-end tests (tuần 7–8, owner: SEC)
+# End-to-end tests (owner: D — SEC; latency terminal: C — ACCESS; isolation/RAM: A — NET)
 
 Chạy trên máy Ubuntu thật với stack đang chạy (`./setup.sh`). Không chạy trong CI.
 

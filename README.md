@@ -52,16 +52,16 @@ Chi tiết: [docs/03-architecture.md](docs/03-architecture.md).
 ## Cấu trúc repo
 
 ```
-├── backend/              FastAPI app, models, Celery tasks, Alembic, tests     (owner B)
-├── orchestrator/         Topology DSL parser, engine, network drivers, CLI     (owner A)
-├── frontend/             React + Vite + Tailwind + Cytoscape + xterm           (owner C)
+├── backend/              FastAPI app, models, Celery tasks, Alembic, tests
+├── orchestrator/         Topology DSL parser, engine, network drivers, CLI
+├── frontend/             React + Vite + Tailwind + Cytoscape + xterm
 ├── images/               Docker image cho node: router, host, server,
-│                         attacker, traffic, ids, webapp, waf                    (owner D)
+│                         attacker, traffic, ids, webapp, waf
 ├── topologies/           YAML mẫu: examples/, scenario-01-waf-sqli/,
-│                         scenario-02-ospf-ids/                                  (owner D)
-├── deploy/               nginx, iptables isolation, AppArmor, seccomp           (owner A)
+│                         scenario-02-ospf-ids/
+├── deploy/               nginx, iptables isolation, AppArmor, seccomp
 ├── scripts/              export_openapi, benchmark, test_isolation, cleanup, seed
-├── tests/e2e/            E2E + đo latency                                       (owner D)
+├── tests/e2e/            E2E + đo latency
 ├── docs/                 Tài liệu (SAD, plan, API, DSL, network, security…)
 ├── docker-compose.yml    Triển khai single-node
 ├── setup.sh              Cài đặt 1 lệnh
@@ -81,18 +81,20 @@ có; logic nghiệp vụ chính được đánh dấu `TODO(<ROLE>) [Step N]` đ
 | Backend | config, JWT/RBAC, **Users CRUD**, validate/preview YAML, models + migration, state machine, flag HMAC, check `ping`, OpenAPI 44 operation | scenario/sandbox/scoring/attack services, Celery tasks, WS ticket, terminal proxy |
 | Frontend | routing theo role, login, layout, graph Cytoscape, terminal xterm, editor YAML (validate + preview chạy thật), Users page | nối dữ liệu thật, realtime, attack/alert UI, scoreboard WS |
 | Hạ tầng | Compose, Dockerfiles, `setup.sh`, iptables isolation, AppArmor, CI | seccomp profile, `seed.py` |
-| Test | 13 test orchestrator, 16 test backend (85% cov), 4 test FE | lên ≥ 70% coverage khi thêm logic, e2e/benchmark |
+| Test | 13 test orchestrator, 16 test backend (85% cov), 4 test frontend | lên ≥ 70% coverage khi thêm logic, e2e/benchmark |
 
-Tìm việc của bạn: `grep -rn "TODO(INFRA)" .` (thay `BE`, `FE`, `SEC`).
+Việc của từng người: [issue theo nhãn `role:*`](https://github.com/1K-Keem/micro-cyber-range/issues) · trong code: `grep -rn "TODO(NET)" .` (thay `LAB`, `ACCESS`, `SEC`).
 
 ## Nhóm
 
 | Vai trò | Thành viên |
 |---|---|
-| A — Infra & Network Lead | _điền tên_ |
-| B — Backend Lead | _điền tên_ |
-| C — Frontend Lead | _điền tên_ |
-| D — Security Content & QA Lead | _điền tên_ |
+| A — Network Core & Isolation (netns, veth, bridge, firewall, hardening) | _điền tên_ |
+| B — Routing & Lab Orchestration (DSL, FRR/OSPF, vòng đời sandbox) | _điền tên_ |
+| C — Remote Access & Realtime (gateway, WebSocket, terminal, auth) | _điền tên_ |
+| D — Security, Attack & Scoring (IDS, tấn công, chấm điểm) | _điền tên_ |
+
+Mỗi người làm trọn mảng của mình từ tầng mạng tới backend và giao diện — xem [docs/02](docs/02-project-plan.md).
 
 ## Tài liệu
 

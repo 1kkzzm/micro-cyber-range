@@ -1,7 +1,7 @@
 import type { TopologyGraph } from "../api/types";
 
 /**
- * Graph giả (scenario-02 rút gọn) để FE phát triển LabPage khi backend còn 501.
+ * Graph giả (scenario-02 rút gọn) để phát triển LabPage khi backend còn 501.
  * Lấy dữ liệu thật: POST /api/v1/scenarios/preview với nội dung YAML (đã hoạt động).
  */
 export const MOCK_GRAPH: TopologyGraph = {

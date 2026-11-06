@@ -38,19 +38,19 @@ def _ipt(*args: str, check: bool = True) -> subprocess.CompletedProcess:
 
 
 def ensure_base_chain() -> None:
-    # TODO(INFRA) [Step 9]: idempotent — tạo CR-FORWARD + jump từ DOCKER-USER + 3 rule đuôi
+    # TODO(NET) [Step 9]: idempotent — tạo CR-FORWARD + jump từ DOCKER-USER + 3 rule đuôi
     #   nếu chưa có (`iptables -C` để kiểm tra tồn tại). Logic giống host-isolation.sh.
     raise NotImplementedError
 
 
 def allow_bridge(bridge: str) -> None:
     """Gọi ngay sau create_segment."""
-    # TODO(INFRA): _ipt("-I", CHAIN, "1", "-i", bridge, "-o", bridge, "-j", "ACCEPT")
+    # TODO(NET): _ipt("-I", CHAIN, "1", "-i", bridge, "-o", bridge, "-j", "ACCEPT")
     #   (bỏ qua nếu `-C` báo đã tồn tại)
     raise NotImplementedError
 
 
 def revoke_bridge(bridge: str) -> None:
     """Gọi trong teardown, trước/sau delete_segment. Idempotent."""
-    # TODO(INFRA): _ipt("-D", CHAIN, "-i", bridge, "-o", bridge, "-j", "ACCEPT", check=False)
+    # TODO(NET): _ipt("-D", CHAIN, "-i", bridge, "-o", bridge, "-j", "ACCEPT", check=False)
     raise NotImplementedError

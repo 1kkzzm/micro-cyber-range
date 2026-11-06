@@ -32,7 +32,7 @@ class LinuxBridgeDriver(NetworkDriver):
 
     # ------------------------------------------------------------------ #
     def create_segment(self, bridge: str) -> None:
-        # TODO(INFRA) [Step 2]:
+        # TODO(NET) [Step 2]:
         #   1. with IPRoute() as ipr: ipr.link("add", ifname=bridge, kind="bridge")
         #      - bỏ qua nếu đã tồn tại (idempotent, check ipr.link_lookup)
         #   2. Tắt STP + forward_delay=0 để link UP ngay (giảm provisioning time):
@@ -51,7 +51,7 @@ class LinuxBridgeDriver(NetworkDriver):
         container_ifname: str,
         ip_cidr: str | None,
     ) -> None:
-        # TODO(INFRA) [Step 2]:
+        # TODO(NET) [Step 2]:
         #   1. Tên tạm cho đầu peer (unique, <=15 ký tự): "t" + host_ifname[1:]
         #   2. ipr.link("add", ifname=host_ifname, kind="veth", peer=tmp_name)
         #   3. Gắn đầu host vào bridge: ipr.link("set", index=h, master=br_idx, state="up")
@@ -65,11 +65,11 @@ class LinuxBridgeDriver(NetworkDriver):
         raise NotImplementedError
 
     def add_route(self, *, container_pid: int, dst: str, via: str) -> None:
-        # TODO(INFRA): NetNS(...).route("add", dst="0.0.0.0/0" if dst=="default" else dst, gateway=via)
+        # TODO(NET): NetNS(...).route("add", dst="0.0.0.0/0" if dst=="default" else dst, gateway=via)
         raise NotImplementedError
 
     def mirror_to(self, *, source_ifnames: list[str], target_ifname: str) -> None:
-        # TODO(INFRA) [Step 7 - IDS]:
+        # TODO(SEC) [Step 7 - IDS]:
         #   Với mỗi src trong source_ifnames:
         #     tc qdisc add dev <src> ingress
         #     tc filter add dev <src> parent ffff: matchall action mirred egress mirror dev <target>
@@ -81,11 +81,11 @@ class LinuxBridgeDriver(NetworkDriver):
         raise NotImplementedError
 
     def delete_segment(self, bridge: str) -> None:
-        # TODO(INFRA): lookup -> nếu có thì ipr.link("del", index=idx); idempotent.
+        # TODO(NET): lookup -> nếu có thì ipr.link("del", index=idx); idempotent.
         raise NotImplementedError
 
     def delete_link(self, host_ifname: str) -> None:
-        # TODO(INFRA): giống delete_segment; veth peer tự biến mất theo.
+        # TODO(NET): giống delete_segment; veth peer tự biến mất theo.
         raise NotImplementedError
 
     def list_managed(self) -> dict[str, list[str]]:

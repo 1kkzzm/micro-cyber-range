@@ -87,7 +87,7 @@ flowchart TB
 
 | Interface | Định nghĩa ở | Dùng bởi |
 |---|---|---|
-| Topology DSL v1 | `orchestrator/topology/schema.py`, `docs/05` | Instructor, orchestrator, backend, FE (qua graph) |
+| Topology DSL v1 | `orchestrator/topology/schema.py`, `docs/05` | Instructor, orchestrator, backend, frontend (qua graph) |
 | `Orchestrator.provision/teardown/node_action` | `orchestrator/engine.py` | Celery tasks |
 | `NetworkDriver` | `orchestrator/network/base.py` | Engine |
 | REST API v1 | `docs/api/openapi.yaml` (sinh từ code) | SPA |

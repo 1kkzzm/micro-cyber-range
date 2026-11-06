@@ -44,7 +44,7 @@ ARP_A=$(exA r1 "ip neigh" || true)
 for m in $MACS_B; do grep -qi "$m" <<<"$ARP_A" && { echo "  FAIL: thấy MAC $m của B"; FAIL=1; }; done
 
 wait $TCPDUMP || true
-# TODO(SEC): phân tích $PCAP: lọc gói có MAC nguồn thuộc A xuất hiện trên interface của B
+# TODO(NET): phân tích $PCAP: lọc gói có MAC nguồn thuộc A xuất hiện trên interface của B
 #   (tcpdump -r $PCAP -e -nn | grep <mac A> | grep -E 'cvbbbbbb|cbbbbbbb') -> phải = 0
 
 if (( FAIL )); then echo "ISOLATION: FAIL"; exit 1; else echo "ISOLATION: PASS (0 packet leak)"; fi

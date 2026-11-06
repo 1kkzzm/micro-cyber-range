@@ -1,6 +1,6 @@
 # Seccomp profile cho node container
 
-`node.json` (TODO(SEC) tuần 7) = Docker default seccomp profile + chặn thêm các syscall
+`node.json` (TODO(NET)) = Docker default seccomp profile + chặn thêm các syscall
 không cần cho lab mạng:
 
 | Chặn thêm | Lý do |

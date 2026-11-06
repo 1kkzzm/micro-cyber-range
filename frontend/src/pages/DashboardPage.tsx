@@ -6,7 +6,7 @@ import { useAuth } from "../store/auth";
 /**
  * Student: bài được giao + sandbox của mình (nút "Bắt đầu lab").
  * Staff: tổng quan nhanh, link sang control panel.
- * TODO(FE) [Step 5]: hiển thị tiến độ provision (WS provision.step) khi vừa tạo sandbox.
+ * TODO(LAB) [Step 5]: hiển thị tiến độ provision (WS provision.step) khi vừa tạo sandbox.
  */
 export default function DashboardPage() {
   const user = useAuth((s) => s.user);

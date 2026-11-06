@@ -1,6 +1,6 @@
 """CLI `crange` — dùng cho dev/test orchestrator độc lập với web.
 
-Checkpoint tuần 4 (v0.5-alpha) yêu cầu: "script parse YAML và spawn 3-node network
+Checkpoint giữa kỳ (v0.5-alpha) yêu cầu: "script parse YAML và spawn 3-node network
 có ping". Demo bằng:
 
     sudo crange validate topologies/examples/3-node-ping.yaml
@@ -70,21 +70,21 @@ def down(sandbox_id: str) -> None:
 @app.command("ls")
 def list_sandboxes() -> None:
     """Liệt kê sandbox đang có (theo label cyberrange.sandbox)."""
-    # TODO(INFRA): docker ps --filter label=cyberrange.managed=true, group theo sandbox
+    # TODO(NET): docker ps --filter label=cyberrange.managed=true, group theo sandbox
     raise NotImplementedError
 
 
 @app.command("exec")
 def exec_cmd(sandbox_id: str, node: str, cmd: list[str]) -> None:
     """Chạy lệnh trong 1 node: crange exec <id> <node> -- ping -c3 10.0.0.1"""
-    # TODO(INFRA): DockerRuntime().exec(container cr-<sid>-<node>, cmd) rồi in output
+    # TODO(NET): DockerRuntime().exec(container cr-<sid>-<node>, cmd) rồi in output
     raise NotImplementedError
 
 
 @app.command()
 def cleanup() -> None:
     """Dọn MỌI tài nguyên cyberrange mồ côi (container/veth/bridge)."""
-    # TODO(INFRA): dùng naming prefix + label; in bảng những gì đã xóa
+    # TODO(NET): dùng naming prefix + label; in bảng những gì đã xóa
     raise NotImplementedError
 
 

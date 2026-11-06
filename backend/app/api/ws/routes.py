@@ -19,7 +19,7 @@ router = APIRouter(prefix="/ws")
 
 
 async def _auth_ticket(ws: WebSocket, ticket: str | None) -> uuid.UUID | None:
-    # TODO(BE) [Step 6]: GETDEL ws:ticket:<ticket> trong Redis -> user_id; None nếu sai.
+    # TODO(ACCESS) [Step 6]: GETDEL ws:ticket:<ticket> trong Redis -> user_id; None nếu sai.
     #   Sau đó kiểm tra quyền với sandbox (owner hoặc staff).
     return None
 
@@ -53,7 +53,7 @@ async def node_terminal(
         await ws.close(code=4401)
         return
     await ws.accept()
-    # TODO(BE): tra SandboxNode -> container_name, kiểm tra student_access, lấy console.shell
+    # TODO(ACCESS): tra SandboxNode -> container_name, kiểm tra student_access, lấy console.shell
     await bridge_terminal(ws, container_name="", shell="/bin/sh", user=None)
 
 

@@ -1,6 +1,6 @@
 # 08 — Bảo mật, cô lập & hardening (Step 9)
 
-> Owner: **A (INFRA)** + **D (SEC)**. Nền tảng này **cố ý chạy mã tấn công** — nên mô hình
+> Owner: **A (NET)** (isolation, hardening) + **D (SEC)** (flag, injection) + **C (ACCESS)** (auth, WS). Nền tảng này **cố ý chạy mã tấn công** — nên mô hình
 > mối đe dọa phải coi **mọi thứ bên trong sandbox là thù địch**, kể cả sinh viên có root trong node.
 
 ## 1. Ranh giới tin cậy
@@ -62,13 +62,13 @@ Không có cách làm rootless tương đương. Vì vậy:
 | `network_mode` | `none` |
 | `cap_drop` | `ALL` |
 | `cap_add` | theo kind — router: NET_ADMIN, NET_RAW, NET_BIND_SERVICE, SYS_ADMIN (FRR) · host: NET_ADMIN, NET_RAW · server: + CHOWN, SETUID, SETGID, NET_BIND_SERVICE · attacker: NET_RAW, NET_ADMIN · ids: NET_RAW, NET_ADMIN, SYS_NICE |
-| `security_opt` | `no-new-privileges:true`, `seccomp=<node.json>` (W7), `apparmor=cyberrange-node` (W7) |
+| `security_opt` | `no-new-privileges:true`, `seccomp=<node.json>`, `apparmor=cyberrange-node` (TODO NET) |
 | `mem_limit` = `memswap_limit` | theo DSL (không swap) |
 | `pids_limit` | theo DSL (mặc định 256) |
 | `init` | `true` (tini) |
 | Mount | không mount host path, không docker.sock |
 
-TODO(INFRA, W7): thử `read_only=True` + `tmpfs` cho IDS/traffic; user non-root cho node không cần
+TODO(NET): thử `read_only=True` + `tmpfs` cho IDS/traffic; user non-root cho node không cần
 root (webapp đã chạy `USER web`).
 
 ## 5. Checklist nghiệm thu Step 9

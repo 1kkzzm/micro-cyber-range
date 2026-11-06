@@ -1,6 +1,6 @@
 # ADR-0003: Web terminal = xterm.js ↔ WebSocket ↔ `docker exec`; Guacamole chỉ cho GUI (tùy chọn)
 
-- Trạng thái: Chấp nhận · Ngày: 2026-11-09 · Người quyết định: B + C
+- Trạng thái: Chấp nhận · Ngày: 2026-11-09 · Người quyết định: C (ACCESS)
 
 ## Bối cảnh
 Cần zero-client console, latency < 100 ms, không phá isolation, tiết kiệm RAM.

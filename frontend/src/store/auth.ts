@@ -13,7 +13,7 @@ interface AuthState {
 
 /**
  * Lưu token ở localStorage cho đơn giản (đồ án, chạy LAN).
- * TODO(FE) [Step 9]: cân nhắc access token chỉ trong memory + refresh token cookie HttpOnly.
+ * TODO(ACCESS) [Step 9]: cân nhắc access token chỉ trong memory + refresh token cookie HttpOnly.
  */
 export const useAuth = create<AuthState>()(
   persist(

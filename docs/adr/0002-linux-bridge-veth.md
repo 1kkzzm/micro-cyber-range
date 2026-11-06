@@ -1,6 +1,6 @@
 # ADR-0002: Data-plane bằng Linux bridge + veth (pyroute2), container `network_mode=none`
 
-- Trạng thái: Chấp nhận · Ngày: 2026-11-09 · Người quyết định: A (INFRA)
+- Trạng thái: Chấp nhận · Ngày: 2026-11-09 · Người quyết định: A (NET)
 
 ## Bối cảnh
 Step 2 chấm "programmatic scripts interfacing with Linux kernel (ip netns, veth, bridge/OVS)".

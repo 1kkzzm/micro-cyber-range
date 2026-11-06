@@ -110,7 +110,7 @@ def _rule_ids(t: Topology) -> list[str]:
     return errs
 
 
-# TODO(BE): bổ sung các rule sau (mỗi rule 1 hàm + test):
+# TODO(LAB): bổ sung các rule sau (mỗi rule 1 hàm + test):
 #   - _rule_router_has_two_ifaces: router nên có >= 2 interface (cảnh báo, không lỗi)
 #   - _rule_routes_reachable: route.via phải nằm trong subnet của 1 interface của node
 #   - _rule_resource_budget: tổng memory của mọi node <= 2.5g (mục tiêu benchmark RAM)

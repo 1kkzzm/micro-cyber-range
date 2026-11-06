@@ -17,7 +17,7 @@ from app.schemas.scoring import Leaderboard, SubmitResult
 async def submit_flag(
     db: AsyncSession, *, sandbox: Sandbox, user: User, challenge_key: str, flag: str
 ) -> SubmitResult:
-    # TODO(BE) [Step 8]:
+    # TODO(SEC) [Step 8]:
     #   1. Rate limit: <= 10 lần/phút/sandbox (Redis INCR + EXPIRE) -> 429
     #   2. Tìm Challenge(scenario_id=sandbox.scenario_id, key=challenge_key, type=flag) -> 404
     #   3. correct = flag_service.verify_flag(str(sandbox.id), key, flag)
@@ -31,14 +31,14 @@ async def submit_flag(
 
 async def award_check(db: AsyncSession, *, sandbox_id: uuid.UUID, challenge_id: uuid.UUID) -> bool:
     """Cộng điểm cho check tự động đã PASS (gọi từ worker). Trả True nếu là lần đầu."""
-    # TODO(BE) [Step 8]: giống bước 5 ở trên với source=CHECK; idempotent nhờ UNIQUE.
+    # TODO(SEC) [Step 8]: giống bước 5 ở trên với source=CHECK; idempotent nhờ UNIQUE.
     raise NotImplementedError
 
 
 async def leaderboard(
     db: AsyncSession, scenario_id: uuid.UUID | None, limit: int = 50
 ) -> Leaderboard:
-    # TODO(BE) [Step 8]: SELECT user_id, SUM(points), COUNT(*), MAX(awarded_at)
+    # TODO(SEC) [Step 8]: SELECT user_id, SUM(points), COUNT(*), MAX(awarded_at)
     #   FROM awards JOIN sandboxes ... GROUP BY user_id ORDER BY sum DESC, max ASC
     #   (hòa điểm: ai đạt trước xếp trên)
     raise NotImplementedError

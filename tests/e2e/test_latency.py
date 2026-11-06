@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif("CR_SANDBOX" not in os.environ, reason="cần st
 
 
 def test_terminal_keystroke_latency():
-    # TODO(SEC) tuần 7:
+    # TODO(ACCESS):
     #   1. login -> access token; POST /auth/ws-ticket -> ticket
     #   2. websockets.connect(ws://.../ws/sandboxes/<id>/nodes/<node>/terminal?ticket=...)
     #   3. đợi prompt; loop 200 lần: t0=perf_counter(); send("x"); recv cho tới khi thấy "x"

@@ -1,6 +1,6 @@
 # 12 — Kịch bản đào tạo (Training Scenarios)
 
-> Spec yêu cầu ≥ 2 scenario khác nhau. Owner: **D (SEC)**. Phần "Lời giải" chỉ dành cho instructor —
+> Spec yêu cầu ≥ 2 scenario khác nhau. Scenario 1 (web/WAF/IDS): **D (SEC)**. Scenario 2 (OSPF/routing): **B (LAB)**, phần IDS/attack: **D**. Phần "Lời giải" chỉ dành cho instructor —
 > khi publish cho sinh viên, KHÔNG để lời giải trong repo public (chuyển sang file riêng không commit
 > hoặc repo private của GV). Ở đây để dàn ý cho nhóm.
 

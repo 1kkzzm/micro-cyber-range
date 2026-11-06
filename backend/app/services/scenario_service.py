@@ -49,7 +49,7 @@ def challenges_from_topology(topo: Topology) -> list[Challenge]:
 async def create_scenario(
     db: AsyncSession, *, topology_yaml: str, author_id: uuid.UUID, is_published: bool
 ) -> Scenario:
-    # TODO(BE) [Step 4]:
+    # TODO(LAB) [Step 4]:
     #   1. topo = parse_topology(topology_yaml)  (để TopologyValidationError nổi lên -> 422)
     #   2. kiểm tra slug (topo.metadata.name) chưa tồn tại -> 409 nếu trùng
     #   3. Scenario(slug=..., title=..., description=..., difficulty=..., topology_yaml=...,
@@ -60,6 +60,6 @@ async def create_scenario(
 
 
 async def update_scenario(db: AsyncSession, scenario: Scenario, topology_yaml: str) -> Scenario:
-    # TODO(BE) [Step 4]: KHÔNG cho sửa khi có sandbox đang chạy của scenario này;
+    # TODO(LAB) [Step 4]: KHÔNG cho sửa khi có sandbox đang chạy của scenario này;
     #   tăng version, thay toàn bộ challenges (giữ id nếu trùng key để không mất Award).
     raise NotImplementedError

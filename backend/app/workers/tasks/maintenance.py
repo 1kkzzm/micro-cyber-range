@@ -5,13 +5,13 @@ from app.workers.celery_app import celery_app
 
 @celery_app.task
 def expire_sandboxes() -> int:
-    # TODO(BE): sandbox RUNNING/STOPPED có expires_at < now -> DESTROYING -> teardown_sandbox.delay
+    # TODO(LAB): sandbox RUNNING/STOPPED có expires_at < now -> DESTROYING -> teardown_sandbox.delay
     raise NotImplementedError
 
 
 @celery_app.task
 def cleanup_orphans() -> dict:
-    # TODO(INFRA) [Step 3]: tìm container/bridge/veth cyberrange có sandbox_id KHÔNG nằm trong
+    # TODO(NET) [Step 3]: tìm container/bridge/veth cyberrange có sandbox_id KHÔNG nằm trong
     #   tập sandbox active của DB -> xóa. Trả {"containers": n, "bridges": m, "veths": k}.
     raise NotImplementedError
 

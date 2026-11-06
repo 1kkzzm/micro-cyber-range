@@ -9,7 +9,7 @@ sudo apt update && sudo apt install -y git make curl openssl iproute2 iptables t
 sudo usermod -aG docker $USER && newgrp docker
 # uv (Python)
 curl -LsSf https://astral.sh/uv/install.sh | sh
-# Node 22 (chỉ cần cho người làm FE)
+# Node 22 (cả nhóm cần — ai cũng làm UI cho mảng của mình)
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
 
 git clone <repo> && cd micro-cyber-range
@@ -32,14 +32,14 @@ Tạo admin dev: đặt `CR_BOOTSTRAP_ADMIN_PASSWORD` trong `.env` trước khi 
 ## 3. Git
 
 - Nhánh chính: `main` (protected: cấm push thẳng, cần PR + 1 approve + CI xanh).
-- Nhánh làm việc: `<loại>/<role>-<mô-tả-ngắn>` — ví dụ `feat/infra-linux-bridge`,
-  `fix/be-sandbox-quota`, `docs/sec-report-ch3`.
+- Nhánh làm việc: `<loại>/<số-issue>-<mô-tả-ngắn>` — ví dụ `feat/12-linux-bridge-driver`,
+  `fix/31-sandbox-quota`, `docs/55-report-ch6`.
 - Commit theo **Conventional Commits**: `feat(orchestrator): attach veth into container netns`,
   `fix(api): 409 when sandbox not running`, `test(scoring): leaderboard tie-break`, `docs: ...`.
 - PR **nhỏ** (< 400 dòng), mô tả theo template, link issue (`Closes #12`).
 - Merge bằng **"Rebase and merge"** để giữ nguyên từng commit của từng người (bằng chứng đóng góp).
 - **Commit & push ít nhất mỗi ngày làm việc** — spec dùng commit log để đánh giá cá nhân.
-- Tag: `v0.5-alpha` (cuối W4), `v1.0.0` (nộp cuối).
+- Tag: `v0.5-alpha` (checkpoint giữa kỳ), `v1.0.0` (nộp cuối).
 
 ## 4. Review checklist
 
@@ -48,7 +48,7 @@ Tạo admin dev: đặt `CR_BOOTSTRAP_ADMIN_PASSWORD` trong `.env` trước khi 
 - [ ] Không có secret, không `print` debug, không comment code chết
 - [ ] Lỗi được xử lý rõ ràng (HTTP code đúng, rollback ở orchestrator)
 - [ ] Tên biến/hàm rõ nghĩa; docstring cho hàm public
-- [ ] Doc/OpenAPI/types FE đã cập nhật nếu đổi hợp đồng
+- [ ] Doc/OpenAPI/types frontend đã cập nhật nếu đổi hợp đồng
 - [ ] Người review **hiểu** được code (nếu không → yêu cầu giải thích/viết lại)
 
 ## 5. Quy ước code
@@ -59,9 +59,9 @@ Tạo admin dev: đặt `CR_BOOTSTRAP_ADMIN_PASSWORD` trong `.env` trước khi 
 | Type | type hint đầy đủ cho hàm public | `strict: true` |
 | Đặt tên | `snake_case`, class `PascalCase` | `camelCase`, component `PascalCase` |
 | Comment | tiếng Việt hoặc Anh, giải thích **vì sao** | idem |
-| TODO | `# TODO(INFRA|BE|FE|SEC) [Step N]: ...` | `// TODO(FE) [Step N]: ...` |
+| TODO | `# TODO(NET|LAB|ACCESS|SEC) [Step N]: ...` | `// TODO(LAB) [Step N]: ...` |
 
-Tìm việc còn lại của mình: `grep -rn "TODO(BE)" backend orchestrator` (thay role).
+Tìm việc còn lại của mình: `grep -rn "TODO(NET)" .` (thay `LAB`, `ACCESS`, `SEC`) — hoặc lọc issue theo nhãn role trên GitHub.
 
 ## 6. Công thức (how-to)
 
@@ -83,4 +83,4 @@ màu trong `frontend/src/components/topology/graphStyle.ts` + `docs/05`.
 - Chỉ dùng để **tra cú pháp và debug**. Không dán nguyên yêu cầu Step vào AI rồi commit kết quả.
 - Mọi dòng bạn commit, bạn phải giải thích được khi vấn đáp — **không giải thích được = 0 điểm phần đó**.
 - Skeleton ban đầu của repo (khung thư mục, schema, interface, TODO) phải được **ghi nhận rõ trong
-  báo cáo** là phần khởi tạo, và cả nhóm phải đọc hiểu nó trong tuần 1.
+  báo cáo** là phần khởi tạo, và cả nhóm phải đọc hiểu nó trước khi bắt đầu code.

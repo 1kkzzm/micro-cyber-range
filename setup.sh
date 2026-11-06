@@ -90,9 +90,9 @@ for _ in $(seq 1 60); do
 done
 
 echo "== 7/7 Seed dữ liệu mẫu =="
-# TODO(BE) tuần 8: scripts/seed.py — tạo instructor/student demo + import 2 scenario mẫu
+# TODO(LAB): scripts/seed.py — tạo instructor/student demo + import 2 scenario mẫu
 "${COMPOSE[@]}" exec -T api python /srv/scripts/seed.py 2>/dev/null \
-  || c_warn "Chưa có seed.py (sẽ làm ở tuần 8) — import scenario thủ công trên UI"
+  || c_warn "Chưa có seed.py (chưa hiện thực) — import scenario thủ công trên UI"
 
 cat <<EOF
 

@@ -11,7 +11,7 @@ from .base import NetworkDriver
 
 
 class DockerNetworkDriver(NetworkDriver):
-    # TODO(INFRA) [ưu tiên thấp, tuần 3]: hiện thực bằng docker SDK:
+    # TODO(NET) [ưu tiên thấp]: hiện thực bằng docker SDK:
     #   create_segment -> client.networks.create(bridge, driver="bridge", internal=True,
     #                       options={"com.docker.network.bridge.name": bridge}, labels=...)
     #   attach         -> network.connect(container, ipv4_address=...)

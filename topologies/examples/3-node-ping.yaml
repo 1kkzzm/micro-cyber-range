@@ -1,4 +1,4 @@
-# Topology tối thiểu cho checkpoint tuần 4 (v0.5-alpha):
+# Topology tối thiểu cho checkpoint giữa kỳ (v0.5-alpha):
 # "parse YAML và spawn 3-node network có ping connectivity".
 #
 #   h1 (10.0.1.10) ── lan1 ── r1 ── lan2 ── h2 (10.0.2.10)
@@ -8,7 +8,7 @@ apiVersion: cyberrange.io/v1
 kind: Lab
 metadata:
   name: example-3-node-ping
-  title: "3-node ping (checkpoint W4)"
+  title: "3-node ping (checkpoint v0.5)"
   description: Hai host ở hai subnet khác nhau, nối qua một router tĩnh.
   difficulty: easy
   estimatedMinutes: 10

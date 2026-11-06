@@ -1,6 +1,6 @@
 # 04 — Thiết kế mạng ảo & cô lập (Network Bridge Spec)
 
-> Owner: **A (INFRA)**. Đây là phần Step 2, 3, 9 chấm kỹ nhất — đọc kỹ trước khi code.
+> Owner: **A (NET)**; IDS mirror: **D (SEC)**; routing/FRR: **B (LAB)**. Đây là phần Step 2, 3, 9 chấm kỹ nhất — đọc kỹ trước khi code.
 
 ## 1. Mô hình
 

@@ -1,7 +1,7 @@
 # 06 — Cơ sở dữ liệu (ERD)
 
 > Nguồn sự thật: `backend/app/models/`. Migration: `backend/alembic/versions/` (đã có
-> `0001_initial_schema.py`). Owner: **B (BE)**.
+> `0001_initial_schema.py`). Owner: **B (LAB)**; bảng scoring/attack/alert: **D (SEC)**.
 
 ## 1. ERD
 
@@ -190,5 +190,5 @@ cd backend && uv run alembic upgrade head  # áp dụng local
 
 - Container `api` tự chạy `alembic upgrade head` khi khởi động.
 - Thêm giá trị enum trên Postgres: `op.execute("ALTER TYPE sandbox_status ADD VALUE 'x'")`.
-- `downgrade()` của `0001` không xóa các `ENUM TYPE` trên Postgres — TODO(BE) bổ sung
+- `downgrade()` của `0001` không xóa các `ENUM TYPE` trên Postgres — TODO(LAB) bổ sung
   `sa.Enum(name=...).drop(op.get_bind())` nếu cần downgrade sạch.

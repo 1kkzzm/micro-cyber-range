@@ -17,7 +17,7 @@ def _emit(sandbox_id: str):
 
 @celery_app.task(bind=True, max_retries=0, soft_time_limit=120)
 def provision_sandbox(self, sandbox_id: str) -> dict:
-    # TODO(INFRA+BE) [Step 3/4]:
+    # TODO(LAB) [Step 3/4]:
     #   with sync_session() as db:
     #     sb = db.get(Sandbox, UUID(sandbox_id)); transition -> PROVISIONING; commit
     #     topo = parse_topology(sb.scenario.topology_yaml)
@@ -35,18 +35,18 @@ def provision_sandbox(self, sandbox_id: str) -> dict:
 
 @celery_app.task(bind=True, max_retries=2, default_retry_delay=5)
 def teardown_sandbox(self, sandbox_id: str, final_status: str = "destroyed") -> None:
-    # TODO(INFRA+BE): Orchestrator().teardown(sandbox_id, state_from_db)
+    # TODO(LAB): Orchestrator().teardown(sandbox_id, state_from_db)
     #   -> status=final_status, destroyed_at=now; publish {"type": "sandbox.destroyed"}
     raise NotImplementedError
 
 
 @celery_app.task(bind=True)
 def reset_sandbox(self, sandbox_id: str) -> None:
-    # TODO(INFRA+BE): teardown rồi provision lại (flag giữ nguyên vì HMAC theo sandbox_id)
+    # TODO(LAB): teardown rồi provision lại (flag giữ nguyên vì HMAC theo sandbox_id)
     raise NotImplementedError
 
 
 @celery_app.task
 def node_action(sandbox_id: str, node: str, action: str) -> None:
-    # TODO(INFRA) [Step 5]: Orchestrator().node_action(...) + publish node.status
+    # TODO(LAB) [Step 5]: Orchestrator().node_action(...) + publish node.status
     raise NotImplementedError

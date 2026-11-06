@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# Cấu hình Suricata tối giản cho lab (tối ưu RAM). TODO(SEC): tinh chỉnh & đo RAM ở tuần 7.
+# Cấu hình Suricata tối giản cho lab (tối ưu RAM). TODO(SEC): tinh chỉnh & đo RAM.
 vars:
   address-groups:
     HOME_NET: "[10.0.0.0/8]"

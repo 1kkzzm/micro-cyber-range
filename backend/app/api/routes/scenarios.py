@@ -57,40 +57,40 @@ async def list_scenarios(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    # TODO(BE) [Step 4]: student chỉ thấy scenario đã published VÀ được assign
-    todo("Step 4", "BE", "list scenarios theo quyền")
+    # TODO(LAB) [Step 4]: student chỉ thấy scenario đã published VÀ được assign
+    todo("Step 4", "LAB", "list scenarios theo quyền")
 
 
 @router.post("", response_model=ScenarioOut, status_code=status.HTTP_201_CREATED)
 async def create_scenario(body: ScenarioCreate, db: DbSession, user: StaffUser):
     # gọi scenario_service.create_scenario(...)
-    todo("Step 4", "BE", "tạo scenario từ YAML")
+    todo("Step 4", "LAB", "tạo scenario từ YAML")
 
 
 @router.post("/import", response_model=ScenarioOut, status_code=status.HTTP_201_CREATED)
 async def import_scenario(db: DbSession, user: StaffUser, file: UploadFile = File(...)):
-    # TODO(BE): nhận .yaml hoặc .zip (topology.yaml + configs/). Zip: giải nén an toàn
+    # TODO(LAB): nhận .yaml hoặc .zip (topology.yaml + configs/). Zip: giải nén an toàn
     #   (chặn zip-slip, giới hạn 5MB) vào CR_TOPOLOGIES_DIR/<slug>/ rồi set assets_dir.
-    todo("Step 4", "BE", "import scenario (.yaml/.zip)")
+    todo("Step 4", "LAB", "import scenario (.yaml/.zip)")
 
 
 @router.get("/{scenario_id}", response_model=ScenarioOut)
 async def get_scenario(scenario_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 4", "BE", "chi tiết scenario (student không thấy topology_yaml đầy đủ?)")
+    todo("Step 4", "LAB", "chi tiết scenario (student không thấy topology_yaml đầy đủ?)")
 
 
 @router.get("/{scenario_id}/graph", response_model=TopologyGraph)
 async def scenario_graph(scenario_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 5", "BE", "graph tĩnh của scenario")
+    todo("Step 5", "LAB", "graph tĩnh của scenario")
 
 
 @router.put("/{scenario_id}", response_model=ScenarioOut)
 async def update_scenario(
     scenario_id: uuid.UUID, body: ScenarioUpdate, db: DbSession, user: StaffUser
 ):
-    todo("Step 4", "BE", "cập nhật scenario + version")
+    todo("Step 4", "LAB", "cập nhật scenario + version")
 
 
 @router.delete("/{scenario_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_scenario(scenario_id: uuid.UUID, db: DbSession, user: StaffUser):
-    todo("Step 4", "BE", "xóa scenario (409 nếu còn sandbox active)")
+    todo("Step 4", "LAB", "xóa scenario (409 nếu còn sandbox active)")

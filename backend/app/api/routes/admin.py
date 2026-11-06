@@ -11,8 +11,8 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 @router.get("/system", response_model=SystemStats, summary="Tài nguyên host & số sandbox")
 async def system_stats(db: DbSession, _: AdminUser):
-    # TODO(INFRA): đọc /proc/meminfo, /proc/stat (hoặc psutil) + đếm container/bridge cyberrange
-    todo("Step 9", "INFRA", "system stats")
+    # TODO(NET): đọc /proc/meminfo, /proc/stat (hoặc psutil) + đếm container/bridge cyberrange
+    todo("Step 9", "NET", "system stats")
 
 
 @router.post(
@@ -22,9 +22,9 @@ async def system_stats(db: DbSession, _: AdminUser):
     summary="Dọn tài nguyên mồ côi (container/veth/bridge)",
 )
 async def cleanup(_: AdminUser):
-    todo("Step 3", "INFRA", "cleanup_orphans.delay()")
+    todo("Step 3", "NET", "cleanup_orphans.delay()")
 
 
 @router.get("/audit", summary="Audit log")
 async def audit_log(db: DbSession, _: AdminUser, limit: int = 100):
-    todo("Step 9", "BE", "đọc audit_logs")
+    todo("Step 9", "ACCESS", "đọc audit_logs")

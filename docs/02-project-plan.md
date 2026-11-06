@@ -1,207 +1,207 @@
-# 02 — Kế hoạch dự án 8 tuần (4 thành viên)
+# 02 — Phân vai & Backlog
 
-> Lịch giả định **W1 bắt đầu Thứ Hai 09/11/2026** → kết thúc **Chủ nhật 03/01/2027**.
-> Nếu ngày bắt đầu khác, chỉ cần dời cột "Ngày"; nội dung giữ nguyên.
+> Không chia lịch theo tuần: toàn bộ việc được chia thành **issue trên GitHub**, mỗi issue gắn nhãn
+> role, step, area. Hai mốc nộp bài của spec giữ nguyên: **checkpoint giữa kỳ** (tag `v0.5-alpha`,
+> nhãn `checkpoint:v0.5-alpha`) và **bài nộp cuối** (tag `v1.0.0`).
+>
+> Board: https://github.com/1K-Keem/micro-cyber-range/issues — lọc theo nhãn `role:*`.
 
-## 1. Phân vai
+## 1. Nguyên tắc phân vai
 
-Mỗi người **sở hữu** (owner) một vùng code và chịu trách nhiệm chính cho 2–3 Step chấm điểm,
-nhưng **mọi người đều phải commit vào nhiều vùng** (commit log là bằng chứng đóng góp cá nhân,
-và mỗi người phải giải thích được toàn bộ codebase khi vấn đáp).
+Đây là đồ án **Mạng máy tính & An ninh mạng**, nên **không ai làm thuần web**. Mỗi người sở hữu
+**một mảng dọc (vertical slice)** — từ phần mạng/kernel/giao thức, qua backend, tới giao diện của
+chính mảng đó. Ai cũng có phần mạng thực chất để trình bày khi vấn đáp.
 
-| Mã | Vai trò | Sở hữu thư mục | Step chính | Step phụ |
-|---|---|---|---|---|
-| **A — INFRA** | Infra & Network Lead (kiêm **Tech Lead / tích hợp**) | `orchestrator/`, `deploy/`, `setup.sh` | **2, 3, 9** | 6 (GUI), 10 (setup) |
-| **B — BE** | Backend Lead | `backend/`, `docs/api/` | **1 (API/ERD), 4, 8** | 6 (WS proxy), 7 (alerts API) |
-| **C — FE** | Frontend Lead (kiêm **video demo**) | `frontend/` | **5, 6 (UI)** | 1 (wireframe, UML), 8 (UI) |
-| **D — SEC** | Security Content & QA Lead (kiêm **biên tập báo cáo**) | `images/`, `topologies/`, `tests/e2e/`, `scripts/bench_*`, `docs/report/` | **7, 9 (test), 10 (report)** | 3 (scenario), 8 (checks) |
+| Role | Mảng | Nội dung mạng cốt lõi | Backend | Giao diện | Step chính |
+|---|---|---|---|---|---|
+| **A — Network Core & Isolation** `role:A-network` | Data-plane & cô lập | netns, veth, Linux bridge (netlink), iptables/`br_netfilter`, cgroups, hardening, đo isolation | cleanup, admin system | trang System | 2, 3, 9 |
+| **B — Routing & Lab Orchestration** `role:B-routing-lab` | Định tuyến & vòng đời lab | Topology DSL + validate subnet/route, FRRouting (OSPF/BGP/RIP), scenario OSPF | scenario, assignment, sandbox, Celery provision, node control | editor YAML, graph, dashboard, control panel | 1, 3, 4, 5 |
+| **C — Remote Access & Realtime** `role:C-access-realtime` | Truy cập từ xa & thời gian thực | reverse proxy Nginx, HTTP Upgrade/WebSocket, TCP socket hijack của `docker exec`, đo latency + Wireshark, (GUI qua guacd) | auth/JWT/RBAC, WS ticket, event bus, terminal proxy | web terminal, realtime status | 4, 5, 6 |
+| **D — Security, Attack & Scoring** `role:D-security-scoring` | Tấn công, phát hiện, chấm điểm | IDS Suricata + `tc mirred`, rule, nmap/hydra/hping3/SQLi, WAF, check ping/port/firewall | attack engine, traffic, alert ingest, scoring, flag HMAC | Red Team panel, alerts, challenges, scoreboard | 7, 8, 9 |
 
-Gợi ý chọn người: **A** = người mạnh Linux/mạng nhất; **B** = người viết Python/SQL vững nhất;
-**C** = người làm web/UI; **D** = người thích bảo mật, viết lách tốt, cẩn thận (QA).
+Việc chung (`shared`): môi trường dev, coverage ≥ 70%, checkpoint, báo cáo, video, vấn đáp.
 
-Điền tên thật + GitHub username vào bảng dưới và vào `.github/CODEOWNERS`:
-
-| Mã | Họ tên | MSSV | GitHub | Liên lạc |
-|---|---|---|---|---|
-| A | | | | |
-| B | | | | |
-| C | | | | |
-| D | | | | |
-
-**Người dự phòng (backup) cho mỗi vùng**: A↔D (mạng/bảo mật), B↔C (API/UI). Backup review mọi
-PR của vùng đó → nếu 1 người ốm, người kia tiếp quản được.
-
-## 2. Mốc chính (theo spec 3.11)
-
-| Mốc | Hạn | Nội dung nộp | Tiêu chí "xong" |
+| Role | Họ tên | MSSV | GitHub |
 |---|---|---|---|
-| **M0 — Kickoff** | T4 11/11 | Repo, môi trường dev mọi người chạy được `make test` | 4/4 người pass |
-| **M1 — Thiết kế + PoC ảo hóa** (Step 1–2) | CN 22/11 | SAD, UML, ERD, OpenAPI; script tạo veth/bridge; ping 100% | GV ký duyệt thiết kế |
-| **Checkpoint giữa kỳ** (Step 3–4) | CN 06/12 | Draft báo cáo + demo CLI: YAML → 3 node → ping. **Tag `v0.5-alpha`** | `crange up examples/3-node-ping.yaml` OK |
-| **M3 — UI + Console + Attack** (Step 5–7) | CN 20/12 | Graph realtime, web terminal, attack → IDS alert | Demo nội bộ đủ 3 tính năng |
-| **Final** (Step 8–10) | CN 03/01 | Báo cáo PDF 25–40 tr, source, video 10–15', **tag `v1.0.0`** | Checklist §6 xanh hết |
+| A | | | |
+| B | | | |
+| C | | | |
+| D | | | |
 
-## 3. Kế hoạch chi tiết theo tuần
+**Backup** (review mọi PR của nhau, tiếp quản khi vắng): A ↔ D (mạng/bảo mật), B ↔ C (backend/realtime).
 
-Ký hiệu: 🎯 = deliverable chấm điểm, ✅ = tiêu chí nghiệm thu của tuần.
+## 2. Nhãn
 
-### Tuần 1 (09–15/11) — Step 1: Kiến trúc & đặc tả · bắt đầu Step 2
-| Ai | Việc |
+| Nhãn | Ý nghĩa |
 |---|---|
-| Cả nhóm | Đọc spec + `docs/`; cài Ubuntu VM, Docker, uv, Node; chạy `make install && make test`; điền bảng phân vai, CODEOWNERS; bật branch protection cho `main` |
-| A | PoC tay: 2 container `--network none` + `ip link add veth` + bridge → ping được (ghi lại lệnh vào `docs/04`). Tái hiện & xử lý lỗi `FORWARD DROP` của Docker. Hoàn thiện mục mạng của SAD |
-| B | Rà soát & chốt **ERD** (`docs/06`), **OpenAPI** (`docs/api/openapi.yaml`), sequence diagram; chốt máy trạng thái sandbox |
-| C | Wireframe 6 màn hình (Login, Dashboard, Lab, Editor YAML, Control panel, Scoreboard); vẽ **UML component + sequence** (Mermaid → xuất PNG cho báo cáo); chạy FE với `MOCK_GRAPH` |
-| D | `./images/build-all.sh` — sửa cho build được 100% image; đo RAM idle từng image; viết đề bài + lời giải 2 scenario (`docs/12`) |
-| ✅ | 🎯 **SAD v1** (`docs/03`–`07`) gửi GV duyệt; mọi người có ≥ 3 commit |
+| `role:A-network`, `role:B-routing-lab`, `role:C-access-realtime`, `role:D-security-scoring`, `shared` | người phụ trách |
+| `step-1` … `step-10` | Step chấm điểm của spec (mục 3.10) |
+| `area:orchestrator`, `area:backend`, `area:frontend`, `area:images`, `area:topologies`, `area:deploy`, `area:tests`, `area:docs` | vùng code |
+| `checkpoint:v0.5-alpha` | cần xong cho checkpoint giữa kỳ (YAML → 3 node ping) |
+| `enhancement` | mở rộng/điểm cộng, làm khi phần bắt buộc đã xong |
+| `task` | đầu việc trong backlog |
 
-### Tuần 2 (16–22/11) — Step 2: Virtualization & Networking Core
-| Ai | Việc |
-|---|---|
-| A | `LinuxBridgeDriver`: `create_segment`, `attach`, `add_route`, `delete_*` + `firewall.py`. `DockerRuntime.create_and_start/exec`. Engine `_create_nodes` (song song), `_wire_interfaces`, `_apply_routes` |
-| B | `scenario_service.create/update`, router `scenarios` (list/get/create/import/delete), `assignments`; thêm 4 rule validator còn TODO + test |
-| C | Trang **ScenarioEditor** (validate + preview đã chạy với backend), **Users** (đã có API); legend + lưu vị trí node trong `TopologyGraph` |
-| D | Kiểm thử tay từng image: FRR chạy OSPF giữa 2 router; Suricata bắt nmap; webapp dính SQLi; waf chặn khi bật CRS. Ghi lỗi → issue |
-| ✅ | 🎯 `make test-privileged` pass: **3-node ping 100%**, không trùng/xung đột subnet host. **Milestone 1** |
+Trong code, việc còn lại đánh dấu `TODO(NET|LAB|ACCESS|SEC) [Step N]` tương ứng A/B/C/D.
 
-### Tuần 3 (23–29/11) — Step 3: IaC Parser & Sandbox Orchestrator
-| Ai | Việc |
-|---|---|
-| A | `teardown` (theo label + prefix, idempotent), `cleanup_orphans`, `_copy_files_and_flags` (chặn path traversal), `_post_exec`; CLI `ls/exec/cleanup`; đo provisioning time |
-| B | `sandbox_service` (quota, state machine), Celery `provision_sandbox` / `teardown_sandbox` / `reset_sandbox` nối vào orchestrator; `event_bus` publish tiến độ; router `sandboxes` |
-| C | Dashboard (bài được giao, nút "Bắt đầu lab"), **Sandboxes control panel** nối API; hook `useSandboxEvents` |
-| D | Chạy cả 2 scenario bằng `crange up`; hoàn thiện `checks.plan_check` cho mọi `CheckKind` (cùng B); `bench_provision.py` |
-| ✅ | 🎯 5-node up **< 30 s** (mục tiêu < 15 s); teardown sạch 100% (`ip link` không còn `cb*/cv*`) |
+## 3. Backlog
 
-### Tuần 4 (30/11–06/12) — Step 4: Web API & DB · **Checkpoint giữa kỳ**
-| Ai | Việc |
-|---|---|
-| A | `node_action` (restart phải re-attach veth!); xác minh cgroup limit (`docker stats`); `bench_resources.sh`; tag **`v0.5-alpha`** |
-| B | Hoàn tất CRUD Users/Scenarios/Sandboxes; RBAC rà soát; đo **p95 latency < 200 ms**; coverage ≥ 60% |
-| C | Lab page: node panel (start/stop/restart), tiến độ provision; viết mục UI cho báo cáo nháp |
-| D | **Ghép báo cáo nháp** (kiến trúc, DB schema, network bridge spec); quay clip CLI demo 3-node |
-| ✅ | 🎯 Nộp **Draft report + tag v0.5-alpha**. Luồng API: tạo sandbox → RUNNING → destroy chạy thật |
 
-### Tuần 5 (07–13/12) — Step 5: Frontend Visualizer · bắt đầu Step 6
-| Ai | Việc |
-|---|---|
-| A | `mirror_to` (tc mirred) cho IDS; hỗ trợ B phần socket `docker exec`; (tùy chọn) node `desktop` + guacd |
-| B | `POST /auth/ws-ticket`, xác thực WS, **terminal proxy** (`terminal_proxy.py`), WS events |
-| C | `WebTerminal` nhiều tab + resize; đo cập nhật trạng thái node **< 1 s** (log timestamp event vs render) |
-| D | Task `start_traffic/stop_traffic`; catalog attack endpoint; xác minh traffic nền hiện trong Suricata (http/flow) |
-| ✅ | 🎯 Graph realtime + node control panel hoạt động; mở được shell vào node trong trình duyệt |
+### Việc chung (làm đầu tiên)
 
-### Tuần 6 (14–20/12) — Step 6 hoàn tất · Step 7: Attack & Traffic
-| Ai | Việc |
-|---|---|
-| A | Hoàn thiện IDS mirror cho cả 2 scenario; kiểm tra Suricata không thấy traffic sandbox khác |
-| B | `ingest_ids_alerts` (cùng D), `GET /alerts`; bắt đầu `scoring_service` |
-| C | AttackPanel: output realtime + bảng IDS alert trong Lab page |
-| D | `run_attack` (stream output), tinh chỉnh `local.rules` — **mỗi attack phải sinh ≥ 1 alert**; `test_latency.py` (terminal **< 100 ms**) |
-| ✅ | 🎯 Bấm Run trên UI → alert Suricata hiện trên UI. **Milestone 3** demo nội bộ |
+| Issue | Mã | Việc | Step | Phụ thuộc |
+|---|---|---|---|---|
+| [#26](https://github.com/1K-Keem/micro-cyber-range/issues/26) | S1 | Dựng môi trường dev Ubuntu cho cả nhóm | 1 | — |
 
-### Tuần 7 (21–27/12) — Step 8: Scoring · Step 9: Hardening & Testing
-| Ai | Việc |
-|---|---|
-| A | Seccomp `node.json`, AppArmor profile, `test_isolation.sh` hoàn chỉnh (phân tích pcap); RAM idle **< 2.5 GB** |
-| B | `submit_flag`, `award_check`, `leaderboard` (Redis ZSET), `run_checks`, WS scoreboard; **nâng `fail_under = 70`** |
-| C | Scoreboard realtime, UX nộp flag, test FE; ảnh chụp màn hình cho báo cáo |
-| D | Đầy đủ check cho 2 scenario; phát hiện chia sẻ flag; chạy toàn bộ benchmark → `docs/report/data/` |
-| ✅ | 🎯 Isolation **PASS**, coverage **≥ 70%**, flag ngẫu nhiên theo sandbox |
+### A — Network Core & Isolation
 
-> ⚠️ Tuần 7–8 trùng Giáng sinh & Tết Dương lịch: chốt tính năng (**feature freeze**) cuối W7.
-> Tuần 8 chỉ sửa lỗi + tài liệu + video.
+| Issue | Mã | Việc | Step | Phụ thuộc |
+|---|---|---|---|---|
+| [#27](https://github.com/1K-Keem/micro-cyber-range/issues/27) | A1 | PoC: nối 2 container `--network none` bằng veth + Linux bridge bằng lệnh `ip` 🏁 | 2 | — |
+| [#28](https://github.com/1K-Keem/micro-cyber-range/issues/28) | A2 | Firewall host: chain `CR-FORWARD` (host-isolation.sh + firewall.py) 🏁 | 2, 9 | A1 ([#27](https://github.com/1K-Keem/micro-cyber-range/issues/27)) |
+| [#29](https://github.com/1K-Keem/micro-cyber-range/issues/29) | A3 | LinuxBridgeDriver: `create_segment` / `delete_segment` / `list_managed` 🏁 | 2 | A1 ([#27](https://github.com/1K-Keem/micro-cyber-range/issues/27)) |
+| [#30](https://github.com/1K-Keem/micro-cyber-range/issues/30) | A4 | LinuxBridgeDriver: `attach` (veth → netns, rename, IP) / `delete_link` / `add_route` 🏁 | 2 | A3 ([#29](https://github.com/1K-Keem/micro-cyber-range/issues/29)) |
+| [#31](https://github.com/1K-Keem/micro-cyber-range/issues/31) | A5 | DockerRuntime: `create_and_start` + `exec` (có timeout) 🏁 | 3 | — |
+| [#32](https://github.com/1K-Keem/micro-cyber-range/issues/32) | A6 | Engine: provision networks → nodes (song song) → interfaces → routes; test 3-node ping 🏁 | 2, 3 | A2 ([#28](https://github.com/1K-Keem/micro-cyber-range/issues/28)), A4 ([#30](https://github.com/1K-Keem/micro-cyber-range/issues/30)), A5 ([#31](https://github.com/1K-Keem/micro-cyber-range/issues/31)) |
+| [#33](https://github.com/1K-Keem/micro-cyber-range/issues/33) | A7 | Engine: `_post_exec` + rollback khi provision lỗi | 3 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#34](https://github.com/1K-Keem/micro-cyber-range/issues/34) | A8 | Teardown idempotent + task `cleanup_orphans` + `crange cleanup` 🏁 | 3 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#35](https://github.com/1K-Keem/micro-cyber-range/issues/35) | A9 | CLI `crange ls` / `crange exec` + demo checkpoint v0.5-alpha 🏁 | 3 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)), A8 ([#34](https://github.com/1K-Keem/micro-cyber-range/issues/34)) |
+| [#36](https://github.com/1K-Keem/micro-cyber-range/issues/36) | A10 | Giới hạn cgroup v2 + đo RAM idle < 2.5 GB | 3, 9 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#37](https://github.com/1K-Keem/micro-cyber-range/issues/37) | A11 | Tối ưu & đo provisioning 5 node < 15 s | 3 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#38](https://github.com/1K-Keem/micro-cyber-range/issues/38) | A12 | Hardening node: seccomp `node.json`, AppArmor `cyberrange-node` | 9 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#39](https://github.com/1K-Keem/micro-cyber-range/issues/39) | A13 | Kiểm thử isolation 2 sandbox trùng IP (`test_isolation.sh` + pcap) | 9 | A8 ([#34](https://github.com/1K-Keem/micro-cyber-range/issues/34)) |
+| [#40](https://github.com/1K-Keem/micro-cyber-range/issues/40) | A14 | Admin: `GET /admin/system`, `POST /admin/cleanup` + trang System | 9 | A8 ([#34](https://github.com/1K-Keem/micro-cyber-range/issues/34)) |
+| [#41](https://github.com/1K-Keem/micro-cyber-range/issues/41) | A15 | `setup.sh` 1 lệnh trên Ubuntu 22.04 & 24.04 sạch | 10 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#90](https://github.com/1K-Keem/micro-cyber-range/issues/90) | A17 | DockerNetworkDriver fallback (dev trên máy không có netlink) | 2 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#42](https://github.com/1K-Keem/micro-cyber-range/issues/42) | A16 | (Mở rộng) OvsDriver: Open vSwitch + VLAN per sandbox ⭐ | 2 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
 
-### Tuần 8 (28/12–03/01) — Step 10: Đóng gói, tài liệu, demo
-| Ai | Việc |
-|---|---|
-| A | Chạy `./setup.sh` trên **VM Ubuntu 22.04 và 24.04 mới cài** (snapshot sạch) → sửa đến khi 1 lệnh chạy được; hoàn thiện `docs/11` |
-| B | `scripts/seed.py`; OpenAPI final; User Guide + Admin Manual (phần API) |
-| C | Quay & dựng **video 10–15'** theo `docs/report/demo-script.md` |
-| D | Hoàn thiện **báo cáo PDF 25–40 trang** theo `docs/report/report-outline.md`; biểu đồ số liệu |
-| Cả nhóm | **Tổng duyệt vấn đáp**: mỗi người giải thích code của mình + 1 vùng của người khác. Tag **`v1.0.0`** |
+### B — Routing & Lab Orchestration
 
-## 4. Nhịp làm việc
+| Issue | Mã | Việc | Step | Phụ thuộc |
+|---|---|---|---|---|
+| [#43](https://github.com/1K-Keem/micro-cyber-range/issues/43) | B1 | Chốt thiết kế Step 1: ERD, OpenAPI, sequence diagram, UML để GV duyệt | 1 | — |
+| [#44](https://github.com/1K-Keem/micro-cyber-range/issues/44) | B2 | Validator DSL: route via ∈ subnet, router ≥ 2 iface, tổng RAM, file src tồn tại | 3 | — |
+| [#45](https://github.com/1K-Keem/micro-cyber-range/issues/45) | B3 | Router image FRR: xác minh OSPF/BGP/RIP, ip_forward, rp_filter | 2 | — |
+| [#46](https://github.com/1K-Keem/micro-cyber-range/issues/46) | B4 | Scenario 2 (OSPF & IDS): hoàn thiện config FRR, lời giải r3, kiểm tra hội tụ | 3, 7 | B3 ([#45](https://github.com/1K-Keem/micro-cyber-range/issues/45)), A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#47](https://github.com/1K-Keem/micro-cyber-range/issues/47) | B5 | API Scenarios: create / list / get / update / delete / import YAML+ZIP / graph | 4 | — |
+| [#48](https://github.com/1K-Keem/micro-cyber-range/issues/48) | B6 | API Assignments: giao bài / danh sách / hủy | 4 | B5 ([#47](https://github.com/1K-Keem/micro-cyber-range/issues/47)) |
+| [#49](https://github.com/1K-Keem/micro-cyber-range/issues/49) | B7 | Sandbox service: quota, state machine, create / list / get / destroy / actions | 4 | B5 ([#47](https://github.com/1K-Keem/micro-cyber-range/issues/47)) |
+| [#50](https://github.com/1K-Keem/micro-cyber-range/issues/50) | B8 | Celery provision / teardown / reset nối Orchestrator + đồng bộ SandboxNode 🏁 | 3, 4 | B7 ([#49](https://github.com/1K-Keem/micro-cyber-range/issues/49)), A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#51](https://github.com/1K-Keem/micro-cyber-range/issues/51) | B9 | Node control: start / stop / restart (re-attach veth sau restart) + API | 5 | B8 ([#50](https://github.com/1K-Keem/micro-cyber-range/issues/50)) |
+| [#52](https://github.com/1K-Keem/micro-cyber-range/issues/52) | B10 | API topology graph của sandbox + hết hạn sandbox (TTL) | 5 | B8 ([#50](https://github.com/1K-Keem/micro-cyber-range/issues/50)) |
+| [#53](https://github.com/1K-Keem/micro-cyber-range/issues/53) | B11 | UI: Scenarios list + editor (lưu, publish, giao bài) | 5 | B5 ([#47](https://github.com/1K-Keem/micro-cyber-range/issues/47)), B6 ([#48](https://github.com/1K-Keem/micro-cyber-range/issues/48)) |
+| [#54](https://github.com/1K-Keem/micro-cyber-range/issues/54) | B12 | UI: Lab page — graph thật, node panel, legend, lưu layout | 5 | B10 ([#52](https://github.com/1K-Keem/micro-cyber-range/issues/52)) |
+| [#55](https://github.com/1K-Keem/micro-cyber-range/issues/55) | B13 | UI: Dashboard sinh viên + Control panel instructor | 5 | B7 ([#49](https://github.com/1K-Keem/micro-cyber-range/issues/49)) |
+| [#56](https://github.com/1K-Keem/micro-cyber-range/issues/56) | B14 | `scripts/seed.py`: user demo + import 2 scenario + giao bài | 10 | B5 ([#47](https://github.com/1K-Keem/micro-cyber-range/issues/47)), B6 ([#48](https://github.com/1K-Keem/micro-cyber-range/issues/48)) |
+| [#57](https://github.com/1K-Keem/micro-cyber-range/issues/57) | B15 | (Mở rộng) Scenario 3: BGP giữa 2 AS & prefix hijack ⭐ | 3, 7 | B3 ([#45](https://github.com/1K-Keem/micro-cyber-range/issues/45)) |
 
-| Hoạt động | Khi nào | Nội dung |
-|---|---|---|
-| Standup async | Hằng ngày 21:00 (Zalo/Discord) | *Hôm qua làm gì · Hôm nay làm gì · Bị chặn bởi gì* (3 dòng) |
-| Integration day | Thứ Năm | Merge các nhánh, chạy `./setup.sh` trên VM chung, sửa lỗi tích hợp |
-| Weekly sync | Chủ nhật 20:00, 60' | Demo tuần (mỗi người 5'), cập nhật bảng tiến độ, lên việc tuần sau |
-| Code review | Mọi PR | ≥ 1 approve (owner hoặc backup), CI xanh |
-| Pair session | 2 buổi/tuần | A+B (worker ↔ orchestrator), C+B (WS/terminal), D+A (IDS mirror) |
+### C — Remote Access & Realtime
 
-Quản lý việc: **GitHub Projects** (board: Backlog → This week → In progress → Review → Done),
-mỗi dòng trong bảng tuần ở trên = 1 issue (template `.github/ISSUE_TEMPLATE/task.md`), gắn label
-`step-N` và `role-X`.
+| Issue | Mã | Việc | Step | Phụ thuộc |
+|---|---|---|---|---|
+| [#58](https://github.com/1K-Keem/micro-cyber-range/issues/58) | C1 | Nginx gateway: reverse proxy, WebSocket upgrade, header bảo mật, TLS tự ký (tùy chọn) | 6 | — |
+| [#59](https://github.com/1K-Keem/micro-cyber-range/issues/59) | C2 | Auth: rotate refresh token + blacklist jti, `/health/ready`, audit log API | 4 | — |
+| [#60](https://github.com/1K-Keem/micro-cyber-range/issues/60) | C3 | WS ticket: `POST /auth/ws-ticket` + xác thực ticket ở mọi WebSocket | 6 | — |
+| [#61](https://github.com/1K-Keem/micro-cyber-range/issues/61) | C4 | WS events sandbox: Redis pub/sub → WebSocket | 5 | C3 ([#60](https://github.com/1K-Keem/micro-cyber-range/issues/60)) |
+| [#62](https://github.com/1K-Keem/micro-cyber-range/issues/62) | C5 | Terminal proxy: `docker exec` TTY ↔ WebSocket (resize, đóng phiên, audit) | 6 | C3 ([#60](https://github.com/1K-Keem/micro-cyber-range/issues/60)) |
+| [#63](https://github.com/1K-Keem/micro-cyber-range/issues/63) | C6 | WS terminal route: tra node, kiểm tra `student_access`, chọn shell theo console | 6 | C5 ([#62](https://github.com/1K-Keem/micro-cyber-range/issues/62)), B8 ([#50](https://github.com/1K-Keem/micro-cyber-range/issues/50)) |
+| [#64](https://github.com/1K-Keem/micro-cyber-range/issues/64) | C7 | docker-socket-proxy: kiểm chứng quyền tối thiểu của API | 9 | — |
+| [#65](https://github.com/1K-Keem/micro-cyber-range/issues/65) | C8 | UI: WebTerminal nhiều tab, reconnect, resize | 6 | C6 ([#63](https://github.com/1K-Keem/micro-cyber-range/issues/63)) |
+| [#66](https://github.com/1K-Keem/micro-cyber-range/issues/66) | C9 | UI: trạng thái node realtime trên graph (< 1 s) + tiến độ provision | 5 | C4 ([#61](https://github.com/1K-Keem/micro-cyber-range/issues/61)), B12 ([#54](https://github.com/1K-Keem/micro-cyber-range/issues/54)) |
+| [#67](https://github.com/1K-Keem/micro-cyber-range/issues/67) | C10 | Đo latency terminal < 100 ms + phân tích WS frame bằng Wireshark | 6 | C8 ([#65](https://github.com/1K-Keem/micro-cyber-range/issues/65)) |
+| [#68](https://github.com/1K-Keem/micro-cyber-range/issues/68) | C11 | Đo API p95 < 200 ms (`test_api_latency.py`) | 4 | B7 ([#49](https://github.com/1K-Keem/micro-cyber-range/issues/49)) |
+| [#69](https://github.com/1K-Keem/micro-cyber-range/issues/69) | C12 | Bảo mật phía client: lưu token, route guard theo role, test frontend | 4 | — |
+| [#70](https://github.com/1K-Keem/micro-cyber-range/issues/70) | C13 | (Mở rộng) GUI từ xa: guacd + node desktop (VNC) ⭐ | 6 | C5 ([#62](https://github.com/1K-Keem/micro-cyber-range/issues/62)) |
 
-## 5. Phụ thuộc giữa các việc (đường găng)
+### D — Security, Attack & Scoring
+
+| Issue | Mã | Việc | Step | Phụ thuộc |
+|---|---|---|---|---|
+| [#71](https://github.com/1K-Keem/micro-cyber-range/issues/71) | D1 | Build & kiểm thử image: host, server, attacker, traffic, webapp | 7 | — |
+| [#72](https://github.com/1K-Keem/micro-cyber-range/issues/72) | D2 | WAF image + Scenario 1 đầu-cuối (ModSecurity/CRS chặn SQLi) | 7 | D1 ([#71](https://github.com/1K-Keem/micro-cyber-range/issues/71)), A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#73](https://github.com/1K-Keem/micro-cyber-range/issues/73) | D3 | IDS: Suricata image + mirror traffic bằng `tc mirred` | 7 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#74](https://github.com/1K-Keem/micro-cyber-range/issues/74) | D4 | Suricata rules: mỗi attack sinh ≥ 1 alert (kèm bằng chứng) | 7 | D3 ([#73](https://github.com/1K-Keem/micro-cyber-range/issues/73)) |
+| [#75](https://github.com/1K-Keem/micro-cyber-range/issues/75) | D5 | Attack engine: `run_attack` (stream output) + API catalog / run / runs | 7 | B8 ([#50](https://github.com/1K-Keem/micro-cyber-range/issues/50)) |
+| [#76](https://github.com/1K-Keem/micro-cyber-range/issues/76) | D6 | Traffic generator: start / stop / autostart + profile DNS | 7 | B8 ([#50](https://github.com/1K-Keem/micro-cyber-range/issues/50)) |
+| [#77](https://github.com/1K-Keem/micro-cyber-range/issues/77) | D7 | Thu thập alert: `ingest_ids_alerts` + `GET /alerts` + event `ids.alert` | 7 | D3 ([#73](https://github.com/1K-Keem/micro-cyber-range/issues/73)), B8 ([#50](https://github.com/1K-Keem/micro-cyber-range/issues/50)) |
+| [#78](https://github.com/1K-Keem/micro-cyber-range/issues/78) | D8 | Checks: `plan_check` cho mọi CheckKind + test | 8 | — |
+| [#79](https://github.com/1K-Keem/micro-cyber-range/issues/79) | D9 | Inject flag + copy file an toàn (`_copy_files_and_flags`, chặn path traversal) | 8, 9 | A6 ([#32](https://github.com/1K-Keem/micro-cyber-range/issues/32)) |
+| [#80](https://github.com/1K-Keem/micro-cyber-range/issues/80) | D10 | Scoring: `submit_flag` (rate limit), `award_check`, `run_checks`, leaderboard | 8 | D8 ([#78](https://github.com/1K-Keem/micro-cyber-range/issues/78)), B8 ([#50](https://github.com/1K-Keem/micro-cyber-range/issues/50)) |
+| [#81](https://github.com/1K-Keem/micro-cyber-range/issues/81) | D11 | UI: Challenges + nộp flag + Scoreboard realtime | 8 | D10 ([#80](https://github.com/1K-Keem/micro-cyber-range/issues/80)), C4 ([#61](https://github.com/1K-Keem/micro-cyber-range/issues/61)) |
+| [#82](https://github.com/1K-Keem/micro-cyber-range/issues/82) | D12 | UI: Red Team panel (output realtime) + bảng IDS alert | 7 | D5 ([#75](https://github.com/1K-Keem/micro-cyber-range/issues/75)), D7 ([#77](https://github.com/1K-Keem/micro-cyber-range/issues/77)) |
+| [#83](https://github.com/1K-Keem/micro-cyber-range/issues/83) | D13 | Phát hiện chia sẻ flag + check ẩn 'chặn có chọn lọc' cho scenario 2 | 8 | D10 ([#80](https://github.com/1K-Keem/micro-cyber-range/issues/80)) |
+| [#84](https://github.com/1K-Keem/micro-cyber-range/issues/84) | D14 | Tổng hợp benchmark & UAT → `docs/report/data` + biểu đồ | 9, 10 | A10 ([#36](https://github.com/1K-Keem/micro-cyber-range/issues/36)), A11 ([#37](https://github.com/1K-Keem/micro-cyber-range/issues/37)), A13 ([#39](https://github.com/1K-Keem/micro-cyber-range/issues/39)), C10 ([#67](https://github.com/1K-Keem/micro-cyber-range/issues/67)) |
+
+### Việc chung (nộp bài)
+
+| Issue | Mã | Việc | Step | Phụ thuộc |
+|---|---|---|---|---|
+| [#85](https://github.com/1K-Keem/micro-cyber-range/issues/85) | S2 | Coverage backend ≥ 70% (nâng `fail_under`) | 9 | — |
+| [#86](https://github.com/1K-Keem/micro-cyber-range/issues/86) | S3 | Tag `v0.5-alpha`: checkpoint giữa kỳ 🏁 | 3, 4 | A9 ([#35](https://github.com/1K-Keem/micro-cyber-range/issues/35)), B1 ([#43](https://github.com/1K-Keem/micro-cyber-range/issues/43)) |
+| [#87](https://github.com/1K-Keem/micro-cyber-range/issues/87) | S4 | Báo cáo kỹ thuật PDF 25–40 trang | 10 | D14 ([#84](https://github.com/1K-Keem/micro-cyber-range/issues/84)) |
+| [#88](https://github.com/1K-Keem/micro-cyber-range/issues/88) | S5 | Video demo 10–15 phút | 10 | A15 ([#41](https://github.com/1K-Keem/micro-cyber-range/issues/41)) |
+| [#89](https://github.com/1K-Keem/micro-cyber-range/issues/89) | S6 | Tổng duyệt vấn đáp + tag `v1.0.0` | 10 | S4 ([#87](https://github.com/1K-Keem/micro-cyber-range/issues/87)), S5 ([#88](https://github.com/1K-Keem/micro-cyber-range/issues/88)), S2 ([#85](https://github.com/1K-Keem/micro-cyber-range/issues/85)) |
+
+🏁 = cần cho checkpoint `v0.5-alpha` · ⭐ = mở rộng (`enhancement`)
+
+## 4. Đường găng
 
 ```mermaid
 flowchart LR
-  DSL[Topology DSL<br/>đã có] --> NET[A: Network driver W2]
-  NET --> ENG[A: Engine provision/teardown W3]
-  ENG --> TASK[B: Celery provision W3]
-  TASK --> API[B: Sandbox API W3-4]
-  API --> UI[C: Lab page W4-5]
-  ENG --> MIRROR[A: IDS mirror W5]
-  MIRROR --> ATK[D: Attack + alerts W6]
-  API --> TERM[B: Terminal proxy W5]
-  TERM --> XTERM[C: WebTerminal W5]
-  API --> SCORE[B: Scoring W7]
-  ATK --> SCORE
-  SCORE --> FINAL[Report + Video W8]
+  A1 --> A3 --> A4 --> A6
+  A1 --> A2 --> A6
+  A5 --> A6
+  A6 --> B8
+  B5 --> B7 --> B8
+  B8 --> C6
+  C3 --> C5 --> C6 --> C8
+  A6 --> D3 --> D4
+  B8 --> D5
+  D8 --> D10
+  B8 --> D10 --> D11
+  A6 --> A15
 ```
 
-**Đường găng**: Network driver → Engine → Celery task → Sandbox API. Nếu A trễ ở W2, B và C
-vẫn làm tiếp được nhờ: (1) `DockerNetworkDriver` fallback, (2) `MOCK_GRAPH` ở frontend,
-(3) các endpoint đã có schema đầy đủ trong OpenAPI.
+**A6** (engine 3-node ping) và **B8** (Celery provision) là hai nút thắt: hầu hết việc khác phụ thuộc
+vào chúng. Trong lúc chờ, B/C/D vẫn làm được: API + test với SQLite, UI với `MOCK_GRAPH`, image và
+rule Suricata kiểm thử tay, `checks.py` thuần Python.
 
-## 6. Ánh xạ thang điểm → bằng chứng
+Checkpoint `v0.5-alpha` cần: A1, A2, A3, A4, A5, A6, A8, A9, B8, S3.
 
-| Step | Owner | Bằng chứng nộp | Chỉ số đo | Cách đo |
-|---|---|---|---|---|
-| 1 | B (+C) | `docs/03`–`07`, `docs/api/openapi.yaml`, UML PNG | GV ký duyệt | — |
-| 2 | A | `orchestrator/network/`, test privileged | ping 100%, không trùng subnet host | `make test-privileged` |
-| 3 | A (+D) | `engine.py`, `topology/`, CLI | 5 node < 30 s (mục tiêu < 15 s); 0 tài nguyên mồ côi | `make bench`, `ip link \| grep -c '^.*c[bv]'` |
-| 4 | B | `backend/`, migration | CRUD đủ; p95 < 200 ms | `tests/e2e/test_api_latency.py` |
-| 5 | C | `frontend/` | status < 1 s | log WS timestamp vs render |
-| 6 | B + C | `terminal_proxy.py`, `WebTerminal.tsx` | keystroke < 100 ms | `tests/e2e/test_latency.py` |
-| 7 | D | `images/attacker`, `tasks/attacks.py`, `local.rules` | mỗi attack → alert | ảnh chụp + bảng alert |
-| 8 | B (+D) | `scoring_service.py`, `checks.py` | flag random/sandbox; leaderboard tức thì | test + demo |
-| 9 | A + D | `deploy/security/`, `test_isolation.sh`, coverage | 0% leak; ≥ 70%; RAM < 2.5 GB | `make isolation`, `make test`, `make bench` |
-| 10 | D + C + A | `setup.sh`, PDF, video, repo | 1 lệnh trên Ubuntu sạch | VM snapshot |
+## 5. Ánh xạ Step → issue → bằng chứng
 
-**Mục tiêu nhóm: ≥ 8.5/10 → "Pass with Distinction".**
+| Step | Issue chính | Chỉ số spec | Bằng chứng |
+|---|---|---|---|
 
-## 7. Definition of Done (áp dụng mọi issue)
+| 1 | [#26](https://github.com/1K-Keem/micro-cyber-range/issues/26), [#43](https://github.com/1K-Keem/micro-cyber-range/issues/43) | GV duyệt thiết kế | `docs/03`–`07`, `openapi.yaml` |
+| 2 | [#27](https://github.com/1K-Keem/micro-cyber-range/issues/27), [#28](https://github.com/1K-Keem/micro-cyber-range/issues/28), [#29](https://github.com/1K-Keem/micro-cyber-range/issues/29), [#30](https://github.com/1K-Keem/micro-cyber-range/issues/30), [#32](https://github.com/1K-Keem/micro-cyber-range/issues/32), [#90](https://github.com/1K-Keem/micro-cyber-range/issues/90), [#45](https://github.com/1K-Keem/micro-cyber-range/issues/45) | ping 100%, không trùng subnet host | `make test-privileged` |
+| 3 | [#31](https://github.com/1K-Keem/micro-cyber-range/issues/31), [#32](https://github.com/1K-Keem/micro-cyber-range/issues/32), [#33](https://github.com/1K-Keem/micro-cyber-range/issues/33), [#34](https://github.com/1K-Keem/micro-cyber-range/issues/34), [#35](https://github.com/1K-Keem/micro-cyber-range/issues/35), [#36](https://github.com/1K-Keem/micro-cyber-range/issues/36), [#37](https://github.com/1K-Keem/micro-cyber-range/issues/37), [#44](https://github.com/1K-Keem/micro-cyber-range/issues/44), [#46](https://github.com/1K-Keem/micro-cyber-range/issues/46), [#50](https://github.com/1K-Keem/micro-cyber-range/issues/50), [#86](https://github.com/1K-Keem/micro-cyber-range/issues/86) | 5 node < 15 s (≤ 30 s), 0 tài nguyên mồ côi | `make bench`, `crange cleanup` |
+| 4 | [#47](https://github.com/1K-Keem/micro-cyber-range/issues/47), [#48](https://github.com/1K-Keem/micro-cyber-range/issues/48), [#49](https://github.com/1K-Keem/micro-cyber-range/issues/49), [#50](https://github.com/1K-Keem/micro-cyber-range/issues/50), [#59](https://github.com/1K-Keem/micro-cyber-range/issues/59), [#68](https://github.com/1K-Keem/micro-cyber-range/issues/68), [#69](https://github.com/1K-Keem/micro-cyber-range/issues/69), [#86](https://github.com/1K-Keem/micro-cyber-range/issues/86) | CRUD đủ, API p95 < 200 ms | pytest, `test_api_latency` |
+| 5 | [#51](https://github.com/1K-Keem/micro-cyber-range/issues/51), [#52](https://github.com/1K-Keem/micro-cyber-range/issues/52), [#53](https://github.com/1K-Keem/micro-cyber-range/issues/53), [#54](https://github.com/1K-Keem/micro-cyber-range/issues/54), [#55](https://github.com/1K-Keem/micro-cyber-range/issues/55), [#61](https://github.com/1K-Keem/micro-cyber-range/issues/61), [#66](https://github.com/1K-Keem/micro-cyber-range/issues/66) | status trên graph < 1 s | log thời gian WS → render |
+| 6 | [#58](https://github.com/1K-Keem/micro-cyber-range/issues/58), [#60](https://github.com/1K-Keem/micro-cyber-range/issues/60), [#62](https://github.com/1K-Keem/micro-cyber-range/issues/62), [#63](https://github.com/1K-Keem/micro-cyber-range/issues/63), [#65](https://github.com/1K-Keem/micro-cyber-range/issues/65), [#67](https://github.com/1K-Keem/micro-cyber-range/issues/67) | phím terminal < 100 ms | `test_latency.py`, Wireshark |
+| 7 | [#46](https://github.com/1K-Keem/micro-cyber-range/issues/46), [#71](https://github.com/1K-Keem/micro-cyber-range/issues/71), [#72](https://github.com/1K-Keem/micro-cyber-range/issues/72), [#73](https://github.com/1K-Keem/micro-cyber-range/issues/73), [#74](https://github.com/1K-Keem/micro-cyber-range/issues/74), [#75](https://github.com/1K-Keem/micro-cyber-range/issues/75), [#76](https://github.com/1K-Keem/micro-cyber-range/issues/76), [#77](https://github.com/1K-Keem/micro-cyber-range/issues/77), [#82](https://github.com/1K-Keem/micro-cyber-range/issues/82) | attack → alert IDS | bảng attack/MITRE/SID + ảnh |
+| 8 | [#78](https://github.com/1K-Keem/micro-cyber-range/issues/78), [#79](https://github.com/1K-Keem/micro-cyber-range/issues/79), [#80](https://github.com/1K-Keem/micro-cyber-range/issues/80), [#81](https://github.com/1K-Keem/micro-cyber-range/issues/81), [#83](https://github.com/1K-Keem/micro-cyber-range/issues/83) | flag random/sandbox, leaderboard tức thì | test + demo |
+| 9 | [#28](https://github.com/1K-Keem/micro-cyber-range/issues/28), [#36](https://github.com/1K-Keem/micro-cyber-range/issues/36), [#38](https://github.com/1K-Keem/micro-cyber-range/issues/38), [#39](https://github.com/1K-Keem/micro-cyber-range/issues/39), [#40](https://github.com/1K-Keem/micro-cyber-range/issues/40), [#64](https://github.com/1K-Keem/micro-cyber-range/issues/64), [#79](https://github.com/1K-Keem/micro-cyber-range/issues/79), [#84](https://github.com/1K-Keem/micro-cyber-range/issues/84), [#85](https://github.com/1K-Keem/micro-cyber-range/issues/85) | 0% leak, coverage ≥ 70%, RAM < 2.5 GB | `make isolation`, coverage, `bench_resources` |
+| 10 | [#41](https://github.com/1K-Keem/micro-cyber-range/issues/41), [#56](https://github.com/1K-Keem/micro-cyber-range/issues/56), [#84](https://github.com/1K-Keem/micro-cyber-range/issues/84), [#87](https://github.com/1K-Keem/micro-cyber-range/issues/87), [#88](https://github.com/1K-Keem/micro-cyber-range/issues/88), [#89](https://github.com/1K-Keem/micro-cyber-range/issues/89) | 1 lệnh trên Ubuntu sạch, PDF, video | VM sạch, PDF, video |
 
-1. Code đã merge vào `main` qua PR có review, CI xanh.
-2. Có test (unit, hoặc privileged/e2e nếu cần kernel) — không giảm coverage.
-3. Tài liệu liên quan trong `docs/` đã cập nhật (API → `make openapi`; DSL → `docs/05`).
-4. Không còn `TODO(<role>)` cho phần việc của issue đó.
-5. Người làm **giải thích được từng dòng** (quy định học thuật mục 7 của spec).
+## 6. Quy trình với issue
 
-## 8. Quản lý rủi ro
+1. Tự **assign** issue mình nhận; chuyển cột trên GitHub Projects (Todo → In progress → Review → Done).
+2. Nhánh: `feat/<số-issue>-<mô-tả>` (ví dụ `feat/32-engine-provision`).
+3. PR ghi `Closes #<số>`; owner hoặc backup review; CI xanh mới merge (**Rebase and merge** để giữ commit từng người).
+4. Tick checklist trong issue khi làm xong từng mục; nghiệm thu = mọi ô "Tiêu chí nghiệm thu" đã tick.
+5. Bị chặn bởi issue khác → comment vào issue đó, báo người phụ trách.
 
-| # | Rủi ro | Khả năng | Ảnh hưởng | Phòng ngừa / Ứng phó | Owner |
-|---|---|---|---|---|---|
-| R1 | WSL2 / Docker Desktop không cho thao tác netlink, thiếu module `act_mirred` | Cao | Cao | Mọi người dùng **Ubuntu VM** (VMware/VirtualBox) hoặc cài thật; giữ `DockerNetworkDriver` cho dev FE/BE | A |
-| R2 | Docker `FORWARD DROP` + `br_netfilter` chặn traffic trong bridge | Chắc chắn | Cao | Chain `CR-FORWARD` (đã thiết kế, `docs/04` §5) | A |
-| R3 | Restart container → netns mới → mất veth | Chắc chắn | TB | `node_action` re-attach interface; test riêng | A |
-| R4 | Vượt RAM 2.5 GB (Suricata, attacker) | TB | TB | Rule tự viết, `memcap` nhỏ, `mem_limit` mỗi node; đo từ W4 | D |
-| R5 | Provision > 15 s | TB | TB | Pre-pull image, tạo node song song, tắt STP, image Alpine | A |
-| R6 | Process trong node khởi động trước khi có interface | Cao | TB | Entrypoint chờ `eth1` (đã làm cho IDS); FRR restart qua `exec` | D |
-| R7 | Tích hợp dồn cuối kỳ | TB | Cao | Hợp đồng (DSL + OpenAPI) chốt W1; integration day thứ Năm | A |
-| R8 | Thành viên vắng/ốm | TB | TB | Backup owner, PR nhỏ, tài liệu đầy đủ | Cả nhóm |
-| R9 | Không giải thích được code khi vấn đáp | TB | **Rất cao** (0 điểm phần đó) | Review chéo, pair, buổi "giải thích code" W8 | Cả nhóm |
-| R10 | Nghỉ lễ cuối năm | Cao | TB | Feature freeze cuối W7 | Cả nhóm |
-| R11 | Image bên thứ ba đổi tag/hỏng (FRR, OWASP CRS) | Thấp | TB | Pin version, build sớm từ W1 | D |
+**Definition of Done**: merge qua PR, CI xanh, có test/bằng chứng, doc cập nhật, người làm giải thích
+được từng dòng (spec mục 7).
 
-## 9. Quy định học thuật (nhắc lại spec mục 7)
+## 7. Rủi ro chính
 
-- Repo **public**, push **liên tục** suốt 8 tuần (không dồn commit cuối kỳ).
-- AI (ChatGPT, Copilot, Claude…) **chỉ dùng tra cú pháp & debug**. Skeleton này là khung kiến
-  trúc + hợp đồng; toàn bộ phần `TODO(...)` là việc của nhóm. Mỗi người phải giải thích được
-  **100%** code, kể cả phần skeleton. Ghi chú rõ trong báo cáo phần nào là khung khởi tạo.
-- Code tham khảo từ nguồn ngoài: ghi credit trong comment + báo cáo.
+| Rủi ro | Phòng ngừa | Issue |
+|---|---|---|
+| Docker `FORWARD DROP` + `br_netfilter` chặn traffic trong bridge | chain `CR-FORWARD` | A1, A2 |
+| WSL2/Docker Desktop thiếu netlink, `act_mirred` | dùng Ubuntu VM; fallback driver | S1, A17 |
+| Restart container mất veth | re-attach khi restart | B9 |
+| Vượt RAM 2.5 GB | rule Suricata tối giản, limit mỗi node | A10, D3 |
+| Provision > 15 s | song song, image Alpine, STP off | A11 |
+| Process bind trước khi có interface | entrypoint chờ `eth1`, restart FRR qua `exec` | D3, B3 |
+| Không giải thích được code khi vấn đáp | review chéo, tổng duyệt | S6 |

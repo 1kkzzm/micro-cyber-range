@@ -1,6 +1,6 @@
 # 09 — Kiểm thử & đo lường định lượng
 
-> Owner: **D (SEC/QA)**, mọi người viết unit test cho code của mình.
+> Điều phối: **D (SEC)**. Đo isolation/RAM/provision: **A (NET)**; latency terminal/API: **C (ACCESS)**. Mọi người viết unit test cho code của mình.
 
 ## 1. Kim tự tháp test
 
@@ -10,7 +10,7 @@
 | Unit/API — backend | pytest + httpx ASGI + SQLite | `backend/tests/` | mọi PR (CI), **coverage ≥ 70%** | không |
 | Unit — frontend | Vitest + Testing Library | `frontend/src/__tests__/` | mọi PR (CI) | không |
 | Integration — kernel | pytest `-m privileged` | `orchestrator/tests/test_engine_privileged.py` | máy dev Ubuntu, trước khi merge PR mạng | **có** |
-| E2E + benchmark | pytest, bash | `tests/e2e/`, `scripts/` | W6–W8, trước nộp | **có** |
+| E2E + benchmark | pytest, bash | `tests/e2e/`, `scripts/` | trước khi nộp | **có** |
 
 Lệnh: `make test` · `make test-privileged` · `make bench` · `make isolation`.
 
@@ -29,7 +29,7 @@ Lệnh: `make test` · `make test-privileged` · `make bench` · `make isolation
 | 2 | RAM idle 5 node | < 2.5 GB | `scripts/bench_resources.sh` | 1 sandbox RUNNING, idle 60 s, `docker stats` tổng sandbox + platform | `resources_*.csv` |
 | 3 | Isolation | 0% leak | `scripts/test_isolation.sh` | 2 sandbox cùng topology (trùng IP), ping/nmap/ARP chéo + pcap | log + `isolation_B.pcap` |
 | 4a | Terminal latency | < 100 ms | `tests/e2e/test_latency.py` | 200 lần gửi 1 ký tự, đo echo round-trip, báo p50/p95/p99 | `terminal_latency.csv` |
-| 4b | Graph status update | < 1 s | log FE | ghi `performance.now()` khi nhận WS `node.status` và khi Cytoscape render; so `ts` server | ảnh chụp console |
+| 4b | Graph status update | < 1 s | log frontend | ghi `performance.now()` khi nhận WS `node.status` và khi Cytoscape render; so `ts` server | ảnh chụp console |
 | 5a | Coverage backend | ≥ 70% | pytest-cov | `cd backend && uv run pytest` | `coverage.xml` |
 | 5b | OpenAPI | có, sạch | `make openapi` | CI kiểm tra đồng bộ | `docs/api/` |
 | — | API latency | < 200 ms | `tests/e2e/test_api_latency.py` (TODO) | 500 request GET phổ biến, p95 | `api_latency.csv` |

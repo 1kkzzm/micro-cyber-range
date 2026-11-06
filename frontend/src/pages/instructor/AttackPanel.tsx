@@ -7,7 +7,7 @@ import ApiErrorBox from "../../components/ApiErrorBox";
 
 /**
  * Attack injection (Step 7) — chỉ instructor/admin. Bấm để chạy script trong node attacker;
- * output stream về qua WS (attack.output). TODO(FE): hiển thị output realtime + IDS alerts.
+ * output stream về qua WS (attack.output). TODO(SEC): hiển thị output realtime + IDS alerts.
  */
 export default function AttackPanel({ sandboxId }: { sandboxId: string }) {
   const catalog = useQuery({
