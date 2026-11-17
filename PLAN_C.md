@@ -3,6 +3,8 @@
 > Phạm vi: 14 issue `role:C-access-realtime` (C1–C14). Step chính **4, 5, 6**, thêm phần hardening ở **Step 9** và bằng chứng cho **Step 10**.
 > Mốc đối chiếu code: `main` tại `f12435c`. Nguồn: [backlog và bảng đối chiếu spec](docs/02-project-plan.md), nội dung issue GitHub, [API](docs/07-api.md), [bảo mật](docs/08-security.md), [kiểm thử](docs/09-testing-benchmarks.md) và [ADR terminal](docs/adr/0003-terminal-docker-exec-websocket.md).
 
+Đã rà lại 14 issue C1–C14 ngày 17/11/2026. Repo chứa bản diễn giải đề bài trong `docs/02`; cần đối chiếu file đề gốc khi nhóm có bản đó. C13 và C14 thuộc backlog hiện tại. ADR-0003 và comment trong schema vẫn gọi GUI là tùy chọn, nên cập nhật chúng khi làm C13 theo issue #70.
+
 ## Hiện trạng code
 
 | File | Đã có | Chưa làm hoặc cần kiểm chứng |
@@ -24,11 +26,13 @@ flowchart LR
   C3 --> C4 --> C9
   C3 --> C5 --> C6 --> C8 --> C10
   C1 --> C10
-  C7 --> C6
+  C5 --> C7
   C5 --> C13
   B7 --> C11
   B8 --> C6
   B8 --> C14
+  B8 --> C13
+  A6 --> C13
   B12 --> C9
   A6 --> C14
   C4 --> D11
@@ -36,17 +40,20 @@ flowchart LR
 
 | Đợt | Issue | Mục tiêu |
 |---|---|---|
-| 0 | S1 | Chuẩn bị môi trường và thống nhất hợp đồng với A/B/D |
-| 1 | C1, C2, C3, C7, C12 | Gateway, phiên đăng nhập và xác thực WS. Làm được trước khi sandbox hoạt động |
+| 0 | S1, thử kết nối C13/C14 | Chuẩn bị môi trường; cùng A thử đường GUI/UDP trên container test trước khi viết phần tích hợp |
+| 1 | C1, C2, C3, C12; khảo sát C7 | Gateway, phiên đăng nhập và xác thực WS. Test quyền sandbox bằng fixture trước khi B8 sẵn sàng |
 | 2 | C4, C5, C6, C8, C9 | Chạy terminal và realtime. Làm C4/C5 với dữ liệu test trong lúc chờ B |
-| 3 | C10, C11 | Đo trên stack thật. C11 có thể bắt đầu khi B7 sẵn sàng |
-| 4 | C13, C14 | Remote desktop và VPN. Chốt thiết kế kết nối với A/B từ đợt 0 |
+| 3 | C7, C10, C11 | Chốt ACL bằng lời gọi Docker thực tế rồi đo. C11 có thể bắt đầu khi B7 sẵn sàng |
+| 4 | C13, C14 | Hoàn thiện UI, API và lifecycle từ kết quả thử ở đợt 0; bắt đầu tích hợp ngay khi A6/B8 sẵn sàng |
+
+C7 xác minh lại các thao tác thật sau C5. C13/C14 chạy song song với đợt 2–3 khi phụ thuộc sẵn sàng. Các mũi tên tới A/B mô tả điều kiện để nghiệm thu trên lab thật, còn test riêng có thể dùng fixture/container test.
 
 ## Đợt 0 — Chuẩn bị
 
-- [ ] Theo [quy trình dev](docs/10-dev-workflow.md) để dựng Ubuntu 22.04/24.04, Docker, uv và Node 22; chạy `make install`, `make test` và ghi các lỗi baseline nếu có.
+- [ ] Theo [quy trình dev](docs/10-dev-workflow.md) để dựng Ubuntu 22.04/24.04, Docker, uv và Node 22; chuẩn bị `.env` từ `.env.example` với secret riêng, chạy `make install`, `make test` và ghi các lỗi baseline nếu có. Các lệnh Make/bash chạy trong môi trường Linux của nhóm; kiểm thử netns và WireGuard cần kernel hỗ trợ tương ứng.
 - [ ] Dùng `make dev-up` và `make fe` để phát triển. Giữ một lần chạy qua Nginx ở cổng `8080` để kiểm tra đúng đường đi của browser ở môi trường demo.
 - [ ] Chốt với B mốc cập nhật `SandboxNode`, nguồn đọc `console.type/shell/user`, schema event và dữ liệu topology dùng khi reconnect. Chốt với A đường vào GUI/VPN và cách giữ cô lập khi hai sandbox dùng cùng subnet.
+- [ ] Dùng container test cùng A chứng minh `guacd` mở được VNC đúng sandbox và máy khách gửi UDP tới WireGuard được. Ghi sơ đồ, lệnh tái lập và kết quả cách ly vào phần việc C13/C14 trước khi triển khai API/UI cho chúng.
 - [ ] Mỗi issue mở nhánh riêng theo `docs/10`; B review PR của C. Khi đổi hợp đồng REST, chạy `make openapi` và `npm run gen:api` trong `frontend/`.
 
 ## Đợt 1 — Gateway, auth và quyền của API
@@ -61,7 +68,8 @@ flowchart LR
 
 ### C2 [#59](https://github.com/1K-Keem/micro-cyber-range/issues/59) — Refresh, readiness và audit
 
-- [ ] Dùng `jti` có sẵn để đánh dấu refresh token đã dùng trong Redis với thao tác nguyên tử và TTL đến lúc token hết hạn. Hai request dùng cùng token chỉ một request được cấp cặp mới. Kiểm tra hành vi khi Redis lỗi và khi khởi động lại vì Compose đang tắt persistence.
+- [ ] Dùng `jti` có sẵn để đánh dấu refresh token đã dùng trong Redis với thao tác nguyên tử và TTL đến lúc token hết hạn. Hai request dùng cùng token chỉ một request được cấp cặp mới. Chốt cùng C12 cách phối hợp refresh giữa các tab trước khi áp dụng rotation.
+- [ ] Test Redis mất kết nối và khởi động lại. Compose đang tắt persistence nên blacklist sẽ mất sau restart; chọn lưu trạng thái thu hồi bền vững hoặc cơ chế vô hiệu hóa refresh token thuộc phiên cũ, ghi rõ cách khôi phục. Khi kho trạng thái không khả dụng, refresh trả lỗi dịch vụ và frontend giữ trạng thái lỗi để thử lại có kiểm soát.
 - [ ] `/health/ready` kiểm tra DB, Redis và Docker qua proxy với timeout, trả 503 nếu dependency cần thiết chưa sẵn sàng. Giữ `/health` là liveness.
 - [ ] Ghi audit login và hoàn thiện `GET /admin/audit` với `AdminUser`, giới hạn số bản ghi và thứ tự mới nhất trước. Chỉ ghi metadata cần thiết, tránh ghi mật khẩu, JWT, WS ticket hoặc nội dung terminal.
 
@@ -69,25 +77,25 @@ flowchart LR
 
 ### C3 [#60](https://github.com/1K-Keem/micro-cyber-range/issues/60) — Vé WebSocket dùng một lần
 
-- [ ] Cấp vé ngẫu nhiên từ `POST /api/v1/auth/ws-ticket`; lưu Redis với TTL 30 giây theo cấu hình và tiêu thụ bằng `GETDEL`.
+- [ ] Cấp vé ngẫu nhiên từ `POST /api/v1/auth/ws-ticket`; lưu Redis với `SET NX EX` và TTL 30 giây theo cấu hình, tiêu thụ bằng `GETDEL`. Test hai lần mở đồng thời bằng cùng một vé, chỉ một kết nối được xác thực.
 - [ ] Áp dụng cho sandbox events, terminal và scoreboard. Kiểm tra tài khoản còn hoạt động rồi áp quy tắc quyền của từng route trước khi gửi dữ liệu hoặc gọi Docker. Scoreboard yêu cầu đăng nhập; hai route sandbox kiểm tra owner hoặc staff.
-- [ ] Chốt với frontend cách hiển thị lỗi handshake. Từ chối trước khi upgrade sẽ hiện như lỗi handshake trên browser; nếu dùng close code `4401` hoặc `4403` theo `docs/07`, kiểm tra hành vi qua gateway thật.
+- [ ] Trả `4401`/`4403` theo `docs/07` bằng cách accept rồi đóng ngay khi xác thực hoặc phân quyền thất bại, trước khi subscribe hay gọi Docker. Kiểm tra mã browser nhận qua Nginx để frontend dừng reconnect khi thiếu quyền. Gọi `close()` trước `accept()` của Starlette sẽ trả HTTP 403 khi handshake. [Tài liệu Starlette](https://starlette.dev/websockets/#send-denial-response)
 
 **Nghiệm thu** — Vé hợp lệ chỉ dùng được một lần, vé hết hạn bị từ chối, vé của sinh viên không mở được stream sandbox người khác.
 
 ### C7 [#64](https://github.com/1K-Keem/micro-cyber-range/issues/64) — Quyền tối thiểu qua Docker proxy
 
 - [ ] Liệt kê theo HTTP method và path các thao tác API cần cho readiness và terminal `create/start/resize/inspect` nếu có. Kiểm thử từ API container qua proxy, không xuất cổng proxy ra host.
-- [ ] Xác minh các nhóm API images, volumes, networks bị chặn. `CONTAINERS=1` đi cùng `POST=1` là quyền theo nhóm endpoint; đối chiếu với các thao tác ghi container ngoài phạm vi terminal và thu hẹp ACL nếu proxy hiện tại cho phép chúng.
+- [ ] Xác minh các nhóm API images, volumes, networks bị chặn. Cấu hình HAProxy v0.3.0 cho phép nhóm `/containers` khi `CONTAINERS=1`, còn `POST=1` mở phương thức ghi. Thêm ca kiểm tra `POST /containers/create`, start và delete trên container test, rồi giới hạn ACL theo method/path cần cho terminal. [Cấu hình proxy upstream](https://raw.githubusercontent.com/Tecnativa/docker-socket-proxy/v0.3.0/haproxy.cfg)
 - [ ] Lưu bảng method/path, kết quả mong đợi và kết quả thực vào [tài liệu bảo mật](docs/08-security.md); kiểm tra lại terminal khi thu hẹp quyền.
 
 **Nghiệm thu** — Thao tác terminal và readiness cần thiết chạy được, các thao tác ngoài phạm vi bị từ chối theo bảng kiểm thử.
 
 ### C12 [#69](https://github.com/1K-Keem/micro-cyber-range/issues/69) — Bảo mật phiên phía client
 
-- [ ] Chốt cùng C2 cách lưu phiên. Đánh giá access token trong memory và refresh token qua cookie `HttpOnly` với `SameSite`, `Secure` khi dùng HTTPS và kiểm soát CSRF nếu chuyển sang cookie.
+- [ ] Chốt cùng C2 cách lưu phiên. Đánh giá access token trong memory và refresh token qua cookie `HttpOnly` với `SameSite`, `Secure` khi dùng HTTPS và kiểm soát CSRF nếu chuyển sang cookie. Ghi quyết định và hợp đồng được chọn trước khi sửa cả backend/frontend.
 - [ ] Kiểm tra tải lại trang, refresh khi nhiều API cùng gặp 401, hai tab cùng refresh và việc xóa phiên khi refresh thất bại. Đồng bộ hợp đồng API nếu đổi cách truyền token.
-- [ ] Test `RequireRole` với chưa đăng nhập, sai role và lỗi `/auth/me`; bảo đảm màn hình rời trạng thái tải khi phiên đã hết hạn.
+- [ ] Test `RequireRole` với chưa đăng nhập, sai role và lỗi `/auth/me`; bảo đảm màn hình rời trạng thái tải khi phiên đã hết hạn. Refresh 401 thì xóa phiên, lỗi mạng/503 thì hiện trạng thái thử lại để người dùng phục hồi khi dịch vụ trở lại.
 
 **Nghiệm thu** — Luồng login, tải lại, refresh và logout hoạt động nhất quán; test frontend pass.
 
@@ -104,14 +112,16 @@ flowchart LR
 ### C5 [#62](https://github.com/1K-Keem/micro-cyber-range/issues/62) — Cầu nối Docker TTY
 
 - [ ] Hoàn thiện `bridge_terminal()` cho một container test qua Docker proxy. Tách công việc Docker SDK đồng bộ khỏi event loop; chuyển dữ liệu hai chiều, giữ output TTY dạng binary.
-- [ ] Phân biệt dữ liệu phím với resize theo hợp đồng frontend/backend; giới hạn kích thước hợp lệ, bỏ qua resize lặp. Đóng WS, socket và hủy task còn lại khi gặp EOF, timeout hoặc ngắt kết nối; xác minh phiên exec kết thúc.
+- [ ] Chốt khung message phân biệt phím với resize. Skeleton đang gửi cả hai bằng text nên thao tác paste nguyên JSON resize có thể bị hiểu thành điều khiển. Một cách xử lý là gửi input UTF-8 bằng binary và resize bằng text JSON, cập nhật đồng thời frontend, backend và `docs/07`; test Unicode, paste JSON và resize không hợp lệ.
+- [ ] Khi một chiều kết thúc, chủ động hủy và await task còn lại, đóng socket cả lúc khởi tạo lỗi. `TaskGroup` cần xử lý trường hợp một task trả về bình thường còn task kia tiếp tục chờ.
+- [ ] Theo dõi exec ID và kiểm tra tiến trình sau khi đóng tab. Docker Exec API có create/start/resize/inspect; cần thử và ghi cách kết thúc shell/nhóm tiến trình của phiên khi socket đóng. Test đóng tab khi chạy lệnh kéo dài, kiểm tra phiên terminal khác vẫn hoạt động. [Docker Exec API](https://docs.docker.com/reference/api/engine/version/v1.45/#tag/Exec)
 - [ ] Gắn audit `terminal.open` với user, sandbox và node khi nối C6. Kiểm tra proxy qua cấu hình Docker thật vì hành vi Upgrade tới Docker khác với Upgrade ở Nginx.
 
-**Nghiệm thu** — Shell nhận input và trả output tương tác, resize đúng, đóng tab dọn phiên; `vtysh` trên router hoạt động khi lab tích hợp.
+**Nghiệm thu** — `vtysh`, `top`, `vim` hoạt động trên image có cài công cụ tương ứng, resize đúng, input Unicode và paste JSON giữ nguyên nội dung, đóng tab dọn được phiên đã mở.
 
 ### C6 [#63](https://github.com/1K-Keem/micro-cyber-range/issues/63) — Route terminal theo quyền của sandbox
 
-- [ ] Chờ B8 điền `SandboxNode`; trong lúc chờ, seed hai sandbox/node bằng fixture. Tra node theo `sandbox_id` và `name`; lấy `container_name` từ dữ liệu provision và `shell/user` từ cấu hình node của lab.
+- [ ] Chờ B8 điền `SandboxNode`; trong lúc chờ, seed hai sandbox/node bằng fixture. Tra node theo `sandbox_id` và `name`; lấy `container_name` từ dữ liệu provision. `SandboxNode` chưa lưu console; thống nhất với B đọc `shell/user/type` từ YAML của scenario dùng để provision, cùng quy tắc giữ cấu hình đó ổn định trong vòng đời lab.
 - [ ] Kiểm tra quyền với sandbox trước khi tra hoặc trả dữ liệu node. Student phải là owner và node phải cho phép `student_access`; kiểm tra sandbox/node có thể mở phiên và dùng đúng console type. Chốt close code cho node không tồn tại, node chưa chạy và lỗi Docker.
 - [ ] Test staff và owner được phép; student khác, node ẩn, node thiếu và node đã dừng bị từ chối. Các ca bị từ chối không gọi Docker.
 
@@ -128,7 +138,7 @@ flowchart LR
 ### C9 [#66](https://github.com/1K-Keem/micro-cyber-range/issues/66) — Graph realtime và tiến độ provision
 
 - [ ] Dùng `useSandboxEvents` và `statusOverrides` hiện có. Nối graph thật từ B12 và dùng `provision.step/done/failed` cho tiến độ tại Lab/Dashboard theo luồng B chốt.
-- [ ] Redis pub/sub không phát lại event bị lỡ. Sau reconnect, lấy lại snapshot topology/sandbox bằng REST và đồng bộ với event mới; bỏ state và timer của sandbox cũ khi đổi lab.
+- [ ] Redis pub/sub không phát lại event bị lỡ. Sau reconnect, thiết lập subscription trước và lấy snapshot REST. Cùng B chốt thứ tự commit/publish và cơ chế nhận biết cập nhật mới hơn, chẳng hạn revision chung cho snapshot/event, để kết quả REST muộn và event cũ đều không ghi đè trạng thái mới. Bỏ state, timer và kết quả request của sandbox cũ khi đổi lab.
 - [ ] Ghi thời điểm publish và lúc graph cập nhật; đo cùng máy hoặc đồng bộ đồng hồ. Kiểm thử chuyển sandbox, provision fail và reconnect trong lúc node đổi trạng thái.
 
 **Nghiệm thu** — p95 từ event tới graph dưới 1 giây; graph sau reconnect khớp trạng thái thật.
@@ -137,7 +147,7 @@ flowchart LR
 
 ### C10 [#67](https://github.com/1K-Keem/micro-cyber-range/issues/67) — Latency terminal
 
-- [ ] Hoàn thiện `tests/e2e/test_latency.py`. Qua Nginx, đợi prompt và gửi tuần tự 200 ký tự, đo round-trip từ gửi tới echo tương ứng. Ghi timeout và số lần lỗi riêng; báo p50/p95/p99 và môi trường đo.
+- [ ] Hoàn thiện `tests/e2e/test_latency.py`. Qua Nginx, mở terminal test ở chế độ echo phù hợp, dọn output khởi tạo rồi gửi tuần tự 200 ký tự và ghép đúng từng echo để đo round-trip. Ghi timeout và số lần lỗi riêng; báo p50/p95/p99 và môi trường đo.
 - [ ] Capture HTTP Upgrade `101`, cờ mask và kích thước frame trên lab test. Dùng tài khoản demo và lọc dữ liệu xác thực trước khi đưa capture vào báo cáo.
 
 **Nghiệm thu** — p95 dưới 100 ms trên LAN; lưu `docs/report/data/terminal_latency.csv`, biểu đồ và ảnh frame cho báo cáo.
@@ -147,14 +157,17 @@ flowchart LR
 - [ ] Thêm `tests/e2e/test_api_latency.py` sau B7; chạy 500 request GET đại diện có token và dữ liệu thật của lab. Ghi endpoint, số mẫu, mã phản hồi, p50/p95 và cấu hình đo.
 - [ ] Tách lỗi HTTP khỏi số đo thành công. Với endpoint vượt ngưỡng, xác định chỗ chậm trước khi đề xuất index hoặc cache với B.
 
+Theo `docs/09` §3, chạy mỗi benchmark C10/C11 ba lần ở ba thời điểm, lưu mẫu thô theo từng lượt và báo trung bình ± độ lệch chuẩn. Báo p95 từng endpoint cùng số lỗi để tránh kết quả gộp che endpoint chậm.
+
 **Nghiệm thu** — p95 dưới 200 ms; lưu `docs/report/data/api_latency.csv` và ghi cấu hình máy, client và dataset.
 
 ## Đợt 4 — Remote desktop và VPN
 
 ### C13 [#70](https://github.com/1K-Keem/micro-cyber-range/issues/70) — Apache Guacamole
 
-- [ ] Sau C5, dựng thử `desktop` (XFCE + VNC) với profile `gui` và xác minh đường kết nối từ `guacd` vào một node. Node đang chạy `network_mode="none"`, vì vậy cần chốt đường truy cập giới hạn theo sandbox với A trước khi chọn cách nối.
-- [ ] Tích hợp Guacamole vào tab trình duyệt; tái sử dụng xác thực và phân quyền của terminal. Đích và thông tin kết nối phải do server lấy từ sandbox đã được kiểm tra quyền. Dọn tunnel khi đóng tab hoặc teardown.
+- [ ] Từ kết quả thử ở đợt 0, sau C5 tích hợp image `desktop` (XFCE + VNC), thêm vào `images/build-all.sh` và bật profile `gui`. `NodeKind.DESKTOP` đã có; console hiện mới có `shell/vnc/none`, cần bổ sung cấu hình host/port/credential phía server cho giao thức sử dụng.
+- [ ] Cùng A6/B8 gắn đường vào `guacd` với đúng sandbox vì node đang `network_mode="none"` và hai lab có thể trùng IP. Xác minh tuyến và cleanup của đường kết nối đã chọn trước khi nối UI.
+- [ ] Tích hợp tunnel guacd qua WebSocket, dùng `guacamole-common-js` trên frontend và chọn client guacd tương thích cho backend như issue #70 yêu cầu. Tái sử dụng xác thực và phân quyền terminal. Đích và thông tin kết nối do server lấy từ sandbox đã kiểm tra quyền; dọn tunnel khi đóng tab hoặc teardown.
 - [ ] Demo VNC với desktop node. Kiểm chứng SSH/RDP với node phù hợp khi môi trường có dịch vụ tương ứng; tích hợp RDP vào VM phối hợp với A18 khi VM sẵn sàng. Đo RAM khi bật GUI và giữ profile riêng như Compose hiện tại.
 
 **Nghiệm thu** — Tab desktop mở được từ node hợp lệ; hai sandbox trùng IP vẫn mở đúng desktop và tài khoản ngoài sandbox không mở được phiên. Ghi rõ giao thức đã kiểm chứng.
@@ -162,11 +175,27 @@ flowchart LR
 ### C14 [#93](https://github.com/1K-Keem/micro-cyber-range/issues/93) — WireGuard đúng phạm vi sandbox
 
 - [ ] Cùng A6/B8 thiết kế node `vpn` gắn segment theo YAML, một UDP endpoint cho mỗi sandbox. Thử đường UDP trong VM trước vì Docker publish port thông thường cần đường mạng tới container, trong khi node hiện dùng `network_mode="none"`.
+- [ ] Thêm `NodeKind.VPN`, cấu hình DSL cần thiết, capability trong `CAPS_BY_KIND`, image `images/vpn/`, danh sách build và hiển thị graph. Cùng B cập nhật validate, dữ liệu runtime, API/types và tài liệu khi thêm field. Chuẩn bị một topology tối giản để kiểm thử xuyên suốt.
 - [ ] Chốt cách cấp phát và thu hồi port, peer và key theo vòng đời sandbox. Giới hạn route và rule forward trong netns của node VPN; đồng bộ với cơ chế teardown. Kiểm soát đường vào từ phía máy khách, kể cả khi hai sandbox dùng cùng subnet.
+- [ ] File client chỉ định `AllowedIPs` bằng subnet sandbox. Phía server gắn peer với IP tunnel được cấp và chặn đích ngoài sandbox bằng rule trong netns. Thử client tự sửa `AllowedIPs` sang `0.0.0.0/0` để chứng minh giới hạn truy cập do phía server thực thi. [WireGuard Cryptokey Routing](https://www.wireguard.com/#cryptokey-routing)
 - [ ] Dùng API `GET /api/v1/sandboxes/{id}/vpn-config` và nút tải `.conf` dành cho owner. Tránh cache phản hồi chứa key; thu hồi quyền truy cập khi reset/teardown theo hợp đồng chốt với B.
 - [ ] Phối hợp A13 kiểm tra Wireshark và isolation với hai sandbox trùng IP. Dùng máy khách hoặc netns riêng khi thử hai tunnel có route trùng.
 
 **Nghiệm thu** — Máy khách kết nối được node trong sandbox được cấp, không vào được sandbox còn lại hoặc mạng quản trị host; teardown thu hồi peer và port. Lưu log và ảnh handshake đã lọc thông tin xác thực.
+
+## Kiểm tra trước khi đóng issue
+
+Mốc kiểm thử theo cấu hình hiện tại là tối đa bốn sandbox hoạt động (`CR_MAX_ACTIVE_SANDBOXES_TOTAL=4`). C8 kiểm tra ba terminal đồng thời cho một người dùng. Khi tích hợp cả nhóm, thử bốn sandbox cùng mở terminal và nhận event để phát hiện thao tác Docker chặn event loop.
+
+| Phạm vi | Bằng chứng tối thiểu |
+|---|---|
+| C2/C3 | Test fakeredis cho refresh dùng lại và dùng đồng thời, vé hết hạn và hai lần tiêu thụ đồng thời, tài khoản bị vô hiệu hóa; kiểm thử restart kho thu hồi trên stack thật |
+| C4/C5/C6 | Test quyền với hai sandbox, hủy task khi một đầu ngắt, giả lập Docker lỗi, giới hạn resize; xác minh tiến trình và socket trên Docker thật |
+| C8/C9/C12 | Vitest cho refresh lỗi, unmount khi đang lấy vé, reconnect và đổi sandbox, tab terminal, snapshot REST trả về chậm hơn event |
+| C1/C7/C13/C14 | Kết quả chạy qua Nginx/proxy và Linux thật cho Upgrade, ACL, GUI/VPN, sandbox trùng IP, cleanup sau lỗi và teardown |
+
+- [ ] Chạy test đúng phần thay đổi và `make lint`, `make test` theo CI. Khi đổi API/schema, xuất lại OpenAPI/types và cập nhật tài liệu tương ứng; phối hợp S2 để backend đạt coverage ≥ 70% khi nộp.
+- [ ] Đưa lệnh tái lập, kết quả thực và giới hạn đã đo vào PR. Những dòng checklist trong file này thể hiện công việc còn phải thực hiện.
 
 ## Phối hợp
 
