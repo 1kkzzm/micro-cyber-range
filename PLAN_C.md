@@ -54,7 +54,7 @@ C7 xác minh lại các thao tác thật sau C5. C13/C14 chạy song song với 
 - [ ] Dùng `make dev-up` và `make fe` để phát triển. Giữ một lần chạy qua Nginx ở cổng `8080` để kiểm tra đúng đường đi của browser ở môi trường demo.
 - [ ] Chốt với B mốc cập nhật `SandboxNode`, nguồn đọc `console.type/shell/user`, schema event và dữ liệu topology dùng khi reconnect. Chốt với A đường vào GUI/VPN và cách giữ cô lập khi hai sandbox dùng cùng subnet.
 - [ ] Dùng container test cùng A chứng minh `guacd` mở được VNC đúng sandbox và máy khách gửi UDP tới WireGuard được. Ghi sơ đồ, lệnh tái lập và kết quả cách ly vào phần việc C13/C14 trước khi triển khai API/UI cho chúng.
-- [ ] Mỗi issue mở nhánh riêng theo `docs/10`; B review PR của C. Khi đổi hợp đồng REST, chạy `make openapi` và `npm run gen:api` trong `frontend/`.
+- [ ] Dùng `role-3` làm nhánh công việc của phần C theo lựa chọn của thành viên. Khi cần tách PR nhỏ theo `docs/10`, có thể dùng nhánh theo issue. B review PR của C. Khi đổi hợp đồng REST, chạy `make openapi` và `npm run gen:api` trong `frontend/`.
 
 ## Đợt 1 — Gateway, auth và quyền của API
 
@@ -131,6 +131,7 @@ C7 xác minh lại các thao tác thật sau C5. C13/C14 chạy song song với 
 
 - [ ] Tận dụng các tab đang mount trong `LabPage`; chọn tab hợp lệ khi đóng tab đang mở, resize theo panel đang hiển thị.
 - [ ] Reconnect có backoff với mỗi lần một vé mới; báo rõ khi mất phiên và khi đang mở shell mới. Dừng retry khi đóng tab, đổi sandbox hoặc thiếu quyền.
+- [ ] Với `4401` do vé hết hạn hoặc đã dùng, thử lấy vé mới có giới hạn số lần. Nếu API cấp vé trả 401 sau khi refresh thất bại thì yêu cầu đăng nhập lại, còn 403/WS `4403` thì dừng vì thiếu quyền. Với lỗi mạng/503, thử lại theo backoff. Áp dụng chính sách này cho cả terminal và `useSandboxEvents`; tránh reset số lần thử chỉ vì handshake vừa mở rồi đóng ngay.
 - [ ] Dọn socket, timer, observer và xterm cả khi vé trả về sau lúc component đã unmount.
 
 **Nghiệm thu** — Ba terminal hoạt động đồng thời, đổi tab giữ phiên, đứt mạng phục hồi khi được phép và đóng tab không tự mở lại kết nối.
@@ -177,11 +178,12 @@ Theo `docs/09` §3, chạy mỗi benchmark C10/C11 ba lần ở ba thời điể
 - [ ] Cùng A6/B8 thiết kế node `vpn` gắn segment theo YAML, một UDP endpoint cho mỗi sandbox. Thử đường UDP trong VM trước vì Docker publish port thông thường cần đường mạng tới container, trong khi node hiện dùng `network_mode="none"`.
 - [ ] Thêm `NodeKind.VPN`, cấu hình DSL cần thiết, capability trong `CAPS_BY_KIND`, image `images/vpn/`, danh sách build và hiển thị graph. Cùng B cập nhật validate, dữ liệu runtime, API/types và tài liệu khi thêm field. Chuẩn bị một topology tối giản để kiểm thử xuyên suốt.
 - [ ] Chốt cách cấp phát và thu hồi port, peer và key theo vòng đời sandbox. Giới hạn route và rule forward trong netns của node VPN; đồng bộ với cơ chế teardown. Kiểm soát đường vào từ phía máy khách, kể cả khi hai sandbox dùng cùng subnet.
+- [ ] Bật `net.ipv4.ip_forward` trong netns VPN và kiểm tra đường hồi đáp từ node đích về IP tunnel của máy khách. Theo topology đã chọn, cấu hình route ngược hoặc SNAT trong netns của node VPN và ghi rõ phương án. Test request/reply với node cùng segment và node qua router trong topology mẫu, sau khi định tuyến nội bộ của lab đã hoạt động.
 - [ ] File client chỉ định `AllowedIPs` bằng subnet sandbox. Phía server gắn peer với IP tunnel được cấp và chặn đích ngoài sandbox bằng rule trong netns. Thử client tự sửa `AllowedIPs` sang `0.0.0.0/0` để chứng minh giới hạn truy cập do phía server thực thi. [WireGuard Cryptokey Routing](https://www.wireguard.com/#cryptokey-routing)
 - [ ] Dùng API `GET /api/v1/sandboxes/{id}/vpn-config` và nút tải `.conf` dành cho owner. Tránh cache phản hồi chứa key; thu hồi quyền truy cập khi reset/teardown theo hợp đồng chốt với B.
-- [ ] Phối hợp A13 kiểm tra Wireshark và isolation với hai sandbox trùng IP. Dùng máy khách hoặc netns riêng khi thử hai tunnel có route trùng.
+- [ ] Phối hợp A13 kiểm tra Wireshark và isolation với hai sandbox trùng IP. Dùng máy khách hoặc netns riêng khi thử hai tunnel có route trùng. Khi thử chặn host, ép gói đi qua tunnel và capture xác nhận interface để phân biệt với đường LAN đang dùng mở web/API.
 
-**Nghiệm thu** — Máy khách kết nối được node trong sandbox được cấp, không vào được sandbox còn lại hoặc mạng quản trị host; teardown thu hồi peer và port. Lưu log và ảnh handshake đã lọc thông tin xác thực.
+**Nghiệm thu** — Máy khách kết nối được node trong sandbox được cấp. Gói đi qua tunnel bị chặn khi nhắm tới sandbox còn lại hoặc mạng quản trị host. Teardown thu hồi peer và port. Lưu log và ảnh handshake đã lọc thông tin xác thực.
 
 ## Kiểm tra trước khi đóng issue
 
@@ -194,7 +196,7 @@ Mốc kiểm thử theo cấu hình hiện tại là tối đa bốn sandbox ho�
 | C8/C9/C12 | Vitest cho refresh lỗi, unmount khi đang lấy vé, reconnect và đổi sandbox, tab terminal, snapshot REST trả về chậm hơn event |
 | C1/C7/C13/C14 | Kết quả chạy qua Nginx/proxy và Linux thật cho Upgrade, ACL, GUI/VPN, sandbox trùng IP, cleanup sau lỗi và teardown |
 
-- [ ] Chạy test đúng phần thay đổi và `make lint`, `make test` theo CI. Khi đổi API/schema, xuất lại OpenAPI/types và cập nhật tài liệu tương ứng; phối hợp S2 để backend đạt coverage ≥ 70% khi nộp.
+- [ ] Chạy test đúng phần thay đổi, `make lint`, `make test` và `cd frontend && npm run build` theo CI. Lệnh build chạy TypeScript check và Vite build, bổ sung phần mà `make test` chưa kiểm tra. Khi đổi API/schema, xuất lại OpenAPI/types và cập nhật tài liệu tương ứng; phối hợp S2 để backend đạt coverage ≥ 70% khi nộp.
 - [ ] Đưa lệnh tái lập, kết quả thực và giới hạn đã đo vào PR. Những dòng checklist trong file này thể hiện công việc còn phải thực hiện.
 
 ## Phối hợp
