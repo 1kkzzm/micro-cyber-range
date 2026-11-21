@@ -34,7 +34,7 @@ flowchart LR
 | T2 | Từ sandbox tấn công platform (API, DB, Redis) | Container `network_mode=none`; terminal qua `docker exec` (không có mạng quản lý); DB/Redis chỉ bind 127.0.0.1 | compose, runtime |
 | T3 | Container breakout ra host | `cap_drop: ALL` + cap tối thiểu theo kind; `no-new-privileges`; seccomp tùy biến; AppArmor `cyberrange-node`; không `--privileged`; không mount socket/host path | `docker_runtime.py`, `deploy/security/` |
 | T4 | DoS host (fork bomb, RAM, CPU, flood) | `pids_limit`, `mem_limit`=`memswap_limit`, `nano_cpus`; `syn_flood.sh` giới hạn 60 s + `--faster`; quota sandbox/người & toàn hệ thống | runtime, settings |
-| T5 | Lạm dụng API Docker qua `api` | `api` không có socket — dùng `docker-socket-proxy` (CONTAINERS, EXEC, INFO) | compose |
+| T5 | Lạm dụng API Docker qua `api` | `api` không có socket; `docker-socket-proxy` với ACL riêng chỉ cho `_ping`, `version` và exec vào container sandbox `cr-*` (§6) | `deploy/docker-proxy/`, compose |
 | T6 | Leo thang quyền trong web (student → instructor) | RBAC bằng dependency `require_roles`; kiểm tra owner sandbox ở service; test RBAC | `api/deps.py`, tests |
 | T7 | Đánh cắp/chia sẻ flag | Flag HMAC theo sandbox; so sánh constant-time; rate-limit 10/phút; phát hiện flag của sandbox khác | `flag_service.py`, `scoring_service.py` |
 | T8 | Lộ JWT qua URL WebSocket | WS ticket dùng 1 lần, 30 s | `/auth/ws-ticket` |
@@ -110,3 +110,46 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
 - [x] `docker inspect` mọi node: `CapDrop=[ALL]`, `NetworkMode=none`, `SecurityOpt` đủ (`scripts/test_hardening.sh`)
 - [ ] Coverage backend ≥ 70% (`fail_under = 70` trong `backend/pyproject.toml`)
 - [ ] RAM idle 1 sandbox 5 node + platform < 2.5 GB (`make bench`)
+- [ ] `scripts/probe_docker_proxy.py` → `SỐ DÒNG SAI: 0` (§6)
+
+## 6. Quyền Docker của API qua docker-socket-proxy (C7)
+
+API (non-root, read-only) gọi Docker qua `DOCKER_HOST=tcp://docker-proxy:2375`. Proxy dùng ACL riêng `deploy/docker-proxy/haproxy.cfg.template` thay cho biến môi trường của image. Lý do: biến `CONTAINERS=1` cùng `POST=1` của image mở **mọi** thao tác ghi dưới `/containers`, kể cả `POST /containers/create`. Khi đó API bị chiếm có thể tạo container `--privileged` mount `/` của host (tức chiếm host), hoặc exec vào `worker` (đang giữ `docker.sock`).
+
+API chỉ cần đúng những thao tác sau:
+
+| Thao tác | Dùng cho |
+|---|---|
+| `GET /_ping`, `GET /version` | `/health/ready`; docker-py tự dò version khi tạo client |
+| `POST /containers/cr-<sid6>-<node>/exec` | tạo exec TTY cho terminal và lệnh `kill -HUP` khi đóng phiên, chỉ với container sandbox |
+| `POST /exec/<id>/start`, `POST /exec/<id>/resize` | chạy TTY, đổi kích thước |
+| `GET /exec/<id>/json` | kiểm tra exec còn chạy trước khi gửi SIGHUP |
+
+Kiểm thử bằng `scripts/probe_docker_proxy.py`, chạy trong container `api` (`docker compose exec -T -e PROBE_TARGET=cr-abc123-h1 api python - < scripts/probe_docker_proxy.py`). Ngày 22/11/2026, VM Ubuntu 24.04, `tecnativa/docker-socket-proxy:0.3` (HAProxy 2.2.33):
+
+| Method path | Mong đợi | Cấu hình cũ (`CONTAINERS EXEC POST INFO=1`) | ACL mới |
+|---|---|---|---|
+| `GET /_ping` | cho phép | cho phép (200) | cho phép (200) |
+| `GET /version` | cho phép | cho phép (200) | cho phép (200) |
+| `POST /containers/<sandbox>/exec` | cho phép | cho phép (201) | cho phép (201) |
+| `POST /exec/<id>/start` | cho phép | cho phép (200) | cho phép (200) |
+| `GET /exec/<id>/json` | cho phép | cho phép (200) | cho phép (200) |
+| `POST /exec/<id>/resize` | cho phép | cho phép (404) | cho phép (404) |
+| `GET /info` | chặn | cho phép (200) | chặn (403) |
+| `GET /containers/json` | chặn | cho phép (200) | chặn (403) |
+| `GET /containers/<sandbox>/json` | chặn | cho phép (200) | chặn (403) |
+| `GET /images/json` | chặn | chặn (403) | chặn (403) |
+| `GET /networks` | chặn | chặn (403) | chặn (403) |
+| `GET /volumes` | chặn | chặn (403) | chặn (403) |
+| `GET /events` | chặn | cho phép (200) | chặn (403) |
+| `POST /containers/<platform>/exec` | chặn | cho phép (201) | chặn (403) |
+| `POST /containers/create (privileged, mount /)` | chặn | cho phép (201) | chặn (403) |
+| `POST /containers/<sandbox>/kill` | chặn | cho phép (204) | chặn (403) |
+| `POST /containers/<sandbox>/start` | chặn | cho phép (304) | chặn (403) |
+| `DELETE /containers/<không tồn tại>` | chặn | cho phép (404) | chặn (403) |
+| `POST /containers/<sandbox>/exec qua %2F` | chặn | cho phép (404) | chặn (403) |
+
+Ghi chú:
+- Ở cấu hình cũ, container privileged tạo ra trong lúc thử đã được xóa ngay từ host.
+- `404` nghĩa là proxy đã cho request đi qua và Docker trả "không tìm thấy". Với `resize`, exec `true` đã kết thúc trước đó nên Docker trả 404.
+- Sau khi áp ACL mới, terminal (echo, resize, SIGHUP, `exit`, vim) và `/health/ready` vẫn chạy (xem `docs/pr/feat-64-docker-proxy-acl.md`).
