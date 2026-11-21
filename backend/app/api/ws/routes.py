@@ -11,25 +11,27 @@ hạn (lấy vé mới rồi thử lại) với thiếu quyền (dừng hẳn).
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from contextlib import aclosing
 
 import structlog
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from redis.exceptions import RedisError
+from sqlalchemy import select
 
 from app.db.session import AsyncSessionLocal
-from app.models import User
-from app.services import event_bus, ws_ticket
+from app.models import SandboxNode, User, UserRole
+from app.services import audit, event_bus, terminal_proxy, ws_ticket
 from app.services.sandbox_service import get_sandbox_for_user
-from app.services.terminal_proxy import bridge_terminal
 from app.services.ws_pump import pump
 
 router = APIRouter(prefix="/ws")
 log = structlog.get_logger()
 
 WS_UNAUTHORIZED = 4401  # vé sai, hết hạn, đã dùng; hoặc tài khoản bị khóa
-WS_FORBIDDEN = 4403  # đăng nhập hợp lệ nhưng không có quyền với sandbox
+WS_FORBIDDEN = 4403  # đăng nhập hợp lệ nhưng không có quyền với sandbox/node
+WS_NOT_FOUND = 4404  # node không tồn tại hoặc chưa có container
 WS_INTERNAL_ERROR = 1011
 
 
@@ -130,11 +132,44 @@ async def sandbox_events(ws: WebSocket, sandbox_id: uuid.UUID, ticket: str | Non
 async def node_terminal(
     ws: WebSocket, sandbox_id: uuid.UUID, node: str, ticket: str | None = Query(None)
 ):
-    if await _open(ws, ticket, sandbox_id) is None:
+    user = await _open(ws, ticket, sandbox_id)
+    if user is None:
         return
-    # TODO(ACCESS) [Step 6]: tra SandboxNode -> container_name, kiểm tra student_access,
-    #   lấy console.shell/user từ topology của scenario (C6).
-    await bridge_terminal(ws, container_name="", shell="/bin/sh", user=None)
+    async with AsyncSessionLocal() as db:
+        target = await db.scalar(
+            select(SandboxNode).where(
+                SandboxNode.sandbox_id == sandbox_id, SandboxNode.name == node
+            )
+        )
+        if target is None or not target.container_name:
+            await ws.close(code=WS_NOT_FOUND)
+            return
+        if user.role == UserRole.STUDENT and not target.student_access:
+            await ws.close(code=WS_FORBIDDEN)
+            return
+        container = target.container_name
+        audit.record(
+            db,
+            action="terminal.open",
+            user_id=user.id,
+            target_type="sandbox_node",
+            target_id=str(target.id),
+            detail={"sandbox_id": str(sandbox_id), "node": node},
+        )
+        await db.commit()
+    # TODO(ACCESS) [Step 6]: lấy console.shell/user từ topology của scenario (C6).
+    try:
+        api = await asyncio.to_thread(terminal_proxy.docker_api)
+    except Exception as exc:  # docker-proxy không trả lời
+        log.warning("terminal_docker_unavailable", error=repr(exc))
+        await ws.close(code=WS_INTERNAL_ERROR)
+        return
+    try:
+        await terminal_proxy.bridge_terminal(
+            ws, docker_api=api, container_name=container, shell="/bin/sh", user=None
+        )
+    finally:
+        api.close()  # chỉ đóng session HTTP cục bộ; không await để không bị hủy giữa chừng
 
 
 @router.websocket("/scoreboard")

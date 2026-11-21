@@ -5,8 +5,10 @@ import { wsUrl } from "../../lib/ws";
 
 /**
  * Web terminal (Step 6): xterm.js <-> WS /ws/sandboxes/{id}/nodes/{node}/terminal.
- * Giao thức: gửi phím dạng text; gửi {"type":"resize",cols,rows} khi đổi kích thước;
- * nhận output dạng binary (ArrayBuffer). Xem backend/app/services/terminal_proxy.py.
+ * Giao thức (docs/07 §4.2): phím gõ/dán gửi bằng frame **binary** (UTF-8); lệnh điều khiển
+ * {"type":"resize",cols,rows} gửi bằng frame **text**; output nhận dạng binary (ArrayBuffer).
+ * Tách theo loại frame nên dán một chuỗi JSON giống lệnh resize vẫn đi thẳng vào shell.
+ * Xem backend/app/services/terminal_proxy.py.
  */
 export default function WebTerminal({ sandboxId, node }: { sandboxId: string; node: string }) {
   const el = useRef<HTMLDivElement>(null);
@@ -54,7 +56,11 @@ export default function WebTerminal({ sandboxId, node }: { sandboxId: string; no
       };
     })();
 
-    const onData = term.onData((d) => ws?.readyState === WebSocket.OPEN && ws.send(d));
+    const encoder = new TextEncoder();
+    const sendInput = (bytes: Uint8Array) => ws?.readyState === WebSocket.OPEN && ws.send(bytes);
+    const onData = term.onData((d) => sendInput(encoder.encode(d)));
+    // onBinary: dữ liệu không phải UTF-8 (vd. báo cáo chuột X10), mỗi ký tự là một byte 0-255.
+    const onBinary = term.onBinary((d) => sendInput(Uint8Array.from(d, (c) => c.charCodeAt(0))));
     const ro = new ResizeObserver(() => {
       fit.fit();
       sendResize();
@@ -65,6 +71,7 @@ export default function WebTerminal({ sandboxId, node }: { sandboxId: string; no
       disposed = true;
       ro.disconnect();
       onData.dispose();
+      onBinary.dispose();
       ws?.close();
       term.dispose();
     };

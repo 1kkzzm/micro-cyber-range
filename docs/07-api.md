@@ -85,9 +85,10 @@ Server → client, mỗi message 1 JSON có `type` và `ts` (ISO-8601):
 Client có thể gửi `"ping"` để giữ kết nối. Đóng với code `4401` = ticket sai/hết hạn, `4403` = không đủ quyền. `1011` = server mất kết nối Redis (client nên kết nối lại với vé mới).
 
 ### 4.2 `/ws/sandboxes/{id}/nodes/{node}/terminal?ticket=`
-- Client → server: **text** = phím gõ; JSON `{"type":"resize","cols":120,"rows":40}`.
+- Client → server: frame **binary** = byte phím gõ/dán (UTF-8), đưa nguyên vào stdin; frame **text** = lệnh điều khiển JSON `{"type":"resize","cols":120,"rows":40}` (1 ≤ cols, rows ≤ 500; frame text khác bị bỏ qua). Tách theo loại frame nên dán chuỗi JSON vào terminal không bị hiểu nhầm thành resize.
 - Server → client: **binary** = output TTY thô.
-- Đóng `1011` khi exec lỗi; `4404` node không tồn tại; `4403` node `student_access=false` với student.
+- Đóng `1000` khi shell thoát; `1011` khi exec lỗi; `4404` node không tồn tại hoặc chưa có container; `4403` node `student_access=false` với student.
+- Khi WebSocket đóng, server gửi `SIGHUP` vào shell của phiên (giống ngắt SSH): shell và chương trình foreground thoát, job chạy nền vẫn sống.
 
 ### 4.3 `/ws/scoreboard?ticket=`
 `{"type":"score.updated","scenario_id":..., "user_id":..., "score":...}`

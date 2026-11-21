@@ -251,6 +251,6 @@ async def test_terminal_checks_sandbox_before_proxy():
     base = f"/ws/sandboxes/{sb.id}/nodes/h1/terminal?ticket="
     other_url = base + await ws_ticket.issue(other.id)
     assert _close_code(other_url) == 4403
-    # Owner qua được phân quyền, tới terminal_proxy (chưa hiện thực ở C3) nên đóng 1011.
+    # Owner qua được phân quyền sandbox; sandbox chưa có node h1 nên đóng 4404.
     owner_url = base + await ws_ticket.issue(owner.id)
-    assert _close_code(owner_url) == 1011
+    assert _close_code(owner_url) == 4404
