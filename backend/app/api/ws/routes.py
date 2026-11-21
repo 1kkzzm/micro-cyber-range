@@ -11,9 +11,9 @@ hạn (lấy vé mới rồi thử lại) với thiếu quyền (dừng hẳn).
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 
+import structlog
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from redis.exceptions import RedisError
 
@@ -22,8 +22,10 @@ from app.models import User
 from app.services import event_bus, ws_ticket
 from app.services.sandbox_service import get_sandbox_for_user
 from app.services.terminal_proxy import bridge_terminal
+from app.services.ws_pump import pump
 
 router = APIRouter(prefix="/ws")
+log = structlog.get_logger()
 
 WS_UNAUTHORIZED = 4401  # vé sai, hết hạn, đã dùng; hoặc tài khoản bị khóa
 WS_FORBIDDEN = 4403  # đăng nhập hợp lệ nhưng không có quyền với sandbox
@@ -79,22 +81,40 @@ async def _open(
 
 
 async def _forward(ws: WebSocket, channel: str) -> None:
+    """Redis -> client. Kết thúc khi Redis lỗi hoặc gửi cho client thất bại."""
     async for msg in event_bus.subscribe(channel):
         await ws.send_text(msg)
+
+
+async def _drain(ws: WebSocket) -> None:
+    """Client -> server. Bỏ qua mọi message (client có thể gửi "ping"); trả về khi client ngắt."""
+    try:
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        return
+
+
+async def _stream(ws: WebSocket, channel: str) -> None:
+    """Đẩy event của `channel` xuống client tới khi một trong hai chiều kết thúc.
+
+    Client ngắt: `_drain` trả về, `pump` hủy `_forward` và chờ nó unsubscribe xong.
+    Redis lỗi: `_forward` ném exception, đóng socket với 1011 để client biết mà kết nối lại.
+    """
+    error = await pump(_forward(ws, channel), _drain(ws))
+    if error is not None:
+        log.warning("ws_stream_failed", channel=channel, error=repr(error))
+        try:
+            await ws.close(code=WS_INTERNAL_ERROR)
+        except (RuntimeError, WebSocketDisconnect):  # socket đã đóng từ phía client
+            pass
 
 
 @router.websocket("/sandboxes/{sandbox_id}/events")
 async def sandbox_events(ws: WebSocket, sandbox_id: uuid.UUID, ticket: str | None = Query(None)):
     if await _open(ws, ticket, sandbox_id) is None:
         return
-    task = asyncio.create_task(_forward(ws, event_bus.sandbox_channel(str(sandbox_id))))
-    try:
-        while True:
-            await ws.receive_text()  # giữ kết nối; client có thể gửi "ping"
-    except WebSocketDisconnect:
-        pass
-    finally:
-        task.cancel()
+    await _stream(ws, event_bus.sandbox_channel(str(sandbox_id)))
 
 
 @router.websocket("/sandboxes/{sandbox_id}/nodes/{node}/terminal")
@@ -112,11 +132,4 @@ async def node_terminal(
 async def scoreboard_ws(ws: WebSocket, ticket: str | None = Query(None)):
     if await _open(ws, ticket) is None:
         return
-    task = asyncio.create_task(_forward(ws, event_bus.SCOREBOARD_CHANNEL))
-    try:
-        while True:
-            await ws.receive_text()
-    except WebSocketDisconnect:
-        pass
-    finally:
-        task.cancel()
+    await _stream(ws, event_bus.SCOREBOARD_CHANNEL)

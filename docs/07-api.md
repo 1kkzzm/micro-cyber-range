@@ -82,7 +82,7 @@ Server → client, mỗi message 1 JSON có `type` và `ts` (ISO-8601):
 | `ids.alert` | `signature`, `src_ip`, `dest_ip`, … | ingest_ids_alerts |
 | `sandbox.destroyed` | — | teardown |
 
-Client có thể gửi `"ping"` để giữ kết nối. Đóng với code `4401` = ticket sai/hết hạn, `4403` = không đủ quyền.
+Client có thể gửi `"ping"` để giữ kết nối. Đóng với code `4401` = ticket sai/hết hạn, `4403` = không đủ quyền. `1011` = server mất kết nối Redis (client nên kết nối lại với vé mới).
 
 ### 4.2 `/ws/sandboxes/{id}/nodes/{node}/terminal?ticket=`
 - Client → server: **text** = phím gõ; JSON `{"type":"resize","cols":120,"rows":40}`.
