@@ -59,3 +59,10 @@ Ngưỡng của C4 là 200 ms. Mới đo **một lượt**: `docs/09` §3 yêu c
 **Cách ly sandbox.** Mỗi sandbox một kênh `sandbox:<id>`. Route chỉ subscribe kênh của sandbox trong URL, và chỉ sau khi `_open()` đã kiểm tra quyền (C3). Test `test_events_are_isolated_per_sandbox` publish xen kẽ vào kênh của mình và kênh của sandbox khác, 3 message nhận được đều thuộc sandbox của mình. Test `test_unknown_sandbox_never_subscribes`: bị từ chối thì không có subscription nào được tạo.
 
 **Vì sao đo trên kênh `scoreboard`.** Đường đi giống hệt kênh sandbox (Redis -> `event_bus.subscribe` -> `_stream` -> Nginx -> client), nhưng không cần tạo sandbox, vì chức năng tạo sandbox (B7) chưa có. Publisher và client chạy trên cùng máy nên `perf_counter` chung một đồng hồ, không lệch giờ. Script chờ nhận được message khởi động rồi mới bắt đầu đo, để loại bỏ khoảng thời gian server đang subscribe.
+
+## Kết quả CI cục bộ
+
+```
+PASS lint · PASS test · PASS build · PASS openapi · PASS genapi
+backend 44 passed (coverage 89%) · orchestrator 13 passed, 1 deselected · frontend 4 passed
+```
