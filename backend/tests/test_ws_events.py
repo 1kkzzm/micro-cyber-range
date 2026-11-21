@@ -15,7 +15,14 @@ from app.main import app
 from app.models import UserRole
 from app.services import event_bus, ws_ticket
 from app.services.ws_pump import pump
-from tests.test_ws_auth import _close_code, _events_url, _sandbox, _user
+from tests.test_ws_auth import (
+    _close_code,
+    _close_gracefully,
+    _events_url,
+    _sandbox,
+    _user,
+    _wait_released,
+)
 
 
 def _wait_until(predicate, timeout: float = 3.0) -> bool:
@@ -77,10 +84,12 @@ async def test_pump_cancelled_from_outside_cancels_children():
 # ---- route WS ---------------------------------------------------------------- #
 
 
-def _collect_alternating(url: str, mine: str, other: str, count: int = 3) -> list[str]:
+def _collect_alternating(
+    url: str, mine: str, other: str, server: fakeredis.FakeServer, count: int = 3
+) -> list[str]:
     """Publish xen kẽ vào kênh của mình và kênh sandbox khác, thu `count` message nhận được.
 
-    Publish trong loop của app, cùng lý do với `_receive` (tests/test_ws_auth.py).
+    Publish trong loop của app và đóng phiên êm, cùng lý do với `_receive` (test_ws_auth.py).
     """
     stop = threading.Event()
 
@@ -96,10 +105,12 @@ def _collect_alternating(url: str, mine: str, other: str, count: int = 3) -> lis
     with TestClient(app) as tc, tc.websocket_connect(url) as ws:
         task = tc.portal.start_task_soon(publish)
         try:
-            return [ws.receive_text() for _ in range(count)]
+            got = [ws.receive_text() for _ in range(count)]
         finally:
             stop.set()
             task.result(timeout=5)
+        _close_gracefully(ws, server, mine)
+        return got
 
 
 async def test_events_are_isolated_per_sandbox(fake_redis):
@@ -111,15 +122,17 @@ async def test_events_are_isolated_per_sandbox(fake_redis):
         url,
         event_bus.sandbox_channel(str(mine.id)),
         event_bus.sandbox_channel(str(other.id)),
+        fake_redis,
     )
     assert len(got) == 3
     assert all('"from":"mine"' in m for m in got)
 
 
 def _connect_then_disconnect(url: str, server, channel: str) -> tuple[bool, bool]:
-    with TestClient(app).websocket_connect(url):
+    with TestClient(app).websocket_connect(url) as ws:
         subscribed = _wait_until(lambda: _numsub(server, channel) == 1)
-    released = _wait_until(lambda: _numsub(server, channel) == 0)
+        ws.close()  # client ngắt; chờ ngay trong context (xem _close_gracefully)
+        released = _wait_released(server, channel)
     return subscribed, released
 
 
