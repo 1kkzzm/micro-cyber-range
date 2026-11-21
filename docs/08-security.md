@@ -39,6 +39,7 @@ flowchart LR
 | T7 | Đánh cắp/chia sẻ flag | Flag HMAC theo sandbox; so sánh constant-time; rate-limit 10/phút; phát hiện flag của sandbox khác | `flag_service.py`, `scoring_service.py` |
 | T8 | Lộ JWT qua URL WebSocket | WS ticket dùng 1 lần, 30 s | `/auth/ws-ticket` |
 | T8b | Refresh token bị đánh cắp và dùng lại | Rotation: mỗi refresh token đổi được đúng 1 lần (`SET NX auth:refresh:used:<jti>`, TTL = thời gian sống còn lại). **Giới hạn:** Redis tắt persistence nên sau khi Redis restart, token cũ chưa hết hạn dùng lại được thêm 1 lần; muốn bền hơn cần cột `token_version` trong `users` | `services/refresh_tokens.py` |
+| T13 | XSS đánh cắp token | Access token chỉ trong memory (không localStorage); refresh token trong cookie **HttpOnly** nên JS không đọc được; cookie `SameSite=Strict` + `Path=/api/v1/auth` nên site khác không kích hoạt được refresh (CSRF) và cookie không đi kèm request API khác; `Secure` khi HTTPS. XSS vẫn gọi được API trong lúc trang mở, nhưng không mang token đi dùng lâu dài được | `api/routes/auth.py`, `frontend/src/api/client.ts` |
 | T9 | Path traversal khi copy file scenario / zip-slip khi import | `resolve()` phải nằm trong `base_dir`; giới hạn 5 MB | engine, import |
 | T10 | Injection lệnh qua attack/check | Script name không chứa `/`; args truyền dạng list (`--k v`), không qua shell; check dùng `shlex.quote` | `attacks.py`, `checks.py` |
 | T11 | Lộ secret | `.env` sinh ngẫu nhiên bởi `setup.sh`, không commit; `detect-private-key` pre-commit | setup.sh |

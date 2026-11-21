@@ -25,12 +25,13 @@ async def test_protected_requires_token(client: AsyncClient):
 
 async def test_refresh_flow(client: AsyncClient, admin_headers):
     r = await client.post("/api/v1/auth/login", json={"username": "admin", "password": "Passw0rd!"})
-    refresh = r.json()["refresh_token"]
-    r2 = await client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
+    # refresh token nằm trong cookie cr_refresh (HttpOnly), client tự gửi lại như browser
+    r2 = await client.post("/api/v1/auth/refresh")
     assert r2.status_code == 200
     # access token không được dùng làm refresh token
     access = r.json()["access_token"]
-    r3 = await client.post("/api/v1/auth/refresh", json={"refresh_token": access})
+    client.cookies.clear()
+    r3 = await client.post("/api/v1/auth/refresh", headers={"Cookie": f"cr_refresh={access}"})
     assert r3.status_code == 401
 
 

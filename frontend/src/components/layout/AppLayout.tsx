@@ -10,20 +10,26 @@ import {
   Users,
 } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router";
+import { logout } from "../../api/client";
 import type { Role } from "../../api/types";
 import { useAuth } from "../../store/auth";
 
 const NAV: { to: string; label: string; icon: typeof Network; roles?: Role[] }[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/scoreboard", label: "Scoreboard", icon: Trophy },
-  { to: "/instructor/scenarios", label: "Scenarios", icon: BookOpen, roles: ["instructor", "admin"] },
+  {
+    to: "/instructor/scenarios",
+    label: "Scenarios",
+    icon: BookOpen,
+    roles: ["instructor", "admin"],
+  },
   { to: "/instructor/sandboxes", label: "Sandboxes", icon: Server, roles: ["instructor", "admin"] },
   { to: "/admin/users", label: "Users", icon: Users, roles: ["admin"] },
   { to: "/admin/system", label: "System", icon: Shield, roles: ["admin"] },
 ];
 
 export default function AppLayout() {
-  const { user, logout } = useAuth();
+  const user = useAuth((s) => s.user);
   const navigate = useNavigate();
   return (
     <div className="flex h-screen">
@@ -53,8 +59,8 @@ export default function AppLayout() {
           <div className="text-xs text-slate-500">{user?.role}</div>
           <button
             className="btn-ghost mt-2 w-full justify-center"
-            onClick={() => {
-              logout();
+            onClick={async () => {
+              await logout();
               navigate("/login");
             }}
           >

@@ -1,9 +1,20 @@
+"""Đăng nhập, refresh, logout, WS ticket.
+
+Phiên đăng nhập (docs/08 T8b, T13):
+- Access token (30 phút) trả trong body; SPA chỉ giữ trong memory.
+- Refresh token (7 ngày) chỉ nằm trong cookie `cr_refresh`: HttpOnly (JS không đọc được),
+  SameSite=Strict (trình duyệt không gửi kèm request từ site khác), Path=/api/v1/auth (chỉ gửi
+  tới các endpoint auth), Secure khi chạy HTTPS.
+- Mỗi refresh token dùng được một lần (rotation, `services/refresh_tokens.py`).
+"""
+
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from redis.exceptions import RedisError
 from sqlalchemy import select
@@ -12,12 +23,16 @@ from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
 from app.core.security import create_token, decode_token, verify_password
 from app.models import User
-from app.schemas.auth import LoginRequest, RefreshRequest, TokenPair, WsTicket
+from app.schemas.auth import AccessToken, LoginRequest, WsTicket
 from app.schemas.user import UserOut
 from app.services import audit, refresh_tokens
 from app.services import ws_ticket as tickets
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+REFRESH_COOKIE = "cr_refresh"
+REFRESH_COOKIE_PATH = f"{settings.api_prefix}/auth"
+RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE)]
 
 
 def _client_ip(request: Request) -> str:
@@ -29,6 +44,20 @@ def _client_ip(request: Request) -> str:
         if parts:
             return parts[-1]
     return request.client.host if request.client else ""
+
+
+def _is_https(request: Request) -> bool:
+    """Request gốc của browser có đi bằng HTTPS không (Nginx đặt X-Forwarded-Proto)."""
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+
+
+def _cookie_options(request: Request) -> dict:
+    return {
+        "path": REFRESH_COOKIE_PATH,
+        "httponly": True,
+        "samesite": "strict",
+        "secure": _is_https(request),
+    }
 
 
 async def _authenticate(db: DbSession, request: Request, username: str, password: str) -> User:
@@ -49,30 +78,50 @@ async def _authenticate(db: DbSession, request: Request, username: str, password
     return user
 
 
-def _issue(user: User) -> TokenPair:
-    return TokenPair(
+def _start_session(user: User, request: Request, response: Response) -> AccessToken:
+    """Cấp access token (body) và refresh token mới (cookie HttpOnly)."""
+    response.set_cookie(
+        REFRESH_COOKIE,
+        create_token(str(user.id), user.role.value, "refresh"),
+        max_age=settings.refresh_token_days * 24 * 3600,
+        **_cookie_options(request),
+    )
+    return AccessToken(
         access_token=create_token(str(user.id), user.role.value, "access"),
-        refresh_token=create_token(str(user.id), user.role.value, "refresh"),
+        expires_in=settings.access_token_minutes * 60,
     )
 
 
-@router.post("/login", response_model=TokenPair, summary="Đăng nhập (JSON) cho SPA")
-async def login(body: LoginRequest, request: Request, db: DbSession) -> TokenPair:
-    return _issue(await _authenticate(db, request, body.username, body.password))
+@router.post("/login", response_model=AccessToken, summary="Đăng nhập (JSON) cho SPA")
+async def login(
+    body: LoginRequest, request: Request, response: Response, db: DbSession
+) -> AccessToken:
+    user = await _authenticate(db, request, body.username, body.password)
+    return _start_session(user, request, response)
 
 
-@router.post("/token", response_model=TokenPair, summary="Đăng nhập (form) cho Swagger UI")
+@router.post("/token", response_model=AccessToken, summary="Đăng nhập (form) cho Swagger UI")
 async def token(
-    request: Request, db: DbSession, form: OAuth2PasswordRequestForm = Depends()
-) -> TokenPair:
-    return _issue(await _authenticate(db, request, form.username, form.password))
+    request: Request,
+    response: Response,
+    db: DbSession,
+    form: OAuth2PasswordRequestForm = Depends(),
+) -> AccessToken:
+    user = await _authenticate(db, request, form.username, form.password)
+    return _start_session(user, request, response)
 
 
-@router.post("/refresh", response_model=TokenPair, summary="Đổi refresh token lấy cặp mới")
-async def refresh(body: RefreshRequest, db: DbSession) -> TokenPair:
-    """Mỗi refresh token chỉ dùng được một lần (rotation); dùng lại thì 401."""
+@router.post(
+    "/refresh", response_model=AccessToken, summary="Đổi refresh cookie lấy access token mới"
+)
+async def refresh(
+    request: Request, response: Response, db: DbSession, refresh_cookie: RefreshCookie = None
+) -> AccessToken:
+    """Đọc refresh token từ cookie; mỗi token dùng được một lần (rotation), dùng lại thì 401."""
+    if not refresh_cookie:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Chưa đăng nhập")
     try:
-        payload = decode_token(body.refresh_token, "refresh")
+        payload = decode_token(refresh_cookie, "refresh")
         user = await db.get(User, uuid.UUID(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token không hợp lệ") from exc
@@ -95,7 +144,25 @@ async def refresh(body: RefreshRequest, db: DbSession) -> TokenPair:
         ) from exc
     if not first_use:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token đã được dùng")
-    return _issue(user)
+    return _start_session(user, request, response)
+
+
+@router.post(
+    "/logout", status_code=status.HTTP_204_NO_CONTENT, summary="Đăng xuất: thu hồi refresh cookie"
+)
+async def logout(request: Request, refresh_cookie: RefreshCookie = None) -> Response:
+    """Đánh dấu refresh token hiện tại là đã dùng rồi xóa cookie. Luôn trả 204.
+
+    Access token vẫn hợp lệ tới khi hết hạn (tối đa 30 phút); SPA xóa nó khỏi memory.
+    """
+    if refresh_cookie:
+        try:
+            await refresh_tokens.mark_used(decode_token(refresh_cookie, "refresh"))
+        except (jwt.PyJWTError, KeyError, TypeError, RedisError):
+            pass  # token sai/hết hạn hoặc Redis lỗi: vẫn xóa cookie phía browser
+    resp = Response(status_code=status.HTTP_204_NO_CONTENT)
+    resp.delete_cookie(REFRESH_COOKIE, **_cookie_options(request))
+    return resp
 
 
 @router.get("/me", response_model=UserOut)
