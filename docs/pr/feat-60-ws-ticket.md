@@ -72,3 +72,10 @@ Còn 1 warning của Starlette ("dùng httpx với TestClient là deprecated, n�
 **Fixture `fake_redis`.** TestClient chạy app trong một thread có event loop riêng, mà kết nối `redis.asyncio` gắn với loop đã tạo ra nó. Fixture vì vậy tạo mỗi loop một client, tất cả dùng chung một `FakeServer` nên thấy cùng dữ liệu và pub/sub. Fixture để autouse, nên không test nào vô tình gọi Redis thật.
 
 **Cách test nhận event.** Pub/sub không giữ message, nên publish lần đầu có thể tới trước khi server kịp subscribe. Helper `_receive` publish lặp lại mỗi 50 ms cho tới khi client nhận được. Test chạy TestClient trong `asyncio.to_thread` để loop của pytest vẫn rảnh xử lý DB.
+
+## Cập nhật sau khi chạy cả chuỗi PR
+
+- `docs/07-api.md`: dòng `/auth/ws-ticket` chuyển sang ✅ (commit `docs(api): mark ws-ticket as implemented`).
+- **Ổn định test** (2 commit `test(ws): ...`). Khi chạy cả bộ test (lúc PR C5 đã thêm test terminal), các test nhận event qua WS fail ngẫu nhiên với `CancelledError`, khoảng 3–4/10 lượt. Đo được nguyên nhân: lúc thoát phiên, `WebSocketTestSession.__exit__` của Starlette gửi `websocket.disconnect` rồi **hủy app ngay lập tức** (`portal.call(cs.cancel)`), không chờ handler dọn dẹp. Lệnh hủy rơi đúng lúc handler đang `unsubscribe`/`aclose` pubsub thì `CancelledError` lọt ra khỏi cancel scope. Trên uvicorn thật, client ngắt không làm handler bị hủy, nên đây là vấn đề của bộ test.
+  - Helper `_receive` publish trong chính event loop của app (`tc.portal.start_task_soon`), gọi TestClient trực tiếp (không qua `asyncio.to_thread`), rồi `_close_gracefully`: đóng socket và chờ `PUBSUB NUMSUB` về 0 trước khi rời context.
+  - Kết quả: 10/10 lượt chạy cả bộ test đều pass (79 test, trên nhánh `feat/62`).
