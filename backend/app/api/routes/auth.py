@@ -5,13 +5,16 @@ import uuid
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
+from redis.exceptions import RedisError
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser, DbSession, todo
+from app.api.deps import CurrentUser, DbSession
+from app.core.config import settings
 from app.core.security import create_token, decode_token, verify_password
 from app.models import User
 from app.schemas.auth import LoginRequest, RefreshRequest, TokenPair, WsTicket
 from app.schemas.user import UserOut
+from app.services import ws_ticket as tickets
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -60,7 +63,10 @@ async def me(user: CurrentUser) -> User:
 
 @router.post("/ws-ticket", response_model=WsTicket, summary="Vé 1 lần để mở WebSocket")
 async def ws_ticket(user: CurrentUser) -> WsTicket:
-    # TODO(ACCESS) [Step 6]: ticket = secrets.token_urlsafe(24);
-    #   redis SET ws:ticket:<ticket> <user_id> EX settings.ws_ticket_seconds NX
-    #   WS handler: GETDEL ws:ticket:<ticket> -> user_id (dùng 1 lần)
-    todo("Step 6", "ACCESS", "cấp WS ticket qua Redis")
+    try:
+        ticket = await tickets.issue(user.id)
+    except (RedisError, RuntimeError) as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Không cấp được vé WebSocket, thử lại sau"
+        ) from exc
+    return WsTicket(ticket=ticket, expires_in=settings.ws_ticket_seconds)
