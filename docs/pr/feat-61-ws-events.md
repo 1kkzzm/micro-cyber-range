@@ -2,7 +2,7 @@
 
 Closes #61 (C4: Redis pub/sub -> WebSocket)
 
-**Chồng lên `feat/60-ws-ticket`** (dùng `_open()` và fixture `fake_redis`). Độc lập với `feat/59`.
+**Chồng lên `feat/59-auth-refresh`** (chuỗi `feat/60` → `feat/59` → nhánh này). Bản thân C4 chỉ cần `_open()` và fixture `fake_redis` của `feat/60`; xếp sau `feat/59` để PR C5 (`feat/62`) dùng được cả `pump` lẫn `audit` trên một chuỗi thẳng.
 
 ## Thay đổi
 
