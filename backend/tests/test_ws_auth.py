@@ -1,14 +1,14 @@
 """C3: vé WebSocket dùng một lần và phân quyền ở cả 3 route WS.
 
-Route WS được gọi qua Starlette TestClient (chạy app ở thread riêng). Test để dạng async và gọi
-TestClient qua `asyncio.to_thread` để event loop của pytest vẫn rảnh cho DB và Redis giả.
+Route WS được gọi qua Starlette TestClient: app chạy trên event loop riêng trong thread của
+TestClient. Test async gọi TestClient trực tiếp, không bọc `asyncio.to_thread`; dữ liệu publish
+vào Redis giả được đẩy từ chính loop của app (xem `_receive`).
 """
 
 from __future__ import annotations
 
 import asyncio
 import threading
-import time
 import uuid
 
 import fakeredis
@@ -68,26 +68,29 @@ def _close_code(url: str) -> int:
     return exc.value.code
 
 
-def _receive(url: str, channel: str, server: fakeredis.FakeServer) -> str:
+def _receive(url: str, channel: str) -> str:
     """Mở WS rồi publish liên tục vào `channel` cho tới khi client nhận được một message.
 
     Publish lặp lại vì pub/sub không giữ message: lần publish đầu có thể tới trước lúc server
-    kịp subscribe.
+    kịp subscribe. Publish chạy trong event loop của app (portal của TestClient), không từ một
+    thread khác: fakeredis giao message thẳng vào asyncio.Queue của subscriber, gọi từ thread
+    khác là không an toàn với asyncio và từng làm test fail ngẫu nhiên (CancelledError).
     """
     stop = threading.Event()
-    publisher = fakeredis.FakeRedis(server=server)
 
-    def pump() -> None:
+    async def publish() -> None:
+        redis = event_bus.get_async_redis()
         while not stop.is_set():
-            publisher.publish(channel, PING)
-            time.sleep(0.05)
+            await redis.publish(channel, PING)
+            await asyncio.sleep(0.05)
 
-    with TestClient(app).websocket_connect(url) as ws:
-        threading.Thread(target=pump, daemon=True).start()
+    with TestClient(app) as tc, tc.websocket_connect(url) as ws:
+        task = tc.portal.start_task_soon(publish)
         try:
             return ws.receive_text()
         finally:
             stop.set()
+            task.result(timeout=5)
 
 
 def _events_url(sandbox_id: uuid.UUID, ticket: str | None) -> str:
@@ -171,14 +174,14 @@ async def test_events_owner_receives_and_ticket_cannot_be_reused(fake_redis):
     ticket = await ws_ticket.issue(owner.id)
     url = _events_url(sb.id, ticket)
     channel = event_bus.sandbox_channel(str(sb.id))
-    assert await asyncio.to_thread(_receive, url, channel, fake_redis) == PING
-    assert await asyncio.to_thread(_close_code, url) == 4401
+    assert _receive(url, channel) == PING
+    assert _close_code(url) == 4401
 
 
 @pytest.mark.parametrize("ticket", [None, "sai-ve"])
 async def test_events_without_valid_ticket_is_4401(ticket):
     sb = await _sandbox(await _user("sv1"))
-    assert await asyncio.to_thread(_close_code, _events_url(sb.id, ticket)) == 4401
+    assert _close_code(_events_url(sb.id, ticket)) == 4401
 
 
 async def test_inactive_user_is_4401():
@@ -186,20 +189,20 @@ async def test_inactive_user_is_4401():
     sb = await _sandbox(owner)
     ticket = await ws_ticket.issue(owner.id)
     await _deactivate(owner)
-    assert await asyncio.to_thread(_close_code, _events_url(sb.id, ticket)) == 4401
+    assert _close_code(_events_url(sb.id, ticket)) == 4401
 
 
 async def test_student_cannot_open_other_sandbox_is_4403():
     sb = await _sandbox(await _user("sv1"))
     other = await _user("sv2")
     url = _events_url(sb.id, await ws_ticket.issue(other.id))
-    assert await asyncio.to_thread(_close_code, url) == 4403
+    assert _close_code(url) == 4403
 
 
 async def test_missing_sandbox_is_also_4403():
     teacher = await _user("gv", UserRole.INSTRUCTOR)
     url = _events_url(uuid.uuid4(), await ws_ticket.issue(teacher.id))
-    assert await asyncio.to_thread(_close_code, url) == 4403
+    assert _close_code(url) == 4403
 
 
 @pytest.mark.parametrize("role", [UserRole.INSTRUCTOR, UserRole.ADMIN])
@@ -208,15 +211,15 @@ async def test_staff_can_open_any_sandbox(role, fake_redis):
     staff = await _user("staff", role)
     url = _events_url(sb.id, await ws_ticket.issue(staff.id))
     channel = event_bus.sandbox_channel(str(sb.id))
-    assert await asyncio.to_thread(_receive, url, channel, fake_redis) == PING
+    assert _receive(url, channel) == PING
 
 
 async def test_scoreboard_requires_ticket(fake_redis):
     user = await _user("sv1")
-    assert await asyncio.to_thread(_close_code, "/ws/scoreboard") == 4401
+    assert _close_code("/ws/scoreboard") == 4401
     url = f"/ws/scoreboard?ticket={await ws_ticket.issue(user.id)}"
     channel = event_bus.SCOREBOARD_CHANNEL
-    assert await asyncio.to_thread(_receive, url, channel, fake_redis) == PING
+    assert _receive(url, channel) == PING
 
 
 async def test_terminal_checks_sandbox_before_proxy():
@@ -225,7 +228,7 @@ async def test_terminal_checks_sandbox_before_proxy():
     sb = await _sandbox(owner)
     base = f"/ws/sandboxes/{sb.id}/nodes/h1/terminal?ticket="
     other_url = base + await ws_ticket.issue(other.id)
-    assert await asyncio.to_thread(_close_code, other_url) == 4403
+    assert _close_code(other_url) == 4403
     # Owner qua được phân quyền, tới terminal_proxy (chưa hiện thực ở C3) nên đóng 1011.
     owner_url = base + await ws_ticket.issue(owner.id)
-    assert await asyncio.to_thread(_close_code, owner_url) == 1011
+    assert _close_code(owner_url) == 1011
