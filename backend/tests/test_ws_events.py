@@ -77,25 +77,29 @@ async def test_pump_cancelled_from_outside_cancels_children():
 # ---- route WS ---------------------------------------------------------------- #
 
 
-def _collect_alternating(url, mine: str, other: str, server, count: int = 3) -> list[str]:
-    """Publish xen kẽ vào kênh của mình và kênh sandbox khác, thu `count` message nhận được."""
-    stop = threading.Event()
-    pub = fakeredis.FakeRedis(server=server)
+def _collect_alternating(url: str, mine: str, other: str, count: int = 3) -> list[str]:
+    """Publish xen kẽ vào kênh của mình và kênh sandbox khác, thu `count` message nhận được.
 
-    def publisher() -> None:
+    Publish trong loop của app, cùng lý do với `_receive` (tests/test_ws_auth.py).
+    """
+    stop = threading.Event()
+
+    async def publish() -> None:
+        redis = event_bus.get_async_redis()
         i = 0
         while not stop.is_set():
-            pub.publish(other, f'{{"type":"node.status","from":"other","i":{i}}}')
-            pub.publish(mine, f'{{"type":"node.status","from":"mine","i":{i}}}')
+            await redis.publish(other, f'{{"type":"node.status","from":"other","i":{i}}}')
+            await redis.publish(mine, f'{{"type":"node.status","from":"mine","i":{i}}}')
             i += 1
-            time.sleep(0.03)
+            await asyncio.sleep(0.03)
 
-    with TestClient(app).websocket_connect(url) as ws:
-        threading.Thread(target=publisher, daemon=True).start()
+    with TestClient(app) as tc, tc.websocket_connect(url) as ws:
+        task = tc.portal.start_task_soon(publish)
         try:
             return [ws.receive_text() for _ in range(count)]
         finally:
             stop.set()
+            task.result(timeout=5)
 
 
 async def test_events_are_isolated_per_sandbox(fake_redis):
@@ -103,12 +107,10 @@ async def test_events_are_isolated_per_sandbox(fake_redis):
     mine = await _sandbox(owner)
     other = await _sandbox(await _user("sv2"))
     url = _events_url(mine.id, await ws_ticket.issue(owner.id))
-    got = await asyncio.to_thread(
-        _collect_alternating,
+    got = _collect_alternating(
         url,
         event_bus.sandbox_channel(str(mine.id)),
         event_bus.sandbox_channel(str(other.id)),
-        fake_redis,
     )
     assert len(got) == 3
     assert all('"from":"mine"' in m for m in got)
@@ -126,9 +128,7 @@ async def test_disconnect_releases_subscription(fake_redis):
     sb = await _sandbox(owner)
     channel = event_bus.sandbox_channel(str(sb.id))
     url = _events_url(sb.id, await ws_ticket.issue(owner.id))
-    subscribed, released = await asyncio.to_thread(
-        _connect_then_disconnect, url, fake_redis, channel
-    )
+    subscribed, released = _connect_then_disconnect(url, fake_redis, channel)
     assert subscribed, "server phải subscribe kênh của sandbox khi client kết nối"
     assert released, "client ngắt thì subscription phải được dọn (numsub về 0)"
 
@@ -136,9 +136,7 @@ async def test_disconnect_releases_subscription(fake_redis):
 async def test_scoreboard_disconnect_releases_subscription(fake_redis):
     user = await _user("gv", UserRole.INSTRUCTOR)
     url = f"/ws/scoreboard?ticket={await ws_ticket.issue(user.id)}"
-    subscribed, released = await asyncio.to_thread(
-        _connect_then_disconnect, url, fake_redis, event_bus.SCOREBOARD_CHANNEL
-    )
+    subscribed, released = _connect_then_disconnect(url, fake_redis, event_bus.SCOREBOARD_CHANNEL)
     assert subscribed and released
 
 
@@ -152,12 +150,12 @@ async def test_redis_failure_closes_socket_1011(monkeypatch):
         yield  # pragma: no cover — biến hàm thành async generator
 
     monkeypatch.setattr(event_bus, "subscribe", broken_subscribe)
-    assert await asyncio.to_thread(_close_code, url) == 1011
+    assert _close_code(url) == 1011
 
 
 async def test_unknown_sandbox_never_subscribes(fake_redis):
     teacher = await _user("gv", UserRole.INSTRUCTOR)
     missing = uuid.uuid4()
     url = _events_url(missing, await ws_ticket.issue(teacher.id))
-    assert await asyncio.to_thread(_close_code, url) == 4403
+    assert _close_code(url) == 4403
     assert _numsub(fake_redis, event_bus.sandbox_channel(str(missing))) == 0
