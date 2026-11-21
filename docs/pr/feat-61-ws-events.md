@@ -66,3 +66,7 @@ Ngưỡng của C4 là 200 ms. Mới đo **một lượt**: `docs/09` §3 yêu c
 PASS lint · PASS test · PASS build · PASS openapi · PASS genapi
 backend 59 passed sau khi rebase lên feat/59 (coverage 89%) · orchestrator 13 passed, 1 deselected · frontend 4 passed
 ```
+
+## Cập nhật: ổn định test
+
+`_collect_alternating` và `_connect_then_disconnect` dùng cùng cách với `_receive` của C3: publish trong loop của app, client chủ động `ws.close()` rồi chờ server unsubscribe xong mới rời context. Xem mục "Ổn định test" trong `docs/pr/feat-60-ws-ticket.md` để biết vì sao. Test `test_disconnect_releases_subscription` vẫn kiểm tra đúng điều cần kiểm tra: client đóng thì server phải dọn subscription (`NUMSUB` về 0).
