@@ -48,6 +48,45 @@ flowchart LR
 
 C7 xác minh lại các thao tác thật sau C5. C13/C14 chạy song song với đợt 2–3 khi phụ thuộc sẵn sàng. Các mũi tên tới A/B mô tả điều kiện để nghiệm thu trên lab thật, còn test riêng có thể dùng fixture/container test.
 
+## Bắt đầu làm — thứ tự PR
+
+Rà lại ngày 20/11/2026. `origin/main` vẫn là skeleton. Nhánh remote duy nhất ngoài `main` là `claude/affectionate-newton-2vjsga`, chỉ chứa `PLAN_A.md`. B và D chưa có nhánh hay plan. Phần C1 đang làm dở trên `role-3`: log format Nginx bỏ query, filter `_WebSocketQueryFilter` cho log Uvicorn và `backend/tests/test_logging.py`.
+
+### Điểm vướng cần xử lý trước khi viết code
+
+- **Quyền sandbox dùng chung.** C3, C4 và C6 cần `get_sandbox_for_user()` trong `backend/app/services/sandbox_service.py`, hiện vẫn `raise NotImplementedError` (thuộc B7). Chốt với B: B làm hàm này trước, hoặc C viết trong PR C3 và B review.
+- **Close code WS không tới được browser.** `backend/app/api/ws/routes.py` gọi `ws.close(4401)` trước `accept()`, nên Starlette trả HTTP 403 ngay lúc handshake. Sửa trong C3: accept trước rồi mới đóng với `4401`/`4403`.
+- **Redis trong test.** `event_bus.get_async_redis()` dùng client global. Thêm fixture `fakeredis.aioredis.FakeRedis` vào `backend/tests/conftest.py` để thay client này; C2, C3 và C4 dùng chung fixture.
+- **Rủi ro lớn nhất là C5.** API gọi Docker qua `tecnativa/docker-socket-proxy` (HAProxy, `DOCKER_HOST=tcp://docker-proxy:2375`). Cần spike sớm để xác nhận `exec_start(socket=True)` hijack được qua proxy. Nếu không được, cập nhật ADR-0003 trước khi viết C5.
+- **Môi trường dev.** C1–C12 làm được trên Windows với uv và Docker Desktop (`make dev-up`). C14 (WireGuard trong netns) cần VM Ubuntu.
+- **Đánh đổi trong C1.** `error_log /dev/null` ở `location /ws/` tránh lộ ticket nhưng mất log lỗi upstream của WS; ghi lý do vào PR. Bỏ `add_header` trong `/assets/` vì `add_header` ở cấp location đè mất các header bảo mật khai báo ở cấp server.
+
+### Thứ tự PR
+
+Mỗi PR một nhánh `feat/<số-issue>-<mô-tả>` tách từ `main` theo `docs/10`; B review.
+
+| # | PR | Nội dung chính | Cần trước |
+|---|---|---|---|
+| 0 | Chuẩn bị | Cài uv, `make install`, `make test` xanh. Push `role-3` hoặc tách `PLAN_C.md` thành PR docs | — |
+| 1 | C1 `feat/58-nginx-gateway` | Commit phần WIP. Chạy qua cổng 8080: `/api`, `/docs`, tải lại URL con của SPA, upgrade `/ws/` | — |
+| 2 | Spike C5 (không merge) | Script exec TTY qua docker-proxy; ghi kết quả vào #62 | — |
+| 3 | C3 `feat/60-ws-ticket` | `POST /auth/ws-ticket` (`SET NX EX`), `_auth_ticket` dùng `GETDEL` và kiểm tra `is_active`, accept rồi close `4401`/`4403`, fixture fakeredis. Test vé dùng hai lần, vé hết hạn, student mở sandbox người khác | hàm quyền sandbox (B) |
+| 4 | C2 `feat/59-auth-refresh` | Xoay refresh token (đánh dấu `jti` bằng `SET NX` + TTL), `/health/ready` ping Redis và Docker (503 khi lỗi), audit login, `GET /admin/audit` | PR 3 |
+| 5 | C4 `feat/61-ws-events` | Dọn subscription khi ngắt, cách ly hai sandbox, đo publish → nhận | PR 3 |
+| 6 | C5 `feat/62-terminal-proxy` | Docker SDK chạy trong thread, input gửi binary và resize gửi JSON text (sửa đồng thời `WebTerminal.tsx` và `docs/07`), hủy hai chiều khi một đầu đóng, audit `terminal.open` | spike thành công |
+| 7 | C12 `feat/69-client-session` | Chốt cách lưu token, test `RequireRole`, tách refresh 401 với lỗi mạng/503 | PR 4 |
+| 8 | C6, C8, C9 | Route terminal theo `SandboxNode`, nhiều tab và reconnect, graph realtime | B8, B12 |
+| 9 | C7, C10, C11 | ACL docker-proxy, đo latency terminal và API, CSV vào `docs/report/data/` | C5, C8, B7 |
+| 10 | C13, C14 | Guacamole, WireGuard | A6, B8 |
+
+PR 1–7 không phụ thuộc A6/B8 nên làm được ngay.
+
+### Cần chốt với nhóm ngay
+
+- B: ai viết `get_sandbox_for_user`; nguồn `console.shell/user` vì `SandboxNode` chưa lưu console; schema event `provision.*`.
+- D: payload `score.updated` trên kênh `scoreboard`.
+- A: theo `PLAN_A.md`, node VPN của C14 nằm trong netns sandbox và A13 test luôn đường VPN; thống nhất thiết kế khi A6 xong.
+
 ## Đợt 0 — Chuẩn bị
 
 - [ ] Theo [quy trình dev](docs/10-dev-workflow.md) để dựng Ubuntu 22.04/24.04, Docker, uv và Node 22; chuẩn bị `.env` từ `.env.example` với secret riêng, chạy `make install`, `make test` và ghi các lỗi baseline nếu có. Các lệnh Make/bash chạy trong môi trường Linux của nhóm; kiểm thử netns và WireGuard cần kernel hỗ trợ tương ứng.
