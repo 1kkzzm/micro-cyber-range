@@ -64,5 +64,5 @@ Ngưỡng của C4 là 200 ms. Mới đo **một lượt**: `docs/09` §3 yêu c
 
 ```
 PASS lint · PASS test · PASS build · PASS openapi · PASS genapi
-backend 44 passed (coverage 89%) · orchestrator 13 passed, 1 deselected · frontend 4 passed
+backend 59 passed sau khi rebase lên feat/59 (coverage 89%) · orchestrator 13 passed, 1 deselected · frontend 4 passed
 ```
