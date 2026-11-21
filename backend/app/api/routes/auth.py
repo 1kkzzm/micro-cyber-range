@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from redis.exceptions import RedisError
 from sqlalchemy import select
@@ -14,15 +14,35 @@ from app.core.security import create_token, decode_token, verify_password
 from app.models import User
 from app.schemas.auth import LoginRequest, RefreshRequest, TokenPair, WsTicket
 from app.schemas.user import UserOut
+from app.services import audit, refresh_tokens
 from app.services import ws_ticket as tickets
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-async def _authenticate(db: DbSession, username: str, password: str) -> User:
+def _client_ip(request: Request) -> str:
+    """IP client: Nginx đặt X-Forwarded-For; gọi thẳng API (dev) thì lấy IP kết nối."""
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else ""
+
+
+async def _authenticate(db: DbSession, request: Request, username: str, password: str) -> User:
     user = await db.scalar(select(User).where(User.username == username))
-    if user is None or not user.is_active or not verify_password(password, user.password_hash):
+    ok = user is not None and user.is_active and verify_password(password, user.password_hash)
+    detail = {"username": username[:50], "ip": _client_ip(request)}
+    if not ok:
+        audit.record(
+            db,
+            action="auth.login_failed",
+            user_id=user.id if user is not None else None,
+            detail=detail,
+        )
+        await db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sai tên đăng nhập hoặc mật khẩu")
+    audit.record(db, action="auth.login", user_id=user.id, detail=detail)
+    await db.commit()
     return user
 
 
@@ -34,25 +54,38 @@ def _issue(user: User) -> TokenPair:
 
 
 @router.post("/login", response_model=TokenPair, summary="Đăng nhập (JSON) cho SPA")
-async def login(body: LoginRequest, db: DbSession) -> TokenPair:
-    return _issue(await _authenticate(db, body.username, body.password))
+async def login(body: LoginRequest, request: Request, db: DbSession) -> TokenPair:
+    return _issue(await _authenticate(db, request, body.username, body.password))
 
 
 @router.post("/token", response_model=TokenPair, summary="Đăng nhập (form) cho Swagger UI")
-async def token(db: DbSession, form: OAuth2PasswordRequestForm = Depends()) -> TokenPair:
-    return _issue(await _authenticate(db, form.username, form.password))
+async def token(
+    request: Request, db: DbSession, form: OAuth2PasswordRequestForm = Depends()
+) -> TokenPair:
+    return _issue(await _authenticate(db, request, form.username, form.password))
 
 
-@router.post("/refresh", response_model=TokenPair)
+@router.post("/refresh", response_model=TokenPair, summary="Đổi refresh token lấy cặp mới")
 async def refresh(body: RefreshRequest, db: DbSession) -> TokenPair:
+    """Mỗi refresh token chỉ dùng được một lần (rotation); dùng lại thì 401."""
     try:
         payload = decode_token(body.refresh_token, "refresh")
         user = await db.get(User, uuid.UUID(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token không hợp lệ") from exc
+    if "jti" not in payload or "exp" not in payload:  # cần cả hai để đánh dấu đã dùng
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token không hợp lệ")
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Tài khoản không khả dụng")
-    # TODO(ACCESS): rotate refresh token + blacklist jti cũ trong Redis
+    try:
+        first_use = await refresh_tokens.mark_used(payload)
+    except RedisError as exc:
+        # 503 chứ không phải 401: phiên vẫn hợp lệ, client nên thử lại thay vì đăng xuất.
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Không kiểm tra được refresh token, thử lại sau"
+        ) from exc
+    if not first_use:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token đã được dùng")
     return _issue(user)
 
 

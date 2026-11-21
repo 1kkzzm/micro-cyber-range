@@ -31,10 +31,10 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 
 | Method | Path | Role | Mô tả | Trạng thái |
 |---|---|---|---|---|
-| GET | `/health`, `/health/ready` | public | probe | ✅ / 🔧 phần Redis (ACCESS) |
+| GET | `/health`, `/health/ready` | public | liveness / readiness (DB, Redis, Docker; lỗi → 503) | ✅ |
 | POST | `/auth/login` | public | JSON login → TokenPair | ✅ |
 | POST | `/auth/token` | public | form login (Swagger) | ✅ |
-| POST | `/auth/refresh` | public | đổi refresh → cặp token mới | ✅ (rotate 🔧) |
+| POST | `/auth/refresh` | public | đổi refresh → cặp token mới; mỗi refresh token dùng 1 lần (dùng lại → 401, Redis lỗi → 503) | ✅ |
 | GET | `/auth/me` | any | user hiện tại | ✅ |
 | POST | `/auth/ws-ticket` | any | vé mở WS (Redis `SET NX EX`, dùng 1 lần bằng `GETDEL`) | ✅ |
 | GET/POST | `/users` | admin | list (lọc role, q) / tạo | ✅ |
@@ -64,7 +64,7 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | GET | `/scoreboard?scenario_id=` | any | leaderboard | 🔧 SEC |
 | GET | `/admin/system` | admin | CPU/RAM/load của host (`/proc`) + số sandbox active + container/bridge/veth (snapshot worker mỗi 10 s, Redis `system:snapshot`) | ✅ |
 | POST | `/admin/cleanup` | admin | 202 + `job_id`: Celery `cleanup_orphans` (container/veth/bridge/rule); body `{"prune_storage": true}` dọn thêm image `<none>` + build cache | ✅ |
-| GET | `/admin/audit` | admin | audit log | 🔧 ACCESS |
+| GET | `/admin/audit?limit=` | admin | audit log, mới nhất trước (`limit` 1–500) | ✅ |
 
 ## 4. WebSocket
 

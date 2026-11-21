@@ -28,7 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Readiness probe (DB + Redis) */
+        /** Readiness probe (DB + Redis + Docker) */
         get: operations["ready_api_v1_health_ready_get"];
         put?: never;
         post?: never;
@@ -81,7 +81,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Refresh */
+        /**
+         * Đổi refresh token lấy cặp mới
+         * @description Mỗi refresh token chỉ dùng được một lần (rotation); dùng lại thì 401.
+         */
         post: operations["refresh_api_v1_auth_refresh_post"];
         delete?: never;
         options?: never;
@@ -601,7 +604,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Audit log */
+        /** Audit log, mới nhất trước */
         get: operations["audit_log_api_v1_admin_audit_get"];
         put?: never;
         post?: never;
@@ -702,6 +705,31 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+        };
+        /** AuditLogOut */
+        AuditLogOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** User Id */
+            user_id: string | null;
+            /** Action */
+            action: string;
+            /** Target Type */
+            target_type: string;
+            /** Target Id */
+            target_id: string;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** Body_import_scenario_api_v1_scenarios_import_post */
         Body_import_scenario_api_v1_scenarios_import_post: {
@@ -2638,7 +2666,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AuditLogOut"][];
                 };
             };
             /** @description Validation Error */

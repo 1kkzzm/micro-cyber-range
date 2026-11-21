@@ -66,3 +66,13 @@ class SystemStats(BaseModel):
 
 class CleanupRequest(BaseModel):
     prune_storage: bool = False  # thêm: xóa image <none> (dangling) + build cache không dùng
+
+
+class AuditLogOut(ORMModel):
+    id: uuid.UUID
+    user_id: uuid.UUID | None
+    action: str
+    target_type: str
+    target_id: str
+    detail: dict
+    created_at: datetime
