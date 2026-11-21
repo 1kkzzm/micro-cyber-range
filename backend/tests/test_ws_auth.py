@@ -1,14 +1,15 @@
 """C3: vé WebSocket dùng một lần và phân quyền ở cả 3 route WS.
 
 Route WS được gọi qua Starlette TestClient: app chạy trên event loop riêng trong thread của
-TestClient. Test async gọi TestClient trực tiếp, không bọc `asyncio.to_thread`; dữ liệu publish
-vào Redis giả được đẩy từ chính loop của app (xem `_receive`).
+TestClient. Test async gọi TestClient trực tiếp, không bọc `asyncio.to_thread`; publish vào Redis
+giả từ chính loop của app; đóng phiên êm trước khi rời context (xem `_close_gracefully`).
 """
 
 from __future__ import annotations
 
 import asyncio
 import threading
+import time
 import uuid
 
 import fakeredis
@@ -68,13 +69,32 @@ def _close_code(url: str) -> int:
     return exc.value.code
 
 
-def _receive(url: str, channel: str) -> str:
+def _wait_released(server: fakeredis.FakeServer, *channels: str, timeout: float = 3.0) -> bool:
+    """Chờ tới khi không còn ai subscribe `channels` (server đã dọn xong subscription)."""
+    redis = fakeredis.FakeRedis(server=server)
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if not any(dict(redis.pubsub_numsub(*channels)).values()):
+            time.sleep(0.1)  # cho handler chạy nốt pubsub.aclose() và trả về
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def _close_gracefully(ws, server: fakeredis.FakeServer, *channels: str) -> None:
+    """Khi thoát context, TestClient hủy app ngay lập tức. Lệnh hủy rơi giữa lúc handler đang dọn
+    pubsub thì CancelledError lọt ra và test fail ngẫu nhiên. Vì vậy đóng trước và chờ dọn xong.
+    """
+    ws.close()
+    assert _wait_released(server, *channels), "server không dọn subscription sau khi client đóng"
+
+
+def _receive(url: str, channel: str, server: fakeredis.FakeServer) -> str:
     """Mở WS rồi publish liên tục vào `channel` cho tới khi client nhận được một message.
 
     Publish lặp lại vì pub/sub không giữ message: lần publish đầu có thể tới trước lúc server
-    kịp subscribe. Publish chạy trong event loop của app (portal của TestClient), không từ một
-    thread khác: fakeredis giao message thẳng vào asyncio.Queue của subscriber, gọi từ thread
-    khác là không an toàn với asyncio và từng làm test fail ngẫu nhiên (CancelledError).
+    kịp subscribe. Publish chạy trong event loop của app (portal của TestClient), không từ thread
+    khác, để không đụng asyncio.Queue của subscriber từ sai thread.
     """
     stop = threading.Event()
 
@@ -87,10 +107,12 @@ def _receive(url: str, channel: str) -> str:
     with TestClient(app) as tc, tc.websocket_connect(url) as ws:
         task = tc.portal.start_task_soon(publish)
         try:
-            return ws.receive_text()
+            msg = ws.receive_text()
         finally:
             stop.set()
             task.result(timeout=5)
+        _close_gracefully(ws, server, channel)
+        return msg
 
 
 def _events_url(sandbox_id: uuid.UUID, ticket: str | None) -> str:
@@ -174,7 +196,7 @@ async def test_events_owner_receives_and_ticket_cannot_be_reused(fake_redis):
     ticket = await ws_ticket.issue(owner.id)
     url = _events_url(sb.id, ticket)
     channel = event_bus.sandbox_channel(str(sb.id))
-    assert _receive(url, channel) == PING
+    assert _receive(url, channel, fake_redis) == PING
     assert _close_code(url) == 4401
 
 
@@ -211,7 +233,7 @@ async def test_staff_can_open_any_sandbox(role, fake_redis):
     staff = await _user("staff", role)
     url = _events_url(sb.id, await ws_ticket.issue(staff.id))
     channel = event_bus.sandbox_channel(str(sb.id))
-    assert _receive(url, channel) == PING
+    assert _receive(url, channel, fake_redis) == PING
 
 
 async def test_scoreboard_requires_ticket(fake_redis):
@@ -219,7 +241,7 @@ async def test_scoreboard_requires_ticket(fake_redis):
     assert _close_code("/ws/scoreboard") == 4401
     url = f"/ws/scoreboard?ticket={await ws_ticket.issue(user.id)}"
     channel = event_bus.SCOREBOARD_CHANNEL
-    assert _receive(url, channel) == PING
+    assert _receive(url, channel, fake_redis) == PING
 
 
 async def test_terminal_checks_sandbox_before_proxy():
