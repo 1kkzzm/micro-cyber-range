@@ -36,7 +36,7 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | POST | `/auth/token` | public | form login (Swagger) | ✅ |
 | POST | `/auth/refresh` | public | đổi refresh → cặp token mới | ✅ (rotate 🔧) |
 | GET | `/auth/me` | any | user hiện tại | ✅ |
-| POST | `/auth/ws-ticket` | any | vé mở WS | 🔧 ACCESS |
+| POST | `/auth/ws-ticket` | any | vé mở WS (Redis `SET NX EX`, dùng 1 lần bằng `GETDEL`) | ✅ |
 | GET/POST | `/users` | admin | list (lọc role, q) / tạo | ✅ |
 | GET/PATCH/DELETE | `/users/{id}` | admin (GET: chính mình) | chi tiết / sửa / vô hiệu hóa | ✅ |
 | POST | `/scenarios/validate` | staff | validate YAML → lỗi chi tiết | ✅ |
