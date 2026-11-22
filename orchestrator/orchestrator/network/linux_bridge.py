@@ -168,7 +168,15 @@ class LinuxBridgeDriver(NetworkDriver):
                     ipr.link("set", index=h_idx, master=br_idx)
                 ipr.link("set", index=h_idx, state="up")
                 # 4. Đẩy đầu peer vào netns của container (theo PID).
-                ipr.link("set", index=p_idx, net_ns_pid=container_pid)
+                try:
+                    ipr.link("set", index=p_idx, net_ns_pid=container_pid)
+                except self._nl_error as exc:
+                    if exc.code == errno.ESRCH:  # PID không còn -> container đã thoát
+                        raise NetworkError(
+                            f"PID {container_pid} không còn tồn tại khi gắn {host_ifname}: "
+                            "container đã thoát ngay sau khi start (xem `docker logs`)"
+                        ) from exc
+                    raise
                 # 5. Cấu hình bên trong netns container.
                 self._configure_in_netns(container_pid, tmp_name, container_ifname, ip_cidr)
             except Exception:

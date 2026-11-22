@@ -22,7 +22,20 @@ from ..topology.schema import Node, NodeKind, Resources
 
 # Capabilities tối thiểu theo loại node. Xem docs/08-security.md.
 CAPS_BY_KIND: dict[NodeKind, list[str]] = {
-    NodeKind.ROUTER: ["NET_ADMIN", "NET_RAW", "NET_BIND_SERVICE", "SYS_ADMIN"],  # FRR zebra cần
+    # FRR: zebra cần NET_ADMIN/SYS_ADMIN; entrypoint chạy root nhưng ghi /etc/frr, /var/run/frr
+    # (owner frr) và hạ quyền xuống user frr -> cần CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID.
+    # Thiếu các cap này watchfrr báo "Permission denied" và container thoát ngay (đã thử trên VM).
+    NodeKind.ROUTER: [
+        "NET_ADMIN",
+        "NET_RAW",
+        "NET_BIND_SERVICE",
+        "SYS_ADMIN",
+        "CHOWN",
+        "DAC_OVERRIDE",
+        "FOWNER",
+        "SETUID",
+        "SETGID",
+    ],
     NodeKind.HOST: ["NET_ADMIN", "NET_RAW"],  # student tự cấu hình iptables/ip route
     NodeKind.SERVER: ["NET_ADMIN", "NET_RAW", "NET_BIND_SERVICE", "CHOWN", "SETUID", "SETGID"],
     NodeKind.ATTACKER: ["NET_RAW", "NET_ADMIN"],  # nmap SYN scan, hping3
