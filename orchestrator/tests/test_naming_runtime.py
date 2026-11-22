@@ -1,6 +1,10 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from orchestrator import naming
+from orchestrator.runtime import docker_runtime
 from orchestrator.runtime.docker_runtime import DockerRuntime, memory_to_bytes
 from orchestrator.topology.schema import Node, NodeKind, Resources
 
@@ -26,6 +30,8 @@ def test_memory_to_bytes():
 def test_create_kwargs_are_hardened():
     rt = DockerRuntime.__new__(DockerRuntime)  # bỏ qua __init__ (không cần Docker daemon)
     rt.seccomp_profile = None
+    rt._seccomp_json = None
+    rt.apparmor_profile = None
     node = Node(name="r1", kind=NodeKind.ROUTER, image="cyberrange/router")
     kw = rt.build_create_kwargs(SID, node, Resources(cpus=0.5, memory="128m"), {})
     assert kw["network_mode"] == "none"
@@ -34,3 +40,69 @@ def test_create_kwargs_are_hardened():
     assert kw["nano_cpus"] == 500_000_000
     assert kw["labels"][naming.LABEL_SANDBOX] == SID
     assert kw["sysctls"]["net.ipv4.ip_forward"] == "1"
+
+
+def test_security_opt_includes_seccomp_and_apparmor():
+    rt = DockerRuntime.__new__(DockerRuntime)
+    rt._seccomp_json = '{"defaultAction": "SCMP_ACT_ERRNO"}'
+    rt.apparmor_profile = "cyberrange-node"
+    node = Node(name="h1", kind=NodeKind.HOST, image="cyberrange/host")
+    opts = rt.build_create_kwargs(SID, node, Resources(), {})["security_opt"]
+    assert opts[0] == "no-new-privileges:true"
+    assert opts[1] == 'seccomp={"defaultAction": "SCMP_ACT_ERRNO"}'
+    assert opts[2] == "apparmor=cyberrange-node"
+
+
+def test_resolve_seccomp(monkeypatch, tmp_path):
+    f = tmp_path / "x.json"
+    f.write_text("{}")
+    monkeypatch.setenv("ORCH_SECCOMP_PROFILE", str(f))
+    assert docker_runtime.resolve_seccomp() == f
+    monkeypatch.setenv("ORCH_SECCOMP_PROFILE", "none")
+    assert docker_runtime.resolve_seccomp() is None
+    monkeypatch.delenv("ORCH_SECCOMP_PROFILE")
+    # mặc định tìm được node.json trong repo
+    assert docker_runtime.resolve_seccomp().name == "node.json"
+
+
+def test_resolve_apparmor(monkeypatch):
+    monkeypatch.setenv("ORCH_APPARMOR_PROFILE", "none")
+    assert docker_runtime.resolve_apparmor() is None
+    monkeypatch.setenv("ORCH_APPARMOR_PROFILE", "my-prof")
+    assert docker_runtime.resolve_apparmor() == "my-prof"
+    monkeypatch.delenv("ORCH_APPARMOR_PROFILE")
+    monkeypatch.setattr(docker_runtime, "apparmor_loaded", lambda name: True)
+    assert docker_runtime.resolve_apparmor() == "cyberrange-node"
+    monkeypatch.setattr(docker_runtime, "apparmor_loaded", lambda name: False)
+    assert docker_runtime.resolve_apparmor() is None
+
+
+def test_node_seccomp_profile_blocks_escape_syscalls():
+    """node.json (sinh bởi gen_node_profile.py) không cho phép syscall escape ở bất kỳ rule nào."""
+    root = Path(__file__).resolve().parents[2]
+    prof = json.loads((root / "deploy/security/seccomp/node.json").read_text(encoding="utf-8"))
+    assert prof["defaultAction"] == "SCMP_ACT_ERRNO"
+    allowed = {n for r in prof["syscalls"] if r["action"] == "SCMP_ACT_ALLOW" for n in r["names"]}
+    for sc in ("bpf", "mount", "setns", "init_module", "open_by_handle_at", "keyctl", "kexec_load"):
+        assert sc not in allowed, sc
+    # unshare/clone chỉ được phép khi KHÔNG có CLONE_NEWUSER
+    for r in prof["syscalls"]:
+        if r["action"] == "SCMP_ACT_ALLOW" and {"unshare"} & set(r["names"]):
+            assert r["args"][0]["value"] == 0x10000000
+    clone3 = [r for r in prof["syscalls"] if r["names"] == ["clone3"]]
+    assert clone3 and clone3[0]["action"] == "SCMP_ACT_ERRNO" and "excludes" not in clone3[0]
+
+
+def test_read_only_rootfs_for_ids_and_traffic():
+    rt = DockerRuntime.__new__(DockerRuntime)
+    rt._seccomp_json = None
+    rt.apparmor_profile = None
+    ids = rt.build_create_kwargs(
+        SID, Node(name="ids", kind=NodeKind.IDS, image="x"), Resources(), {}
+    )
+    assert ids["read_only"] is True
+    assert "/var/log/suricata" in ids["tmpfs"]
+    host = rt.build_create_kwargs(
+        SID, Node(name="h1", kind=NodeKind.HOST, image="x"), Resources(), {}
+    )
+    assert host["read_only"] is False and host["tmpfs"] == {}

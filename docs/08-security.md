@@ -61,22 +61,50 @@ Không có cách làm rootless tương đương. Vì vậy:
 |---|---|
 | `network_mode` | `none` |
 | `cap_drop` | `ALL` |
-| `cap_add` | theo kind — router: NET_ADMIN, NET_RAW, NET_BIND_SERVICE, SYS_ADMIN (FRR) · host: NET_ADMIN, NET_RAW · server: + CHOWN, SETUID, SETGID, NET_BIND_SERVICE · attacker: NET_RAW, NET_ADMIN · ids: NET_RAW, NET_ADMIN, SYS_NICE |
-| `security_opt` | `no-new-privileges:true`, `seccomp=<node.json>`, `apparmor=cyberrange-node` (TODO NET) |
+| `cap_add` | theo kind — router: NET_ADMIN, NET_RAW, NET_BIND_SERVICE, SYS_ADMIN + CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID (entrypoint FRR ghi `/etc/frr` rồi hạ quyền xuống user `frr`) · host: NET_ADMIN, NET_RAW · server: + CHOWN, SETUID, SETGID, NET_BIND_SERVICE · attacker: NET_RAW, NET_ADMIN · ids: NET_RAW, NET_ADMIN, SYS_NICE |
+| `security_opt` | `no-new-privileges:true`, `seccomp=<node.json>` (tự tìm `/srv/seccomp/node.json` hoặc `deploy/security/seccomp/node.json`; `ORCH_SECCOMP_PROFILE`), `apparmor=cyberrange-node` (tự bật khi profile đã nạp; `ORCH_APPARMOR_PROFILE`) |
 | `mem_limit` = `memswap_limit` | theo DSL (không swap) |
 | `pids_limit` | theo DSL (mặc định 256) |
+| `read_only` + `tmpfs` | ids, traffic: rootfs chỉ đọc, ghi vào tmpfs có giới hạn (`/var/log/suricata` 32m, `/tmp` 16m…) |
+| `sysctls` (router) | `ip_forward=1`, `rp_filter=2` (loose) — Docker luôn mount `/proc/sys` chỉ đọc nên phải đặt lúc tạo |
 | `init` | `true` (tini) |
 | Mount | không mount host path, không docker.sock |
 
-TODO(NET): thử `read_only=True` + `tmpfs` cho IDS/traffic; user non-root cho node không cần
-root (webapp đã chạy `USER web`).
+### 4.1 seccomp `node.json` — chặn gì thêm so với profile mặc định
+Profile mặc định của Docker chỉ chặn `bpf`, `mount`, `setns`, `unshare`, `clone` (namespace) với container
+**không có** `CAP_SYS_ADMIN`. Router có cap này (FRR zebra) nên được mở cả nhóm đó. `node.json` (sinh bởi
+`deploy/security/seccomp/gen_node_profile.py` từ profile của Docker 29.1.3) đóng lại cho mọi node:
+`bpf, perf_event_open, open_by_handle_at, *_module, kexec_*, keyctl, add_key, request_key, userfaultfd,
+mount, umount2, pivot_root, setns`; `unshare`/`clone` được phép nhưng cấm `CLONE_NEWUSER`; `clone3` trả
+`ENOSYS` (seccomp không lọc được flag của clone3, glibc tự quay về `clone`). Kiểm chứng: cùng image router +
+`CAP_SYS_ADMIN`, profile mặc định cho `unshare(CLONE_NEWUSER)` thành công, `node.json` chặn.
+
+### 4.2 Kiểm chứng
+`sudo ./scripts/test_hardening.sh` dựng 6 kind (router, host, server, attacker, ids, traffic), kiểm tra
+`docker inspect` (CapDrop, NetworkMode, SecurityOpt, AppArmorProfile, ReadonlyRootfs), FRR/Suricata vẫn chạy,
+rồi thử mount, `unshare -U`, `unshare(CLONE_NEWUSER)`, `nsenter`, modprobe/insmod, `/proc/kcore`,
+`/proc/sysrq-trigger`, `sysctl kernel.*`, ghi `/sys` → tất cả bị chặn; teardown < 10 s.
+Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` → profile node phải có
+`signal (receive) peer=runc` (thiếu thì `docker rm -f` chờ timeout, teardown 30 s).
+
+### 4.3 Non-root & `userns-remap` — trade-off
+- **Bên trong node vẫn là root** cho router/host/attacker/ids: entrypoint FRR cần root rồi tự hạ quyền
+  xuống `frr`; Suricata cần raw socket; sinh viên cần cấu hình `ip`/`iptables` trong node. Giảm rủi ro bằng
+  `cap_drop=ALL` + cap tối thiểu, `no-new-privileges`, seccomp, AppArmor, rootfs chỉ đọc cho ids/traffic.
+  Node không cần root chạy user thường (webapp: `USER web`); shell của sinh viên có thể dùng
+  `console.user` trong DSL.
+- **`userns-remap` (chưa bật):** root trong container sẽ ánh xạ sang UID không đặc quyền trên host — lớp
+  phòng thủ mạnh nếu thoát được container. Nhưng là cấu hình **toàn daemon**: worker (privileged,
+  `pid: host`, `network_mode: host`) phải chạy `--userns=host`; image phải tải lại vào storage riêng; file
+  bind-mount đổi owner. Với lab đơn máy, các lớp seccomp/AppArmor/cap đã chặn các primitive thoát phổ biến
+  nên nhóm chọn **không bật mặc định**, ghi nhận đây là hướng mở rộng.
 
 ## 5. Checklist nghiệm thu Step 9
 
 - [ ] `make isolation` → **PASS** (0 gói rò rỉ, có pcap làm bằng chứng)
 - [ ] Từ node attacker: không ping được `172.17.0.1`, IP LAN host, 8.8.8.8
-- [ ] Từ node bất kỳ: `cat /proc/1/cgroup`, `mount`, `insmod` bị chặn / vô hại
+- [x] Từ node bất kỳ: `cat /proc/1/cgroup`, `mount`, `insmod` bị chặn / vô hại (`scripts/test_hardening.sh`)
 - [ ] Fork bomb trong node → node chết, host & sandbox khác không ảnh hưởng
-- [ ] `docker inspect` mọi node: `CapDrop=[ALL]`, `NetworkMode=none`, `SecurityOpt` đủ
+- [x] `docker inspect` mọi node: `CapDrop=[ALL]`, `NetworkMode=none`, `SecurityOpt` đủ (`scripts/test_hardening.sh`)
 - [ ] Coverage backend ≥ 70% (`fail_under = 70` trong `backend/pyproject.toml`)
 - [ ] RAM idle 1 sandbox 5 node + platform < 2.5 GB (`make bench`)

@@ -3,7 +3,9 @@
 # Dùng:   security_opt=["apparmor=cyberrange-node"] (DockerRuntime.build_create_kwargs)
 #
 # Dựa trên docker-default, bổ sung các deny để giảm bề mặt container breakout.
-# TODO(SEC): kiểm thử với FRR (router) + Suricata (ids) trước khi bật mặc định.
+# Đã kiểm thử (scripts/test_hardening.sh, Ubuntu 24.04): FRR (router), Suricata (ids), webapp,
+# attacker, traffic, host đều chạy; mount/module/kcore/sysrq/sysctl kernel bị chặn.
+# DockerRuntime tự gán profile này khi nó đã được nạp (xem resolve_apparmor).
 
 #include <tunables/global>
 
@@ -15,6 +17,10 @@ profile cyberrange-node flags=(attach_disconnected,mediate_deleted) {
   file,
   umount,
   signal (receive) peer=unconfined,
+  # Ubuntu 24.04+ chạy runc/crun dưới profile AppArmor cùng tên: thiếu 2 dòng này thì SIGKILL của
+  # `docker stop/rm` bị DENIED -> Docker chờ timeout ~10 s mỗi container (teardown 0.6 s -> 30 s).
+  signal (receive) peer=runc,
+  signal (receive) peer=crun,
   signal (send,receive) peer=cyberrange-node,
 
   # Không mount, không đụng kernel/proc nhạy cảm
