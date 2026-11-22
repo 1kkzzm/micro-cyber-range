@@ -1,31 +1,155 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import ApiErrorBox from "../../components/ApiErrorBox";
 
 type Stats = components["schemas"]["SystemStats"];
+type Job = components["schemas"]["JobAccepted"];
 
-/** TODO(NET) [Step 9]: biểu đồ RAM/CPU theo thời gian + nút cleanup orphan. */
+const HISTORY = 60; // 60 mẫu x 5 s = 5 phút
+
+/**
+ * Admin › System (Step 9, A14): tài nguyên host + tài nguyên sandbox + nút dọn tài nguyên mồ côi.
+ * CPU/RAM là số của cả host (khớp `free -m`); container/bridge/veth do worker đếm mỗi 10 s.
+ */
+type Point = { cpu: number; mem: number };
+type SystemView = { stats: Stats; history: Point[] };
+
 export default function SystemPage() {
+  const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["system"],
-    queryFn: () => api<Stats>("/admin/system"),
+    // Lịch sử cho biểu đồ nằm luôn trong cache của query: mỗi lần poll nối thêm 1 điểm vào bản trước.
+    queryFn: async (): Promise<SystemView> => {
+      const stats = await api<Stats>("/admin/system");
+      const prev = qc.getQueryData<SystemView>(["system"])?.history ?? [];
+      const mem = (100 * stats.mem_used_mb) / Math.max(stats.mem_total_mb, 1);
+      return { stats, history: [...prev.slice(-(HISTORY - 1)), { cpu: stats.cpu_percent, mem }] };
+    },
     refetchInterval: 5_000,
   });
+
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">System</h1>
       <ApiErrorBox error={q.error} />
-      {q.data && (
-        <div className="grid grid-cols-3 gap-4">
-          <Stat label="CPU" value={`${q.data.cpu_percent.toFixed(1)}%`} />
-          <Stat label="RAM" value={`${q.data.mem_used_mb} / ${q.data.mem_total_mb} MB`} />
-          <Stat label="Sandbox active" value={q.data.active_sandboxes} />
-          <Stat label="Containers" value={q.data.containers} />
-          <Stat label="Bridges" value={q.data.bridges} />
+      {q.data && <StatsView data={q.data.stats} history={q.data.history} />}
+      <CleanupPanel />
+    </div>
+  );
+}
+
+export function StatsView({ data, history }: { data: Stats; history: Point[] }) {
+  const memPct = (100 * data.mem_used_mb) / Math.max(data.mem_total_mb, 1);
+  const stale = data.snapshot_age_s == null || data.snapshot_age_s > 30;
+  const n = (v: number | null | undefined) => (v == null ? "—" : v);
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="card space-y-2">
+          <div className="flex items-baseline justify-between">
+            <span className="text-xs text-slate-500">CPU (cả host)</span>
+            <span className="text-2xl font-semibold">{data.cpu_percent.toFixed(1)}%</span>
+          </div>
+          <Sparkline values={history.map((h) => h.cpu)} color="#22d3ee" label="CPU 5 phút" />
+          <div className="text-xs text-slate-500">
+            load avg: {data.load_avg.map((x) => x.toFixed(2)).join(" · ")}
+          </div>
         </div>
+        <div className="card space-y-2">
+          <div className="flex items-baseline justify-between">
+            <span className="text-xs text-slate-500">RAM (cả host)</span>
+            <span className="text-2xl font-semibold">
+              {data.mem_used_mb} / {data.mem_total_mb} MB
+            </span>
+          </div>
+          <Sparkline values={history.map((h) => h.mem)} color="#a78bfa" label="RAM 5 phút" />
+          <div className="text-xs text-slate-500">
+            đã dùng {memPct.toFixed(0)}% · còn trống {data.mem_available_mb} MB
+          </div>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Stat label="Sandbox active" value={data.active_sandboxes} />
+        <Stat
+          label="Containers (chạy / tổng)"
+          value={
+            data.containers == null ? "—" : `${n(data.containers_running)} / ${data.containers}`
+          }
+        />
+        <Stat label="Bridges" value={n(data.bridges)} />
+        <Stat label="veth" value={n(data.veths)} />
+      </div>
+      {stale && (
+        <p className="text-xs text-amber-400" role="status">
+          Chưa có số liệu mới từ worker
+          {data.snapshot_age_s != null && ` (cập nhật ${data.snapshot_age_s.toFixed(0)} s trước)`} —
+          kiểm tra container worker.
+        </p>
       )}
     </div>
+  );
+}
+
+function CleanupPanel() {
+  const [storage, setStorage] = useState(false);
+  const m = useMutation({
+    mutationFn: () =>
+      api<Job>("/admin/cleanup", { method: "POST", body: { prune_storage: storage } }),
+  });
+  return (
+    <div className="card space-y-3">
+      <div>
+        <div className="font-medium">Dọn tài nguyên mồ côi</div>
+        <p className="text-xs text-slate-500">
+          Xóa container / veth / bridge / rule iptables của sandbox không còn trong DB (worker cũng
+          tự chạy mỗi 10 phút).
+        </p>
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={storage} onChange={(e) => setStorage(e.target.checked)} />
+        Dọn cả storage Docker (image &lt;none&gt; + build cache; không xóa image node, không xóa
+        volume)
+      </label>
+      <div className="flex items-center gap-3">
+        <button className="btn-danger" disabled={m.isPending} onClick={() => m.mutate()}>
+          {m.isPending ? "Đang gửi..." : "Cleanup"}
+        </button>
+        {m.data && <span className="text-xs text-slate-400">Đã xếp hàng job {m.data.job_id}</span>}
+      </div>
+      <ApiErrorBox error={m.error} />
+    </div>
+  );
+}
+
+/** Biểu đồ đường tối giản bằng SVG (0–100%), không cần thư viện chart. */
+export function Sparkline({
+  values,
+  color,
+  label,
+}: {
+  values: number[];
+  color: string;
+  label: string;
+}) {
+  const w = 300;
+  const h = 48;
+  if (values.length < 2) {
+    return <div className="h-12 text-xs text-slate-600">đang thu thập số liệu…</div>;
+  }
+  const step = w / (HISTORY - 1);
+  const offset = (HISTORY - values.length) * step;
+  const pts = values
+    .map(
+      (v, i) =>
+        `${(offset + i * step).toFixed(1)},${(h - (Math.min(Math.max(v, 0), 100) / 100) * h).toFixed(1)}`,
+    )
+    .join(" ");
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-12 w-full" role="img" aria-label={label}>
+      <polyline points={pts} fill="none" stroke={color} strokeWidth="2" />
+    </svg>
   );
 }
 

@@ -2127,8 +2127,25 @@
         "tags": [
           "admin"
         ],
-        "summary": "Dọn tài nguyên mồ côi (container/veth/bridge)",
+        "summary": "Dọn tài nguyên mồ côi (container/veth/bridge/rule) + tùy chọn dọn storage Docker",
         "operationId": "cleanup_api_v1_admin_cleanup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CleanupRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Successful Response",
@@ -2136,6 +2153,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2607,6 +2634,17 @@
           "check"
         ],
         "title": "ChallengeType"
+      },
+      "CleanupRequest": {
+        "properties": {
+          "prune_storage": {
+            "type": "boolean",
+            "title": "Prune Storage",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "CleanupRequest"
       },
       "FlagSubmit": {
         "properties": {
@@ -3417,17 +3455,75 @@
             "type": "integer",
             "title": "Mem Used Mb"
           },
+          "mem_available_mb": {
+            "type": "integer",
+            "title": "Mem Available Mb"
+          },
+          "load_avg": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Load Avg"
+          },
           "active_sandboxes": {
             "type": "integer",
             "title": "Active Sandboxes"
           },
           "containers": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Containers"
           },
+          "containers_running": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Containers Running"
+          },
           "bridges": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Bridges"
+          },
+          "veths": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Veths"
+          },
+          "snapshot_age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Age S"
           }
         },
         "type": "object",
@@ -3435,11 +3531,17 @@
           "cpu_percent",
           "mem_total_mb",
           "mem_used_mb",
+          "mem_available_mb",
+          "load_avg",
           "active_sandboxes",
           "containers",
-          "bridges"
+          "containers_running",
+          "bridges",
+          "veths",
+          "snapshot_age_s"
         ],
-        "title": "SystemStats"
+        "title": "SystemStats",
+        "description": "Admin › System. CPU/RAM đọc từ /proc (cả host); container/bridge/veth từ snapshot của worker\n(None khi worker chưa gửi snapshot hoặc snapshot quá hạn)."
       },
       "TokenPair": {
         "properties": {
