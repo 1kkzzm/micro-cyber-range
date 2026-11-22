@@ -19,3 +19,7 @@ class ProvisionError(OrchestratorError):
 
 class TeardownError(OrchestratorError):
     """Lỗi khi dọn dẹp. Phải log lại tài nguyên mồ côi để `cleanup_orphans` xử lý."""
+
+
+class NetworkError(OrchestratorError):
+    """Lỗi thao tác mạng (bridge/veth/route/tc) trong network driver."""

@@ -4,70 +4,217 @@ Yêu cầu chạy với CAP_NET_ADMIN trên host netns và thấy được PID c
 (Celery worker chạy `network_mode: host`, `pid: host` — xem docker-compose.yml).
 
 Tham khảo lệnh `ip` tương đương (dùng để debug tay):
-    ip link add cb1a2b3c00 type bridge && ip link set cb1a2b3c00 up
-    ip link add cv1a2b3c001 type veth peer name tmp1a2b3c001
+    ip link add cb1a2b3c00 type bridge stp_state 0 forward_delay 0 mcast_snooping 0
+    echo 1 > /proc/sys/net/ipv6/conf/cb1a2b3c00/disable_ipv6
+    ip link set cb1a2b3c00 up
+    ip link add cv1a2b3c001 type veth peer name tv1a2b3c001
     ip link set cv1a2b3c001 master cb1a2b3c00 up
-    ip link set tmp1a2b3c001 netns <PID>
-    nsenter -t <PID> -n ip link set tmp1a2b3c001 name eth1
+    ip link set tv1a2b3c001 netns <PID>
+    nsenter -t <PID> -n ip link set tv1a2b3c001 name eth1
     nsenter -t <PID> -n ip addr add 10.0.12.1/30 dev eth1
     nsenter -t <PID> -n ip link set eth1 up
+    nsenter -t <PID> -n ip route replace default via 10.0.12.2
 """
 
 from __future__ import annotations
 
+import errno
+import ipaddress
 import logging
+from pathlib import Path
 
 from .. import naming
+from ..exceptions import NetworkError
+from . import firewall
 from .base import NetworkDriver
 
 log = logging.getLogger(__name__)
 
+# Thuộc tính bridge áp dụng khi tạo (xem docs/04 §9 "Các bẫy đã biết"):
+#   - stp_state=0 + forward_delay=0: port chuyển sang forwarding NGAY, không chờ ~30s.
+#   - mcast_snooping=0: bridge flood multicast -> OSPF hello (224.0.0.5/6) tới được neighbor.
+BRIDGE_ATTRS = {"br_stp_state": 0, "br_forward_delay": 0, "br_mcast_snooping": 0}
+
+
+def _netns_path(container_pid: int) -> str:
+    """Đường dẫn file netns của container. pyroute2 coi chuỗi có '/' là path."""
+    return f"/proc/{container_pid}/ns/net"
+
+
+def _disable_ipv6(ifname: str) -> None:
+    """Tắt IPv6 trên interface phía host.
+
+    Kernel tự gán địa chỉ link-local fe80::/64 cho mọi interface UP (kể cả bridge
+    "không có IP"). Khi đó host CÓ hiện diện L3 trên segment (trả lời NDP...) -> trái
+    nguyên tắc "bridge không có IP trên host". Tắt đi để host thuần L2.
+    """
+    p = Path(f"/proc/sys/net/ipv6/conf/{ifname}/disable_ipv6")
+    try:
+        p.write_text("1")
+    except OSError:  # kernel không bật IPv6 -> không có gì để tắt
+        log.debug("Không tắt được IPv6 trên %s (bỏ qua)", ifname)
+
 
 class LinuxBridgeDriver(NetworkDriver):
-    def __init__(self) -> None:
-        # Import trễ để unit test (không có quyền netlink) vẫn import được module.
+    def __init__(self, manage_firewall: bool = True) -> None:
+        # Import trễ để unit test (không có quyền netlink / chạy Windows) vẫn import được module.
         from pyroute2 import IPRoute
+        from pyroute2.netlink.exceptions import NetlinkError
 
         self._ipr_cls = IPRoute
+        self._nl_error = NetlinkError
+        self.manage_firewall = manage_firewall
+        self._fw_ready = False
 
     # ------------------------------------------------------------------ #
-    def create_segment(self, bridge: str) -> None:
-        # TODO(NET) [Step 2]:
-        #   1. with IPRoute() as ipr: ipr.link("add", ifname=bridge, kind="bridge")
-        #      - bỏ qua nếu đã tồn tại (idempotent, check ipr.link_lookup)
-        #   2. Tắt STP + forward_delay=0 để link UP ngay (giảm provisioning time):
-        #      ipr.link("set", ifname=bridge, br_stp_state=0, br_forward_delay=0)
-        #   3. Tắt multicast_snooping (OSPF dùng multicast 224.0.0.5/6!)
-        #   4. KHÔNG gán IP cho bridge -> host không tham gia L3 -> không leak.
-        #   5. ipr.link("set", index=idx, state="up")
-        raise NotImplementedError
+    # Helpers
+    # ------------------------------------------------------------------ #
+    def _ns(self, container_pid: int):
+        """Mở socket netlink BÊN TRONG netns của container.
 
+        flags=0: chỉ mở netns đã có, KHÔNG tạo mới (mặc định của pyroute2 là O_CREAT).
+        """
+        return self._ipr_cls(netns=_netns_path(container_pid), flags=0)
+
+    @staticmethod
+    def _lookup(ipr, ifname: str) -> int | None:
+        idx = ipr.link_lookup(ifname=ifname)
+        return idx[0] if idx else None
+
+    def _require(self, ipr, ifname: str) -> int:
+        idx = self._lookup(ipr, ifname)
+        if idx is None:
+            raise NetworkError(f"Không tìm thấy interface {ifname}")
+        return idx
+
+    def _ensure_firewall(self) -> None:
+        if self.manage_firewall and not self._fw_ready:
+            firewall.ensure_base_chain()
+            self._fw_ready = True
+
+    def _delete_if_exists(self, ifname: str) -> bool:
+        """Xóa 1 link theo tên. Trả True nếu thực sự đã xóa. Idempotent."""
+        with self._ipr_cls() as ipr:
+            idx = self._lookup(ipr, ifname)
+            if idx is None:
+                return False
+            try:
+                ipr.link("del", index=idx)
+            except self._nl_error as exc:
+                # ENODEV: đã bị xóa giữa lookup và del (vd: veth peer chết theo container)
+                if exc.code != errno.ENODEV:
+                    raise
+                return False
+        return True
+
+    # ------------------------------------------------------------------ #
+    # Segment (bridge)
+    # ------------------------------------------------------------------ #
+    def create_segment(self, bridge: str) -> None:
+        self._ensure_firewall()
+        with self._ipr_cls() as ipr:
+            idx = self._lookup(ipr, bridge)
+            if idx is None:
+                ipr.link("add", ifname=bridge, kind="bridge", **BRIDGE_ATTRS)
+                idx = self._require(ipr, bridge)
+            else:
+                # Idempotent: bridge còn sót -> ép lại thuộc tính cho chắc.
+                ipr.link("set", index=idx, kind="bridge", **BRIDGE_ATTRS)
+            # KHÔNG gán IPv4 cho bridge, và tắt IPv6 TRƯỚC khi UP để không kịp sinh fe80.
+            _disable_ipv6(bridge)
+            ipr.link("set", index=idx, state="up")
+        if self.manage_firewall:
+            firewall.allow_bridge(bridge)
+        log.debug("Bridge %s ready", bridge)
+
+    def delete_segment(self, bridge: str) -> None:
+        if self.manage_firewall:
+            firewall.revoke_bridge(bridge)
+        self._delete_if_exists(bridge)
+
+    # ------------------------------------------------------------------ #
+    # veth
+    # ------------------------------------------------------------------ #
     def attach(
         self,
         *,
-        bridge: str,
+        bridge: str | None,
         container_pid: int,
         host_ifname: str,
         container_ifname: str,
         ip_cidr: str | None,
     ) -> None:
-        # TODO(NET) [Step 2]:
-        #   1. Tên tạm cho đầu peer (unique, <=15 ký tự): "t" + host_ifname[1:]
-        #   2. ipr.link("add", ifname=host_ifname, kind="veth", peer=tmp_name)
-        #   3. Gắn đầu host vào bridge: ipr.link("set", index=h, master=br_idx, state="up")
-        #   4. Đẩy peer vào netns container: ipr.link("set", index=p, net_ns_pid=container_pid)
-        #   5. Vào netns: `from pyroute2 import NetNS` không nhận PID trực tiếp ->
-        #      dùng NetNS(f"/proc/{container_pid}/ns/net") rồi:
-        #        - đổi tên tmp -> container_ifname
-        #        - addr add ip_cidr (nếu có)
-        #        - set state up
-        #   6. Nếu bất kỳ bước nào lỗi: xóa host_ifname rồi re-raise (không để rác).
-        raise NotImplementedError
+        # 1. Tên tạm cho đầu peer: phải unique trên host và <= 15 ký tự.
+        #    Không đặt thẳng "eth1" vì host có thể đã có eth1 -> xung đột tên.
+        tmp_name = "t" + host_ifname[1:]
 
+        # Nếu còn veth cũ cùng tên (vd: re-attach sau restart mà kernel chưa kịp dọn)
+        # thì xóa trước để thao tác idempotent.
+        self._delete_if_exists(host_ifname)
+        self._delete_if_exists(tmp_name)
+
+        with self._ipr_cls() as ipr:
+            br_idx = self._require(ipr, bridge) if bridge else None
+            # 2. Tạo cặp veth trên host netns.
+            ipr.link("add", ifname=host_ifname, kind="veth", peer=tmp_name)
+            try:
+                h_idx = self._require(ipr, host_ifname)
+                p_idx = self._require(ipr, tmp_name)
+                _disable_ipv6(host_ifname)
+                # 3. Đầu host: gắn vào bridge (nếu có) rồi UP.
+                #    bridge=None dùng cho IDS: interface chỉ nhận bản sao qua tc mirred,
+                #    không là port của bridge nào -> IDS không gửi ngược vào segment được.
+                if br_idx is not None:
+                    ipr.link("set", index=h_idx, master=br_idx)
+                ipr.link("set", index=h_idx, state="up")
+                # 4. Đẩy đầu peer vào netns của container (theo PID).
+                ipr.link("set", index=p_idx, net_ns_pid=container_pid)
+                # 5. Cấu hình bên trong netns container.
+                self._configure_in_netns(container_pid, tmp_name, container_ifname, ip_cidr)
+            except Exception:
+                # 6. Không để rác: xóa đầu host -> kernel tự xóa đầu peer (dù ở netns nào).
+                log.exception("attach %s thất bại -> dọn veth", host_ifname)
+                try:
+                    idx = self._lookup(ipr, host_ifname)
+                    if idx is not None:
+                        ipr.link("del", index=idx)
+                except Exception:  # noqa: BLE001 - đang xử lý lỗi gốc, chỉ log
+                    log.warning("Không xóa được %s khi rollback", host_ifname)
+                raise
+
+    def _configure_in_netns(
+        self, container_pid: int, tmp_name: str, container_ifname: str, ip_cidr: str | None
+    ) -> None:
+        with self._ns(container_pid) as ns:
+            idx = self._require(ns, tmp_name)
+            # Đổi tên chỉ làm được khi link DOWN -> peer vừa chuyển netns luôn đang DOWN.
+            ns.link("set", index=idx, ifname=container_ifname)
+            if ip_cidr:
+                iface = ipaddress.ip_interface(ip_cidr)
+                ns.addr("add", index=idx, address=str(iface.ip), prefixlen=iface.network.prefixlen)
+            ns.link("set", index=idx, state="up")
+
+    def delete_link(self, host_ifname: str) -> None:
+        # Xóa đầu host là đủ: veth luôn đi theo cặp, kernel xóa luôn đầu kia.
+        self._delete_if_exists(host_ifname)
+
+    # ------------------------------------------------------------------ #
+    # Routing
+    # ------------------------------------------------------------------ #
     def add_route(self, *, container_pid: int, dst: str, via: str) -> None:
-        # TODO(NET): NetNS(...).route("add", dst="0.0.0.0/0" if dst=="default" else dst, gateway=via)
-        raise NotImplementedError
+        net = ipaddress.ip_network("0.0.0.0/0" if dst == "default" else dst, strict=False)
+        with self._ns(container_pid) as ns:
+            # "replace" thay vì "add": chạy lại (re-attach sau restart) không lỗi EEXIST.
+            ns.route(
+                "replace",
+                dst=str(net.network_address),
+                dst_len=net.prefixlen,
+                gateway=via,
+            )
 
+    # ------------------------------------------------------------------ #
+    # IDS mirror (tc) — thuộc role D (SEC)
+    # ------------------------------------------------------------------ #
     def mirror_to(self, *, source_ifnames: list[str], target_ifname: str) -> None:
         # TODO(SEC) [Step 7 - IDS]:
         #   Với mỗi src trong source_ifnames:
@@ -80,14 +227,7 @@ class LinuxBridgeDriver(NetworkDriver):
         #   chỉ nhận bản sao -> IDS thụ động, không gửi ngược được vào segment).
         raise NotImplementedError
 
-    def delete_segment(self, bridge: str) -> None:
-        # TODO(NET): lookup -> nếu có thì ipr.link("del", index=idx); idempotent.
-        raise NotImplementedError
-
-    def delete_link(self, host_ifname: str) -> None:
-        # TODO(NET): giống delete_segment; veth peer tự biến mất theo.
-        raise NotImplementedError
-
+    # ------------------------------------------------------------------ #
     def list_managed(self) -> dict[str, list[str]]:
         with self._ipr_cls() as ipr:
             names = [link.get_attr("IFLA_IFNAME") for link in ipr.get_links()]

@@ -139,6 +139,7 @@ Kiểm chứng: `cat /sys/fs/cgroup/system.slice/docker-<id>.scope/memory.max`.
 | Process bind trước khi có interface | Suricata lỗi "no such device" | entrypoint chờ interface |
 | `rp_filter` trên router | gói bất đối xứng bị drop | sysctl trong netns router `rp_filter=0` nếu cần |
 | MTU | không lỗi (veth mặc định 1500) | giữ nguyên |
+| IPv6 link-local trên bridge | host tự có `fe80::` trên `cb*` → có hiện diện L3 trong segment | driver ghi `disable_ipv6=1` cho bridge + veth host trước khi UP |
 | WSL2 kernel | thiếu `act_mirred`/`cls_matchall` | dùng VM Ubuntu (xem `11-deployment.md`) |
 | Worker chết giữa chừng | veth/bridge mồ côi | `cleanup_orphans` (beat 10 phút) + `make cleanup` |
 
