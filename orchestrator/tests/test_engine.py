@@ -90,10 +90,12 @@ class FakeNet(NetworkDriver):
         self.routes: list[tuple] = []
         self._lock = threading.Lock()
 
-    def create_segment(self, bridge):
+    def create_segment(self, bridge, *, subnet=None, sandbox_id=None):
         self.bridges.add(bridge)
 
-    def attach(self, *, bridge, container_pid, host_ifname, container_ifname, ip_cidr):
+    def attach(
+        self, *, bridge, container_pid, host_ifname, container_ifname, ip_cidr, container=None
+    ):
         assert len(host_ifname) <= 15
         if bridge is not None:
             assert bridge in self.bridges
@@ -105,7 +107,7 @@ class FakeNet(NetworkDriver):
                 "ip": ip_cidr,
             }
 
-    def add_route(self, *, container_pid, dst, via):
+    def add_route(self, *, container_pid, dst, via, container=None):
         self.routes.append((container_pid, dst, via))
 
     def mirror_to(self, *, source_ifnames, target_ifname):
