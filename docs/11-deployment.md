@@ -23,7 +23,8 @@ git clone <repo> micro-cyber-range && cd micro-cyber-range
 1. Kiểm tra OS, Docker ≥ 24, Compose ≥ 2.20, cgroup v2, KVM, RAM. **Máy Ubuntu sạch chưa có Docker:**
    tự cài `docker.io docker-compose-v2 docker-buildx` từ kho apt của Ubuntu, thêm user vào group
    `docker` rồi tự chạy lại trong group đó bằng `sg docker` (không cần đăng xuất).
-2. `sudo deploy/security/host-isolation.sh`: nạp kernel module, tạo chain `CR-FORWARD`; nạp AppArmor profile.
+2. `sudo deploy/security/host-isolation.sh`: nạp kernel module, tạo chain `CR-FORWARD`; cài AppArmor
+   profile vào `/etc/apparmor.d/` và nạp (tự nạp lại sau reboot).
 3. Sinh `.env` với secret ngẫu nhiên (`openssl rand -hex 32`) + mật khẩu admin.
 4. Build 8 image node, **từng image một** (timeout `CR_BUILD_TIMEOUT`=900 s, thử lại 1 lần). Image
    lỗi chỉ bị cảnh báo (log ở `/tmp/cr-build-<image>.log`), không chặn nền tảng khởi động.
@@ -87,6 +88,7 @@ phần lớn là build image; API healthy + đăng nhập admin OK.
 | `permission denied ... docker.sock` | user chưa vào group `docker` | `setup.sh` tự `usermod -aG docker` + `sg docker`; chạy tay: đăng xuất/đăng nhập lại hoặc `newgrp docker` |
 | `cyberrange/waf build lỗi` | tag `owasp/modsecurity-crs:4-nginx-alpine` không còn trên Docker Hub | chỉ scenario có node `waf` bị ảnh hưởng; xem `/tmp/cr-build-waf.log` (image do nhóm SEC phụ trách) |
 | Bước build đứng rất lâu không tiến triển | `apk`/`apt` treo khi mirror đứt giữa chừng | `setup.sh` tự hủy sau `CR_BUILD_TIMEOUT` (900 s) và thử lại; mạng chậm thì tăng biến này |
+| Sau reboot, mọi sandbox lỗi `unable to apply apparmor profile` | profile chỉ nạp vào kernel, chưa cài vào `/etc/apparmor.d` (bản `setup.sh` cũ) | chạy lại `./setup.sh --no-build`, hoặc `sudo install -m644 deploy/security/apparmor/cyberrange-node /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/cyberrange-node` |
 | Xóa sandbox mất ~30 s / `docker stop` timeout | profile AppArmor cũ chặn tín hiệu từ `runc` (Ubuntu 24.04) | nạp lại profile: `sudo apparmor_parser -r -W deploy/security/apparmor/cyberrange-node` |
 | `sysctl: ... Read-only file system` trong router | Docker mount `/proc/sys` read-only | sysctl router đặt lúc tạo container (`ip_forward`, `rp_filter=2`); không chạy `sysctl -w` trong node |
 | Dòng `oom-kill ... CONSTRAINT_MEMCG` trong `dmesg` | tiến trình trong node vượt `memory.max` của chính node đó | bình thường (giới hạn RAM đang hoạt động); chỉ đáng lo nếu `constraint=CONSTRAINT_NONE` (OOM toàn host) |

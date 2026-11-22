@@ -62,7 +62,8 @@ if ! docker info >/dev/null 2>&1; then
   fi
   if [[ -z "${CR_SETUP_REEXEC:-}" ]] && sudo docker info >/dev/null 2>&1; then
     echo "-- Chạy lại setup.sh trong group docker"
-    exec sg docker -c "CR_SETUP_REEXEC=1 bash $(printf '%q' "$0") $(printf '%q ' "$@")"
+    ARGS=""; (( $# )) && ARGS=$(printf '%q ' "$@")  # không có tham số thì không truyền '' thừa
+    exec sg docker -c "CR_SETUP_REEXEC=1 bash $(printf '%q' "$0") $ARGS"
   fi
   c_err "Docker daemon không chạy hoặc không truy cập được (sudo systemctl status docker)"
 fi
@@ -84,8 +85,12 @@ echo "== 2/7 Kernel modules & firewall isolation (sudo) =="
 sudo bash deploy/security/host-isolation.sh
 APPARMOR=none
 if command -v apparmor_parser >/dev/null && [[ -d /sys/kernel/security/apparmor ]]; then
-  sudo apparmor_parser -r -W deploy/security/apparmor/cyberrange-node && APPARMOR=cyberrange-node \
-    && c_ok "AppArmor profile cyberrange-node"
+  # Cài vào /etc/apparmor.d để apparmor.service tự nạp lại khi khởi động. Chỉ `apparmor_parser -r`
+  # thì profile mất sau reboot, trong khi .env vẫn ghi ORCH_APPARMOR_PROFILE=cyberrange-node ->
+  # Docker từ chối tạo MỌI node ("unable to apply apparmor profile") — đã gặp trên VM.
+  sudo install -m 0644 deploy/security/apparmor/cyberrange-node /etc/apparmor.d/cyberrange-node \
+    && sudo apparmor_parser -r -W /etc/apparmor.d/cyberrange-node && APPARMOR=cyberrange-node \
+    && c_ok "AppArmor profile cyberrange-node (cài vào /etc/apparmor.d, tự nạp khi khởi động)"
 else
   c_warn "AppArmor không khả dụng — node dùng profile mặc định của Docker"
 fi
