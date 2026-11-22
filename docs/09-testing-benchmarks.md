@@ -36,6 +36,21 @@ Lệnh: `make test` · `make test-privileged` · `make bench` · `make isolation
 | — | API latency | < 200 ms | `tests/e2e/test_api_latency.py` (TODO) | 500 request GET phổ biến, p95 | `api_latency.csv` |
 | — | Teardown sạch | 0 mồ côi | `ip -o link \| grep -cE ' c[bv][0-9a-f]{6}'` | sau mỗi lần bench | log |
 
+### 2.1 Kết quả đã đo (chỉ số 1, 2, 2b)
+
+Môi trường: VM VMware, Ubuntu 24.04.5, kernel 6.8, 4 vCPU / 6 GB RAM, Docker 29.1. Image `waf` thay
+tạm bằng `cyberrange/server` (`--image waf=cyberrange/server:latest`) vì tag upstream của `waf` đã mất.
+
+| # | Điều kiện | Kết quả | Ngưỡng |
+|---|---|---|---|
+| 1 | scenario-01 `--network-only`, 5 lần, nền tảng chưa chạy | mean 0.35 s, max 0.37 s | < 15 s ✅ |
+| 1 | như trên, chạy trong container worker khi cả nền tảng đang chạy, có hardening node (seccomp + AppArmor) | mean 0.83 s ± 0.13, max 0.95 s | < 15 s ✅ |
+| 2 | 1 sandbox 5 node idle 60 s + 6 service nền tảng, 3 lần cách 20 s | tổng 491 MB ± 8 (sandbox 45.7 MB, nền tảng ≈ 445 MB, riêng worker 324 MB) | < 2560 MB ✅ |
+| 2b | `test_resource_limits.sh` | PASS: fork bomb dừng ở `pids.max=128`, OOM-kill đúng 64 MiB (`CONSTRAINT_MEMCG`), CPU ≈ 0.25 | = DSL ✅ |
+
+Chưa đo: chế độ `full` của chỉ số 1 (copy file/flag, IDS mirror — phần SEC chưa hiện thực) và image
+`waf` thật. Worker dùng 324/384 MB (`mem_limit`) ngay khi idle — cần theo dõi khi chạy nhiều task song song.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
