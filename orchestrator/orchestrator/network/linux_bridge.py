@@ -18,9 +18,13 @@ Tham khảo lệnh `ip` tương đương (dùng để debug tay):
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import errno
 import ipaddress
 import logging
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 from .. import naming
@@ -35,10 +39,66 @@ log = logging.getLogger(__name__)
 #   - mcast_snooping=0: bridge flood multicast -> OSPF hello (224.0.0.5/6) tới được neighbor.
 BRIDGE_ATTRS = {"br_stp_state": 0, "br_forward_delay": 0, "br_mcast_snooping": 0}
 
+# netns của CHÍNH thread đang chạy (/proc/self/ns/net là của main thread, có thể khác).
+_THREAD_NETNS = "/proc/thread-self/ns/net"
+_CLONE_NEWNET = 0x40000000  # <sched.h>; os.CLONE_NEWNET chỉ có từ Python 3.12
+
 
 def _netns_path(container_pid: int) -> str:
-    """Đường dẫn file netns của container. pyroute2 coi chuỗi có '/' là path."""
+    """Đường dẫn file netns của container (thấy được nhờ worker chạy `pid: host`)."""
     return f"/proc/{container_pid}/ns/net"
+
+
+def _setns_net(fd: int) -> None:
+    """setns(fd, CLONE_NEWNET) cho THREAD hiện tại (cần CAP_SYS_ADMIN)."""
+    if hasattr(os, "setns"):  # Python >= 3.12
+        os.setns(fd, _CLONE_NEWNET)
+        return
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.setns(fd, _CLONE_NEWNET) != 0:
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err))
+
+
+@contextlib.contextmanager
+def _enter_netns(container_pid: int) -> Iterator[None]:
+    """Đưa thread hiện tại vào netns của container; LUÔN trả về netns cũ khi ra.
+
+    Vì sao không dùng `IPRoute(netns=...)`: pyroute2 0.9 fork() 1 process con để
+    setns + mở socket rồi gửi fd về. Engine gọi driver từ ThreadPoolExecutor (và
+    bên trong Celery worker) -> fork trong process đa luồng có thể deadlock ở con
+    (DeprecationWarning của Python 3.12 cảnh báo đúng điều này).
+
+    setns(CLONE_NEWNET) chỉ đổi netns của thread gọi, các thread khác vẫn ở host
+    netns. Socket netlink gắn với netns tại thời điểm tạo, nên `IPRoute()` mở bên
+    trong block này thao tác trên netns container.
+    """
+    try:
+        target = os.open(_netns_path(container_pid), os.O_RDONLY)
+    except (FileNotFoundError, ProcessLookupError) as exc:
+        raise NetworkError(
+            f"PID {container_pid} không còn tồn tại: container đã thoát (xem `docker logs`)"
+        ) from exc
+    try:
+        origin = os.open(_THREAD_NETNS, os.O_RDONLY)
+        try:
+            _setns_net(target)
+            try:
+                yield
+            finally:
+                try:
+                    _setns_net(origin)
+                except OSError as exc:
+                    # Thread kẹt trong netns container: mọi IPRoute() sau đó trên thread
+                    # này sẽ thao tác nhầm vào container -> không được nuốt lỗi.
+                    log.critical("Không trả thread về netns gốc sau PID %s", container_pid)
+                    raise NetworkError(
+                        f"Không trả thread về netns gốc sau khi vào netns PID {container_pid}"
+                    ) from exc
+        finally:
+            os.close(origin)
+    finally:
+        os.close(target)
 
 
 def _disable_ipv6(ifname: str) -> None:
@@ -69,12 +129,14 @@ class LinuxBridgeDriver(NetworkDriver):
     # ------------------------------------------------------------------ #
     # Helpers
     # ------------------------------------------------------------------ #
-    def _ns(self, container_pid: int):
-        """Mở socket netlink BÊN TRONG netns của container.
+    @contextlib.contextmanager
+    def _ns(self, container_pid: int) -> Iterator:
+        """Socket netlink BÊN TRONG netns của container, không fork (xem _enter_netns).
 
-        flags=0: chỉ mở netns đã có, KHÔNG tạo mới (mặc định của pyroute2 là O_CREAT).
+        Chỉ mở netns đã có (os.open trên /proc/<pid>/ns/net), không bao giờ tạo mới.
         """
-        return self._ipr_cls(netns=_netns_path(container_pid), flags=0)
+        with _enter_netns(container_pid), self._ipr_cls() as ns:
+            yield ns
 
     @staticmethod
     def _lookup(ipr, ifname: str) -> int | None:

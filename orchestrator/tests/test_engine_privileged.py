@@ -32,6 +32,39 @@ def test_three_node_ping_end_to_end():
 
 
 @pytest.mark.privileged
+def test_provision_never_forks_and_keeps_host_netns(monkeypatch):
+    """Thao tác netns chạy trong ThreadPoolExecutor -> cấm fork (deadlock trong worker đa luồng).
+
+    pyroute2 0.9 `IPRoute(netns=...)` gọi os.fork(); driver phải setns theo thread thay vì vậy,
+    và thread gọi provision phải ở nguyên host netns sau đó.
+    """
+    import os
+
+    from orchestrator.engine import Orchestrator
+    from orchestrator.topology import load_topology
+
+    def _no_fork():
+        raise AssertionError("os.fork() bị gọi trong lúc provision")
+
+    host_ns = os.stat("/proc/thread-self/ns/net").st_ino
+    path = ROOT / "topologies/examples/3-node-ping.yaml"
+    topo = load_topology(path)
+    orch = Orchestrator()
+    sid = "e2e00004-0000-0000-0000-000000000000"
+    try:
+        monkeypatch.setattr(os, "fork", _no_fork)
+        state = orch.provision(sid, topo, base_dir=path.parent)
+        monkeypatch.undo()
+        assert os.stat("/proc/thread-self/ns/net").st_ino == host_ns
+        h1 = orch.runtime.client.containers.get(state.nodes["h1"].container_name)
+        res = orch.runtime.exec(h1, "ping -c 2 -W 1 10.0.2.10")
+        assert res.exit_code == 0, res.output
+    finally:
+        monkeypatch.undo()
+        orch.teardown(sid)
+
+
+@pytest.mark.privileged
 def test_teardown_leaves_nothing():
     """Step 3: 0 tài nguyên mồ côi sau teardown (container, veth, bridge, rule iptables)."""
     from orchestrator.engine import Orchestrator
