@@ -47,6 +47,7 @@ tạm bằng `cyberrange/server` (`--image waf=cyberrange/server:latest`) vì ta
 | 1 | như trên, chạy trong container worker khi cả nền tảng đang chạy, có hardening node (seccomp + AppArmor) | mean 0.83 s ± 0.13, max 0.95 s | < 15 s ✅ |
 | 2 | 1 sandbox 5 node idle 60 s + 6 service nền tảng, 3 lần cách 20 s | tổng 491 MB ± 8 (sandbox 45.7 MB, nền tảng ≈ 445 MB, riêng worker 324 MB) | < 2560 MB ✅ |
 | 2b | `test_resource_limits.sh` | PASS: fork bomb dừng ở `pids.max=128`, OOM-kill đúng 64 MiB (`CONSTRAINT_MEMCG`), CPU ≈ 0.25 | = DSL ✅ |
+| VM | `test_vm_node.sh` (`vm-node.yaml`, `vm.memory=128m`) | guest trả lời ping sau 4.2 s (KVM) / 18.6 s (TCG); RAM container 157 / 194 MiB; ping 2 chiều PASS | ≤ 512m/VM ✅ |
 
 Chưa đo: chế độ `full` của chỉ số 1 (copy file/flag, IDS mirror — phần SEC chưa hiện thực) và image
 `waf` thật. Worker dùng 324/384 MB (`mem_limit`) ngay khi idle — cần theo dõi khi chạy nhiều task song song.

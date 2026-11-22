@@ -258,5 +258,42 @@ Kiểm chứng: `cat /sys/fs/cgroup/system.slice/docker-<id>.scope/memory.max`.
 ## 10. Mở rộng (điểm cộng nếu còn thời gian)
 
 - `OvsDriver`: Open vSwitch, VLAN tag per sandbox, port mirror native.
-- Node VM (QEMU/KVM) cho Windows/desktop: tap interface gắn vào cùng bridge.
+- Node VM (QEMU/KVM): **đã có** cho guest Linux nhỏ — xem §11. Còn mở rộng: guest Windows/desktop + VNC qua guacd.
 - Link impairment: `tc netem` (delay/loss) khai báo trong YAML để dạy QoS.
+
+## 11. Node VM nhẹ (QEMU/KVM, `kind: vm`)
+
+Spec 3.3/3.6 cho phép sandbox chứa "lightweight VMs (KVM/QEMU)" bên cạnh container. Cách làm giống
+vrnetlab/containerlab: **QEMU chạy bên trong một container** `cyberrange/vm`, nên orchestrator không
+cần biết gì mới — container vẫn `network_mode=none`, vẫn được gắn `ethN` vào bridge như mọi node.
+
+```
+ bridge cb..01 ── cv..020 ══ veth ══ eth1 ─┐  (netns container vm1: KHÔNG có IP)
+                                           │ tc ingress + mirred redirect (2 chiều)
+                                      tap1 ─┘
+                                        │ virtio-net (MAC 52:54:00:xx:yy:00)
+                                  ┌─────┴──────────── QEMU (KVM | TCG) ──┐
+                                  │ guest CirrOS: eth0 10.0.2.20/24     │
+                                  │ default via 10.0.2.1 (seed NoCloud) │
+                                  └─────────────────────────────────────┘
+```
+
+| Bước | Ai làm | Chi tiết |
+|---|---|---|
+| Tạo container | `DockerRuntime` | cap `NET_ADMIN`; device `/dev/net/tun` (+ `/dev/kvm` nếu `ORCH_VM_KVM=1`); RAM = max(`resources.memory`, `vm.memory` + 128m); sysctl tắt IPv6; env `CR_VM_NET` (JSON interface + route), `CR_VM_MEMORY`, `CR_VM_VCPUS`, `CR_VM_ACCEL` |
+| Gắn `ethN` | engine/driver | như node thường nhưng `ip_cidr=None` (L2) và **bỏ qua** `add_route` cho node VM |
+| Nối `ethN` ↔ `tapN` | `images/vm/entrypoint.sh` | chờ `ethN` xuất hiện, tạo `tapN`, `tc qdisc ingress` + `matchall action mirred egress redirect` hai chiều (không bridge, không promisc; stack của container không thấy gói nào) |
+| Cấu hình guest | entrypoint | seed NoCloud (ổ nhãn `cidata`): `meta-data` **JSON** (CirrOS ≥ 0.6 không đọc YAML) + `user-data` là script sh gán IP/route theo MAC tất định |
+| Boot | QEMU | boot thẳng kernel/initrd lấy từ đĩa CirrOS lúc build (`patch-guest.sh`), thêm `cr.nodhcp` vào cmdline vì init gốc chạy `dhcpcd -w -t 180` (chờ 3 phút khi không có DHCP server) |
+| Console | `vm-console` | `socat` tới `/run/vm/serial.sock`; log boot ở `/run/vm/console.log` và `docker logs` |
+
+Đo trên VM Ubuntu 24.04 (VMware, VT-x lồng), `scripts/test_vm_node.sh`, `vm.memory=128m`:
+
+| Chế độ | `crange up` | Guest trả lời ping | RAM container | Teardown |
+|---|---|---|---|---|
+| KVM | 1.0 s | 4.2 s | 157 MiB / 256 MiB | 0.9 s |
+| TCG (không có `/dev/kvm`) | 0.9 s | 18.6 s | 194 MiB / 256 MiB | 0.9 s |
+
+Bẫy đã gặp: TCG mặc định cấp bộ đệm dịch mã tới 1 GiB → QEMU bị OOM-kill trong cgroup 256 MiB
+(exit 137); entrypoint đặt `-accel tcg,tb-size=32`. Ngân sách RAM: VM chỉ tồn tại khi scenario khai
+báo `kind: vm`, guest tối đa 512m (validator chặn).

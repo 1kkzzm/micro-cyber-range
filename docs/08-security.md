@@ -61,7 +61,7 @@ Không có cách làm rootless tương đương. Vì vậy:
 |---|---|
 | `network_mode` | `none` |
 | `cap_drop` | `ALL` |
-| `cap_add` | theo kind — router: NET_ADMIN, NET_RAW, NET_BIND_SERVICE, SYS_ADMIN + CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID (entrypoint FRR ghi `/etc/frr` rồi hạ quyền xuống user `frr`) · host: NET_ADMIN, NET_RAW · server: + CHOWN, SETUID, SETGID, NET_BIND_SERVICE · attacker: NET_RAW, NET_ADMIN · ids: NET_RAW, NET_ADMIN, SYS_NICE |
+| `cap_add` | theo kind — router: NET_ADMIN, NET_RAW, NET_BIND_SERVICE, SYS_ADMIN + CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID (entrypoint FRR ghi `/etc/frr` rồi hạ quyền xuống user `frr`) · host: NET_ADMIN, NET_RAW · server: + CHOWN, SETUID, SETGID, NET_BIND_SERVICE · attacker: NET_RAW, NET_ADMIN · ids: NET_RAW, NET_ADMIN, SYS_NICE · vm: NET_ADMIN (tạo tap + `tc` trong netns của chính nó) |
 | `security_opt` | `no-new-privileges:true`, `seccomp=<node.json>` (tự tìm `/srv/seccomp/node.json` hoặc `deploy/security/seccomp/node.json`; `ORCH_SECCOMP_PROFILE`), `apparmor=cyberrange-node` (tự bật khi profile đã nạp; `ORCH_APPARMOR_PROFILE`) |
 | `mem_limit` = `memswap_limit` | theo DSL (không swap) |
 | `pids_limit` | theo DSL (mặc định 256) |
@@ -69,6 +69,7 @@ Không có cách làm rootless tương đương. Vì vậy:
 | `sysctls` (router) | `ip_forward=1`, `rp_filter=2` (loose) — Docker luôn mount `/proc/sys` chỉ đọc nên phải đặt lúc tạo |
 | `init` | `true` (tini) |
 | Mount | không mount host path, không docker.sock |
+| Device (chỉ `kind: vm`) | `/dev/net/tun` + `/dev/kvm` (khi `ORCH_VM_KVM=1`). Guest chạy trong QEMU; thoát được QEMU thì vẫn chỉ ở trong container với các lớp trên (cap NET_ADMIN, seccomp, AppArmor, cgroup), sysctl tắt IPv6 trong netns container |
 
 ### 4.1 seccomp `node.json` — chặn gì thêm so với profile mặc định
 Profile mặc định của Docker chỉ chặn `bpf`, `mount`, `setns`, `unshare`, `clone` (namespace) với container

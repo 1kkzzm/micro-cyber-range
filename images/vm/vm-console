@@ -1,0 +1,7 @@
+#!/bin/sh
+# Serial console của VM guest (terminal web: console.shell = vm-console).
+# Đăng nhập CirrOS: cirros / gocubsgo. Thoát: Ctrl-] (0x1d).
+SOCK=/run/vm/serial.sock
+[ -S "$SOCK" ] || { echo "VM chưa chạy (chưa có $SOCK) — xem /run/vm/console.log"; exit 1; }
+echo "== Serial console của VM $(hostname) — nhấn Enter nếu chưa thấy prompt, thoát bằng Ctrl-] =="
+exec socat -,raw,echo=0,escape=0x1d "UNIX-CONNECT:$SOCK"

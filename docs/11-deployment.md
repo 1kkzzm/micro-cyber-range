@@ -58,7 +58,11 @@ phần lớn là build image; API healthy + đăng nhập admin OK.
 ## 4. Ghi chú theo môi trường
 
 ### VMware Workstation / VirtualBox (khuyến nghị cho máy Windows/macOS)
-- Cấp ≥ 4 vCPU, 8 GB RAM. Bật "Virtualize Intel VT-x/EPT" nếu cần KVM lồng.
+- Cấp ≥ 4 vCPU, 8 GB RAM. Bật "Virtualize Intel VT-x/EPT" nếu cần KVM lồng cho node `kind: vm`
+  (tương đương dòng `vhv.enable = "TRUE"` trong file `.vmx`, phải tắt VM trước khi sửa). Chỉ được khi
+  VMware chạy monitor riêng (`vmware.log` có `Monitor Mode: CPL0`); nếu Windows bật Hyper-V/VBS thì
+  VMware chạy trên Hyper-V và không có VT-x lồng → node VM tự chạy TCG (chậm hơn ~4–5 lần).
+  `setup.sh` ghi `ORCH_VM_KVM=1|0` vào `.env` theo `/dev/kvm` của host.
 - Mạng NAT là đủ; truy cập UI từ máy thật qua port-forward 8080 hoặc mạng Host-only.
 
 ### WSL2 (hỗ trợ hạn chế)
@@ -138,6 +142,7 @@ Hạn chế (vì vậy **không dùng cho demo chấm điểm**):
 | API 501 | endpoint chưa hiện thực | xem `docs/07` cột Trạng thái |
 | `✘ Cần quyền sudo` dù user có `NOPASSWD` | bản cũ dùng `sudo -v` (đòi mật khẩu nếu *bất kỳ* rule sudoers nào cần) | dùng bản `setup.sh` mới (`sudo true`); hoặc chạy trong terminal để nhập mật khẩu |
 | `permission denied ... docker.sock` | user chưa vào group `docker` | `setup.sh` tự `usermod -aG docker` + `sg docker`; chạy tay: đăng xuất/đăng nhập lại hoặc `newgrp docker` |
+| Node `kind: vm` boot chậm (~20 s) / `docker logs` báo `KHÔNG có /dev/kvm -> chạy TCG` | host không có KVM (VM chưa bật VT-x lồng) hoặc `.env` có `ORCH_VM_KVM=0` | bật VT-x lồng (§4 VMware), kiểm `ls -l /dev/kvm`, chạy lại `./setup.sh --no-build` |
 | `cyberrange/waf build lỗi` | tag `owasp/modsecurity-crs:4-nginx-alpine` không còn trên Docker Hub | chỉ scenario có node `waf` bị ảnh hưởng; xem `/tmp/cr-build-waf.log` (image do nhóm SEC phụ trách) |
 | Bước build đứng rất lâu không tiến triển | `apk`/`apt` treo khi mirror đứt giữa chừng | `setup.sh` tự hủy sau `CR_BUILD_TIMEOUT` (900 s) và thử lại; mạng chậm thì tăng biến này |
 | Sau reboot, mọi sandbox lỗi `unable to apply apparmor profile` | profile chỉ nạp vào kernel, chưa cài vào `/etc/apparmor.d` (bản `setup.sh` cũ) | chạy lại `./setup.sh --no-build`, hoặc `sudo install -m644 deploy/security/apparmor/cyberrange-node /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/cyberrange-node` |

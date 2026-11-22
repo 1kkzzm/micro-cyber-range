@@ -8,6 +8,7 @@ from orchestrator.topology import load_topology, parse_topology
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = [
     ROOT / "topologies/examples/3-node-ping.yaml",
+    ROOT / "topologies/examples/vm-node.yaml",
     ROOT / "topologies/scenario-01-waf-sqli/topology.yaml",
     ROOT / "topologies/scenario-02-ospf-ids/topology.yaml",
 ]

@@ -254,7 +254,9 @@ class Orchestrator:
                     container_pid=pid,
                     host_ifname=host_if,
                     container_ifname=iface.name,
-                    ip_cidr=iface.ip,
+                    # Node VM: ethN của container chỉ là dây L2 nối sang tap của QEMU; IP được
+                    # cấu hình BÊN TRONG guest (images/vm/entrypoint.sh, qua CR_VM_NET).
+                    ip_cidr=None if node.kind == NodeKind.VM else iface.ip,
                     container=ns.container_id,
                 )
                 wired[iface.name] = host_if
@@ -277,6 +279,8 @@ class Orchestrator:
 
     def _apply_routes(self, topo: Topology, state: SandboxState) -> None:
         for node in topo.nodes:
+            if node.kind == NodeKind.VM:
+                continue  # route của VM nằm trong guest (seed NoCloud), không phải netns container
             ns = state.nodes[node.name]
             for r in node.routes:
                 self.net.add_route(
