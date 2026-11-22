@@ -56,7 +56,10 @@ echo "date: $(date -Is)  kernel: $(uname -r)  docker: $(docker version --format 
 echo "topology: $TOPO"
 
 echo; echo "== 0. Dựng 2 sandbox cùng topology (IP trùng nhau) =="
-"${CRANGE[@]}" cleanup --keep 00000000-0000-0000-0000-000000000000 >/dev/null 2>&1 || true
+# Chỉ dọn tàn dư của chính 2 sandbox test (lần chạy trước bị ngắt). KHÔNG dùng `crange cleanup`:
+# lệnh đó xóa mọi sandbox khác trên máy, kể cả sandbox sinh viên đang dùng.
+"${CRANGE[@]}" down "$A" >/dev/null 2>&1 || true
+"${CRANGE[@]}" down "$B" >/dev/null 2>&1 || true
 "${CRANGE[@]}" up "$TOPO" --id "$A" >/dev/null || { echo "Không dựng được A"; exit 1; }
 "${CRANGE[@]}" up "$TOPO" --id "$B" >/dev/null || { echo "Không dựng được B"; exit 1; }
 for s in aaaaaa bbbbbb; do
