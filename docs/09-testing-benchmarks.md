@@ -25,8 +25,9 @@ Lệnh: `make test` · `make test-privileged` · `make bench` · `make isolation
 
 | # | Chỉ số (spec 3.9) | Ngưỡng 100% | Công cụ | Phương pháp | File kết quả |
 |---|---|---|---|---|---|
-| 1 | Provisioning 5 node | < 15 s | `scripts/bench_provision.py` | 5 lần, scenario-01 (5 node), image đã có sẵn, lấy mean/max; đo từ gọi `provision()` tới khi mọi interface UP | `docs/report/data/provision_times.csv` |
-| 2 | RAM idle 5 node | < 2.5 GB | `scripts/bench_resources.sh` | 1 sandbox RUNNING, idle 60 s, `docker stats` tổng sandbox + platform | `resources_*.csv` |
+| 1 | Provisioning 5 node | < 15 s | `scripts/bench_provision.py` | 5 lần, scenario-01 (5 node), image đã có sẵn, lấy mean/max; ghi thời gian từng bước (networks/nodes/interfaces). `--network-only` đo riêng lõi mạng khi phần nội dung chưa xong; `--image N=IMG` thay tạm image (ghi vào CSV); `--keep-last` giữ sandbox cho phép đo RAM | `docs/report/data/provision_times.csv` |
+| 2 | RAM idle 5 node | < 2.5 GB | `scripts/bench_resources.sh --runs 3 --idle 60 --gap 20` | 1 sandbox RUNNING, idle 60 s, `docker stats` tổng sandbox + platform, 3 lần → mean ± sd | `resources_*.csv` |
+| 2b | Giới hạn cgroup có hiệu lực | memory/cpu/pids = DSL | `scripts/test_resource_limits.sh` | đối chiếu `memory.max`, `memory.swap.max=0`, `cpu.max`, `pids.max` với DSL; fork bomb, ăn RAM, ăn CPU trong 1 node → chỉ node đó bị giới hạn | `cgroup_limits_*.csv` + log |
 | 3 | Isolation | 0% leak | `scripts/test_isolation.sh` | 2 sandbox cùng topology (trùng IP), ping/nmap/ARP chéo + pcap | log + `isolation_B.pcap` |
 | 4a | Terminal latency | < 100 ms | `tests/e2e/test_latency.py` | 200 lần gửi 1 ký tự, đo echo round-trip, báo p50/p95/p99 | `terminal_latency.csv` |
 | 4b | Graph status update | < 1 s | log frontend | ghi `performance.now()` khi nhận WS `node.status` và khi Cytoscape render; so `ts` server | ảnh chụp console |
