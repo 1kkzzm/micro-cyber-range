@@ -25,8 +25,9 @@ Lệnh: `make test` · `make test-privileged` · `make bench` · `make isolation
 
 | # | Chỉ số (spec 3.9) | Ngưỡng 100% | Công cụ | Phương pháp | File kết quả |
 |---|---|---|---|---|---|
-| 1 | Provisioning 5 node | < 15 s | `scripts/bench_provision.py` | 5 lần, scenario-01 (5 node), image đã có sẵn, lấy mean/max; đo từ gọi `provision()` tới khi mọi interface UP | `docs/report/data/provision_times.csv` |
-| 2 | RAM idle 5 node | < 2.5 GB | `scripts/bench_resources.sh` | 1 sandbox RUNNING, idle 60 s, `docker stats` tổng sandbox + platform | `resources_*.csv` |
+| 1 | Provisioning 5 node | < 15 s | `scripts/bench_provision.py` | 5 lần, scenario-01 (5 node), image đã có sẵn, lấy mean/max; ghi thời gian từng bước (networks/nodes/interfaces). `--network-only` đo riêng lõi mạng khi phần nội dung chưa xong; `--image N=IMG` thay tạm image (ghi vào CSV); `--keep-last` giữ sandbox cho phép đo RAM | `docs/report/data/provision_times.csv` |
+| 2 | RAM idle 5 node | < 2.5 GB | `scripts/bench_resources.sh --runs 3 --idle 60 --gap 20` | 1 sandbox RUNNING, idle 60 s, `docker stats` tổng sandbox + platform, 3 lần → mean ± sd | `resources_*.csv` |
+| 2b | Giới hạn cgroup có hiệu lực | memory/cpu/pids = DSL | `scripts/test_resource_limits.sh` | đối chiếu `memory.max`, `memory.swap.max=0`, `cpu.max`, `pids.max` với DSL; fork bomb, ăn RAM, ăn CPU trong 1 node → chỉ node đó bị giới hạn | `cgroup_limits_*.csv` + log |
 | 3 | Isolation | 0% leak | `scripts/test_isolation.sh` (`make isolation`) | 2 sandbox cùng topology (trùng IP); từ A: ARP, broadcast, nmap, ping/TCP tới host/Docker/Internet; tcpdump mọi port của B → đếm frame có MAC nguồn của A (phải 0) + 2 kiểm soát dương (B bắt được traffic của chính B; A thực sự đã phát traffic) | `docs/report/data/isolation/` (log, pcap, txt — không commit) |
 | 4a | Terminal latency | < 100 ms | `tests/e2e/test_latency.py` | 200 lần gửi 1 ký tự, đo echo round-trip, báo p50/p95/p99 | `terminal_latency.csv` |
 | 4b | Graph status update | < 1 s | log frontend | ghi `performance.now()` khi nhận WS `node.status` và khi Cytoscape render; so `ts` server | ảnh chụp console |
@@ -34,6 +35,21 @@ Lệnh: `make test` · `make test-privileged` · `make bench` · `make isolation
 | 5b | OpenAPI | có, sạch | `make openapi` | CI kiểm tra đồng bộ | `docs/api/` |
 | — | API latency | < 200 ms | `tests/e2e/test_api_latency.py` (TODO) | 500 request GET phổ biến, p95 | `api_latency.csv` |
 | — | Teardown sạch | 0 mồ côi | `ip -o link \| grep -cE ' c[bv][0-9a-f]{6}'` | sau mỗi lần bench | log |
+
+### 2.1 Kết quả đã đo (chỉ số 1, 2, 2b)
+
+Môi trường: VM VMware, Ubuntu 24.04.5, kernel 6.8, 4 vCPU / 6 GB RAM, Docker 29.1. Image `waf` thay
+tạm bằng `cyberrange/server` (`--image waf=cyberrange/server:latest`) vì tag upstream của `waf` đã mất.
+
+| # | Điều kiện | Kết quả | Ngưỡng |
+|---|---|---|---|
+| 1 | scenario-01 `--network-only`, 5 lần, nền tảng chưa chạy | mean 0.35 s, max 0.37 s | < 15 s ✅ |
+| 1 | như trên, chạy trong container worker khi cả nền tảng đang chạy, có hardening node (seccomp + AppArmor) | mean 0.83 s ± 0.13, max 0.95 s | < 15 s ✅ |
+| 2 | 1 sandbox 5 node idle 60 s + 6 service nền tảng, 3 lần cách 20 s | tổng 491 MB ± 8 (sandbox 45.7 MB, nền tảng ≈ 445 MB, riêng worker 324 MB) | < 2560 MB ✅ |
+| 2b | `test_resource_limits.sh` | PASS: fork bomb dừng ở `pids.max=128`, OOM-kill đúng 64 MiB (`CONSTRAINT_MEMCG`), CPU ≈ 0.25 | = DSL ✅ |
+
+Chưa đo: chế độ `full` của chỉ số 1 (copy file/flag, IDS mirror — phần SEC chưa hiện thực) và image
+`waf` thật. Worker dùng 324/384 MB (`mem_limit`) ngay khi idle — cần theo dõi khi chạy nhiều task song song.
 
 ## 3. Môi trường đo (ghi vào báo cáo)
 
