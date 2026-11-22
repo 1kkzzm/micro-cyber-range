@@ -55,6 +55,13 @@ def up(path: Path, id: str = typer.Option(None, help="sandbox id (mặc định:
     state = Orchestrator().provision(
         sandbox_id, topo, base_dir=path.parent, on_event=lambda e: console.print(e)
     )
+    table = Table(title=f"Sandbox {sandbox_id}")
+    for col in ("node", "container", "pid", "interfaces"):
+        table.add_column(col)
+    for n in state.nodes.values():
+        ifs = ", ".join(f"{k}<->{v}" for k, v in n.interfaces.items())
+        table.add_row(n.name, n.container_name, str(n.pid), ifs or "-")
+    console.print(table)
     console.print(f"[green]Sandbox {sandbox_id} up trong {state.provision_seconds}s[/green]")
 
 
@@ -70,22 +77,57 @@ def down(sandbox_id: str) -> None:
 @app.command("ls")
 def list_sandboxes() -> None:
     """Liệt kê sandbox đang có (theo label cyberrange.sandbox)."""
-    # TODO(NET): docker ps --filter label=cyberrange.managed=true, group theo sandbox
-    raise NotImplementedError
+    from .naming import LABEL_KIND, LABEL_NODE, LABEL_SANDBOX
+    from .runtime import DockerRuntime
+
+    containers = DockerRuntime().list_managed()
+    if not containers:
+        console.print("Không có sandbox nào.")
+        return
+    table = Table(title=f"{len(containers)} container cyberrange")
+    for col in ("sandbox", "node", "kind", "status", "container"):
+        table.add_column(col)
+    rows = sorted(
+        containers, key=lambda c: (c.labels.get(LABEL_SANDBOX, ""), c.labels.get(LABEL_NODE, ""))
+    )
+    for c in rows:
+        table.add_row(
+            c.labels.get(LABEL_SANDBOX, "?"),
+            c.labels.get(LABEL_NODE, "?"),
+            c.labels.get(LABEL_KIND, "?"),
+            c.status,
+            c.name,
+        )
+    console.print(table)
 
 
-@app.command("exec")
+@app.command("exec", context_settings={"ignore_unknown_options": True})
 def exec_cmd(sandbox_id: str, node: str, cmd: list[str]) -> None:
     """Chạy lệnh trong 1 node: crange exec <id> <node> -- ping -c3 10.0.0.1"""
-    # TODO(NET): DockerRuntime().exec(container cr-<sid>-<node>, cmd) rồi in output
-    raise NotImplementedError
+    from .runtime import DockerRuntime
+
+    rt = DockerRuntime()
+    container = rt.get_node(sandbox_id, node)  # chấp nhận UUID đầy đủ hoặc >= 6 ký tự đầu
+    res = rt.exec(container, cmd)
+    console.print(res.output, end="", markup=False, highlight=False)
+    raise typer.Exit(res.exit_code)
 
 
 @app.command()
-def cleanup() -> None:
-    """Dọn MỌI tài nguyên cyberrange mồ côi (container/veth/bridge)."""
-    # TODO(NET): dùng naming prefix + label; in bảng những gì đã xóa
-    raise NotImplementedError
+def cleanup(
+    keep: list[str] = typer.Option([], "--keep", help="sandbox_id cần giữ lại (lặp được)"),
+) -> None:
+    """Dọn MỌI tài nguyên cyberrange mồ côi (container/veth/bridge/rule iptables)."""
+    from .engine import Orchestrator
+
+    removed = Orchestrator().cleanup_orphans(keep=keep)
+    table = Table(title="Đã dọn")
+    table.add_column("loại")
+    table.add_column("số lượng", justify="right")
+    table.add_column("tên")
+    for kind, names in removed.items():
+        table.add_row(kind, str(len(names)), ", ".join(names) or "-")
+    console.print(table)
 
 
 if __name__ == "__main__":

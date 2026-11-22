@@ -5,15 +5,33 @@ from app.workers.celery_app import celery_app
 
 @celery_app.task
 def expire_sandboxes() -> int:
-    # TODO(LAB): sandbox RUNNING/STOPPED có expires_at < now -> DESTROYING -> teardown_sandbox.delay
+    # TODO(BE): sandbox RUNNING/STOPPED có expires_at < now -> DESTROYING -> teardown_sandbox.delay
     raise NotImplementedError
 
 
 @celery_app.task
 def cleanup_orphans() -> dict:
-    # TODO(NET) [Step 3]: tìm container/bridge/veth cyberrange có sandbox_id KHÔNG nằm trong
-    #   tập sandbox active của DB -> xóa. Trả {"containers": n, "bridges": m, "veths": k}.
-    raise NotImplementedError
+    """Beat 10 phút: dọn container/bridge/veth/rule của sandbox KHÔNG còn active trong DB.
+
+    Xảy ra khi worker chết giữa provision/teardown (docs/04 §9). Trả số lượng đã xóa.
+    """
+    from sqlalchemy import select
+
+    from app.core.config import settings
+    from app.db.session import sync_session
+    from app.models.enums import ACTIVE_SANDBOX_STATUSES
+    from app.models.sandbox import Sandbox
+    from orchestrator.engine import Orchestrator
+    from orchestrator.network import get_driver
+
+    with sync_session() as db:
+        active = db.scalars(
+            select(Sandbox.id).where(Sandbox.status.in_(list(ACTIVE_SANDBOX_STATUSES)))
+        ).all()
+    removed = Orchestrator(network=get_driver(settings.network_driver)).cleanup_orphans(
+        keep={str(sid) for sid in active}
+    )
+    return {kind: len(names) for kind, names in removed.items()}
 
 
 @celery_app.task
