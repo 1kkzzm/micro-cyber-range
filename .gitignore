@@ -22,6 +22,8 @@ frontend/coverage/
 
 # Runtime / benchmark output
 docs/report/data/*.csv
+# bằng chứng của scripts/test_isolation.sh (log + pcap) — đính vào báo cáo, không commit
+docs/report/data/isolation/
 *.pcap
 celerybeat-schedule*
 
