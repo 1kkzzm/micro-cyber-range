@@ -12,15 +12,30 @@ from __future__ import annotations
 
 import io
 import tarfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from .. import naming
+from ..exceptions import ProvisionError
 from ..topology.schema import Node, NodeKind, Resources
 
 # Capabilities tối thiểu theo loại node. Xem docs/08-security.md.
 CAPS_BY_KIND: dict[NodeKind, list[str]] = {
-    NodeKind.ROUTER: ["NET_ADMIN", "NET_RAW", "NET_BIND_SERVICE", "SYS_ADMIN"],  # FRR zebra cần
+    # FRR: zebra cần NET_ADMIN/SYS_ADMIN; entrypoint chạy root nhưng ghi /etc/frr, /var/run/frr
+    # (owner frr) và hạ quyền xuống user frr -> cần CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID.
+    # Thiếu các cap này watchfrr báo "Permission denied" và container thoát ngay (đã thử trên VM).
+    NodeKind.ROUTER: [
+        "NET_ADMIN",
+        "NET_RAW",
+        "NET_BIND_SERVICE",
+        "SYS_ADMIN",
+        "CHOWN",
+        "DAC_OVERRIDE",
+        "FOWNER",
+        "SETUID",
+        "SETGID",
+    ],
     NodeKind.HOST: ["NET_ADMIN", "NET_RAW"],  # student tự cấu hình iptables/ip route
     NodeKind.SERVER: ["NET_ADMIN", "NET_RAW", "NET_BIND_SERVICE", "CHOWN", "SETUID", "SETGID"],
     NodeKind.ATTACKER: ["NET_RAW", "NET_ADMIN"],  # nmap SYN scan, hping3
@@ -81,13 +96,39 @@ class DockerRuntime:
     def create_and_start(
         self, sandbox_id: str, node: Node, resources: Resources, extra_env: dict[str, str]
     ):
-        # TODO(NET) [Step 3]:
-        #   kwargs = self.build_create_kwargs(...)
-        #   container = self.client.containers.run(**kwargs)
-        #   container.reload(); pid = container.attrs["State"]["Pid"]
-        #   return container, pid
-        #   Lưu ý: image phải được pull sẵn (setup.sh) -> không pull lúc provision (chậm).
-        raise NotImplementedError
+        """Tạo + chạy container cho 1 node. Trả về (container, pid).
+
+        PID (trên host) là "chìa khóa" vào network namespace của container:
+        /proc/<pid>/ns/net -> network driver đẩy veth vào đó.
+
+        Lưu ý: image phải được build/pull sẵn (setup.sh) — `containers.run` sẽ tự pull
+        nếu thiếu, làm provision chậm hàng chục giây.
+        """
+        kwargs = self.build_create_kwargs(sandbox_id, node, resources, extra_env)
+        container = self.client.containers.run(**kwargs)
+        return container, self.wait_pid(container)
+
+    def wait_pid(self, container, retries: int = 20, delay: float = 0.1) -> int:
+        """Đọc State.Pid; chờ ngắn nếu container chưa kịp chuyển sang running."""
+        for _ in range(retries):
+            container.reload()
+            state = container.attrs["State"]
+            pid = int(state.get("Pid") or 0)
+            if pid > 0:
+                return pid
+            if state.get("Status") in ("exited", "dead"):
+                break
+            time.sleep(delay)
+        logs = container.logs(tail=20).decode(errors="replace")
+        raise ProvisionError(
+            f"Container {container.name} không chạy (status={container.status}). Log:\n{logs}"
+        )
+
+    def get(self, container_id_or_name: str):
+        return self.client.containers.get(container_id_or_name)
+
+    def get_node(self, sandbox_id: str, node: str):
+        return self.get(naming.container_name(sandbox_id, node))
 
     def put_file(self, container, dst_path: str, content: bytes, mode: int = 0o644) -> None:
         """Copy 1 file vào container bằng put_archive (dùng cho config FRR, flag...)."""
@@ -103,10 +144,27 @@ class DockerRuntime:
     def exec(
         self, container, cmd: str | list[str], user: str | None = None, timeout: int | None = None
     ) -> ExecResult:
-        # TODO(NET): container.exec_run(cmd, user=user or "", demux=False)
-        #   -> ExecResult(exit_code, output.decode(errors="replace"))
-        #   timeout: bọc lệnh bằng `timeout <n> sh -c '...'` vì exec_run không có timeout.
-        raise NotImplementedError
+        """Chạy lệnh trong container, trả exit code + output (stdout+stderr gộp).
+
+        - cmd dạng str: chạy qua `sh -c` để dùng được pipe, &&, biến môi trường...
+        - cmd dạng list: chạy trực tiếp (không qua shell).
+        - timeout: Docker exec API không có timeout -> bọc bằng coreutils/busybox `timeout`.
+          Hết giờ thì `timeout` trả exit code 124.
+        """
+        argv = ["sh", "-c", cmd] if isinstance(cmd, str) else list(cmd)
+        if timeout:
+            argv = ["timeout", str(int(timeout)), *argv]
+        res = container.exec_run(argv, user=user or "", demux=False)
+        out = res.output or b""
+        exit_code = res.exit_code if res.exit_code is not None else -1
+        return ExecResult(exit_code=exit_code, output=out.decode(errors="replace"))
+
+    def list_managed(self, sandbox_id: str | None = None) -> list:
+        """Mọi container có label cyberrange.managed=true (lọc theo sandbox nếu có)."""
+        labels = [f"{naming.LABEL_MANAGED}=true"]
+        if sandbox_id:
+            labels.append(f"{naming.LABEL_SANDBOX}={sandbox_id}")
+        return self.client.containers.list(all=True, filters={"label": labels})
 
     def remove_sandbox_containers(self, sandbox_id: str) -> list[str]:
         """Xóa mọi container có label sandbox=<id>. Trả về tên đã xóa."""

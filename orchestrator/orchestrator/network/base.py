@@ -18,14 +18,17 @@ class NetworkDriver(ABC):
     def attach(
         self,
         *,
-        bridge: str,
+        bridge: str | None,
         container_pid: int,
         host_ifname: str,
         container_ifname: str,
         ip_cidr: str | None,
     ) -> None:
         """Tạo veth pair, gắn đầu host vào bridge, đẩy đầu kia vào netns container,
-        đổi tên thành `container_ifname`, gán IP (nếu có) và bật UP."""
+        đổi tên thành `container_ifname`, gán IP (nếu có) và bật UP.
+
+        `bridge=None`: KHÔNG gắn vào bridge nào (interface thụ động của IDS, chỉ nhận
+        bản sao qua `mirror_to`)."""
 
     @abstractmethod
     def add_route(self, *, container_pid: int, dst: str, via: str) -> None:

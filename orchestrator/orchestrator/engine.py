@@ -9,25 +9,31 @@ Nguyên tắc:
   * Idempotent & rollback: lỗi ở bất kỳ bước nào -> teardown phần đã tạo rồi raise.
   * Không phụ thuộc DB: input là Topology + sandbox_id, output là SandboxState.
   * Callback `on_event(event: dict)` để backend đẩy tiến độ qua WebSocket.
+  * Tên mọi tài nguyên suy ra được từ (sandbox_id, vị trí node/network trong YAML)
+    -> teardown/cleanup không cần state cũ vẫn tìm lại được.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import naming
-from .network import NetworkDriver, get_driver
+from .exceptions import ProvisionError, TeardownError
+from .network import NetworkDriver, firewall, get_driver
 from .runtime import DockerRuntime
-from .state import NetworkState, SandboxState
-from .topology.schema import Topology
+from .state import NetworkState, NodeState, SandboxState
+from .topology.schema import Node, NodeKind, Topology
 
 log = logging.getLogger(__name__)
 
 EventCallback = Callable[[dict], None]
+
+POST_EXEC_TIMEOUT = 60  # giây cho mỗi lệnh `exec` sau khi start (vd: frrinit.sh restart)
 
 
 def _noop(_: dict) -> None:
@@ -42,7 +48,7 @@ class Orchestrator:
         max_workers: int = 8,
     ) -> None:
         self.runtime = runtime or DockerRuntime()
-        self.net = network or get_driver()
+        self.net = network or get_driver(os.environ.get("ORCH_NETWORK_DRIVER", "linux-bridge"))
         self.max_workers = max_workers
 
     # ------------------------------------------------------------------ #
@@ -76,7 +82,10 @@ class Orchestrator:
         except Exception:
             log.exception("Provision %s thất bại -> rollback", sandbox_id)
             on_event({"type": "provision.failed", "sandbox_id": sandbox_id})
-            self.teardown(sandbox_id, state)
+            try:
+                self.teardown(sandbox_id, state)
+            except TeardownError:
+                log.exception("Rollback %s chưa sạch -> để cleanup_orphans xử lý", sandbox_id)
             raise
         state.provision_seconds = round(time.perf_counter() - t0, 2)
         on_event({"type": "provision.done", "seconds": state.provision_seconds})
@@ -86,16 +95,43 @@ class Orchestrator:
         """Xóa container -> veth -> bridge. Không được để lại tài nguyên mồ côi.
 
         Dựa vào label + prefix tên (không chỉ dựa vào `state`) để vẫn dọn được
-        khi worker chết giữa chừng và state bị mất.
+        khi worker chết giữa chừng và state bị mất. Gọi nhiều lần không lỗi.
         """
-        # TODO(NET) [Step 3]:
-        #   1. self.runtime.remove_sandbox_containers(sandbox_id)
-        #      (xóa container -> netns biến mất -> veth peer bị kernel xóa theo)
-        #   2. sid = naming.short_id(sandbox_id)
-        #      managed = self.net.list_managed()
-        #      xóa mọi veth bắt đầu bằng f"cv{sid}" còn sót, rồi mọi bridge f"cb{sid}"
-        #   3. Bọc từng bước try/except, gom lỗi -> raise TeardownError cuối cùng.
-        raise NotImplementedError
+        errors: list[str] = []
+
+        # 1. Container trước: container chết -> netns biến mất -> kernel tự xóa veth peer
+        #    (và đầu host của cặp veth đó).
+        try:
+            removed = self.runtime.remove_sandbox_containers(sandbox_id)
+            log.debug("Đã xóa container: %s", removed)
+        except Exception as exc:  # noqa: BLE001 - gom lỗi, vẫn dọn tiếp phần mạng
+            errors.append(f"containers: {exc}")
+
+        # 2. Mạng: theo prefix sid (cv<sid>*, cb<sid>*), không tin vào `state`.
+        sid = naming.short_id(sandbox_id)
+        try:
+            managed = self.net.list_managed()
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"list_managed: {exc}")
+            managed = {"veths": [], "bridges": []}
+
+        # veth còn sót (vd: interface IDS không có bridge, hoặc container đã bị xóa tay)
+        for veth in managed["veths"]:
+            if veth.startswith(f"{naming.VETH_HOST_PREFIX}{sid}"):
+                try:
+                    self.net.delete_link(veth)
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(f"veth {veth}: {exc}")
+        # bridge cuối cùng (delete_segment cũng gỡ rule firewall của bridge)
+        for br in managed["bridges"]:
+            if br.startswith(f"{naming.BRIDGE_PREFIX}{sid}"):
+                try:
+                    self.net.delete_segment(br)
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(f"bridge {br}: {exc}")
+
+        if errors:
+            raise TeardownError(f"Teardown {sandbox_id} chưa sạch: " + "; ".join(errors))
 
     def node_action(self, sandbox_id: str, node: str, action: str) -> None:
         """start | stop | restart một node.
@@ -105,6 +141,48 @@ class Orchestrator:
         """
         # TODO(LAB) [Step 5 - Node Control Panel]
         raise NotImplementedError
+
+    def cleanup_orphans(self, keep: Iterable[str] = ()) -> dict[str, list[str]]:
+        """Dọn mọi tài nguyên cyberrange KHÔNG thuộc các sandbox trong `keep`.
+
+        Args:
+            keep: sandbox_id (UUID đầy đủ) còn active trong DB. Rỗng = dọn tất cả.
+        Returns:
+            {"containers": [...], "veths": [...], "bridges": [...], "rules": [...]}
+        """
+        keep_ids = set(keep)
+        keep_sids = {naming.short_id(s) for s in keep_ids}
+        out: dict[str, list[str]] = {"containers": [], "veths": [], "bridges": [], "rules": []}
+
+        for c in self.runtime.list_managed():
+            if c.labels.get(naming.LABEL_SANDBOX) in keep_ids:
+                continue
+            try:
+                c.remove(force=True, v=True)
+                out["containers"].append(c.name)
+            except Exception:  # noqa: BLE001
+                log.exception("Không xóa được container %s", c.name)
+
+        def _sid_of(name: str, prefix: str) -> str:
+            return name[len(prefix) : len(prefix) + 6]
+
+        managed = self.net.list_managed()
+        for veth in managed["veths"]:
+            if _sid_of(veth, naming.VETH_HOST_PREFIX) not in keep_sids:
+                self.net.delete_link(veth)
+                out["veths"].append(veth)
+        for br in managed["bridges"]:
+            if _sid_of(br, naming.BRIDGE_PREFIX) not in keep_sids:
+                self.net.delete_segment(br)
+                out["bridges"].append(br)
+
+        # Rule ACCEPT mồ côi (bridge đã mất nhưng rule còn, vd: ai đó `ip link del` tay)
+        if getattr(self.net, "manage_firewall", False):
+            for br in firewall.list_allowed_bridges():
+                if _sid_of(br, naming.BRIDGE_PREFIX) not in keep_sids:
+                    firewall.revoke_bridge(br)
+                    out["rules"].append(br)
+        return out
 
     # ------------------------------------------------------------------ #
     # Các bước nội bộ
@@ -121,28 +199,85 @@ class Orchestrator:
     def _create_nodes(
         self, sid: str, topo: Topology, state: SandboxState, on_event: EventCallback
     ) -> None:
-        # TODO(NET) [Step 3]: chạy song song bằng ThreadPoolExecutor(self.max_workers):
-        #   for node in topo.nodes: runtime.create_and_start(sid, node, topo.resources_for(node), env)
-        #   -> state.nodes[node.name] = NodeState(..., pid=pid, status="running")
-        #   on_event({"type": "node.status", "node": name, "status": "running"}) mỗi node
-        _ = ThreadPoolExecutor  # dùng ở đây
-        raise NotImplementedError
+        """Tạo container cho mọi node SONG SONG (Docker API chủ yếu chờ I/O)."""
+
+        def _start(node: Node):
+            container, pid = self.runtime.create_and_start(sid, node, topo.resources_for(node), {})
+            return node, container, pid
+
+        errors: list[BaseException] = []
+        workers = max(1, min(self.max_workers, len(topo.nodes)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_start, n) for n in topo.nodes]
+            # Duyệt theo thứ tự submit để state.nodes giữ đúng thứ tự YAML.
+            for fut in futures:
+                try:
+                    node, container, pid = fut.result()
+                except Exception as exc:  # noqa: BLE001 - chờ hết các future khác rồi mới raise
+                    errors.append(exc)
+                    continue
+                state.nodes[node.name] = NodeState(
+                    name=node.name,
+                    kind=node.kind.value,
+                    container_id=container.id,
+                    container_name=container.name,
+                    pid=pid,
+                    status="running",
+                )
+                on_event({"type": "node.status", "node": node.name, "status": "running"})
+        if errors:
+            raise ProvisionError(f"Tạo {len(errors)} container thất bại: {errors[0]}") from errors[
+                0
+            ]
+
+    @staticmethod
+    def _bridge_for(node: Node, network: str, state: SandboxState) -> str | None:
+        """Interface của node IDS KHÔNG gắn vào bridge (chỉ nhận mirror) -> None."""
+        if node.kind == NodeKind.IDS:
+            return None
+        return state.networks[network].bridge
 
     def _wire_interfaces(
         self, sid: str, topo: Topology, state: SandboxState, on_event: EventCallback
     ) -> None:
-        # TODO(NET) [Step 2/3]: với node index i, interface index j:
-        #   host_if = naming.veth_host_name(sid, i, j)
-        #   self.net.attach(bridge=state.networks[iface.network].bridge,
-        #                   container_pid=state.nodes[node.name].pid,
-        #                   host_ifname=host_if, container_ifname=iface.name, ip_cidr=iface.ip)
-        #   cập nhật state.nodes[...].interfaces và state.networks[...].members
-        #   (Node IDS: interface của IDS KHÔNG attach vào bridge — xem _setup_ids_mirror)
-        raise NotImplementedError
+        """Mỗi interface = 1 veth pair. Song song theo node, tuần tự trong 1 node."""
+
+        def _wire(i: int, node: Node) -> dict[str, str]:
+            pid = state.nodes[node.name].pid
+            if not pid:
+                raise ProvisionError(f"Node {node.name} chưa có PID")
+            wired: dict[str, str] = {}
+            for j, iface in enumerate(node.interfaces):
+                host_if = naming.veth_host_name(sid, i, j)
+                self.net.attach(
+                    bridge=self._bridge_for(node, iface.network, state),
+                    container_pid=pid,
+                    host_ifname=host_if,
+                    container_ifname=iface.name,
+                    ip_cidr=iface.ip,
+                )
+                wired[iface.name] = host_if
+            return wired
+
+        jobs = [(i, n) for i, n in enumerate(topo.nodes) if n.interfaces]
+        if not jobs:
+            return
+        with ThreadPoolExecutor(max_workers=max(1, min(self.max_workers, len(jobs)))) as pool:
+            futures = {n.name: pool.submit(_wire, i, n) for i, n in jobs}
+            results = {name: fut.result() for name, fut in futures.items()}
+
+        # Cập nhật state theo thứ tự YAML (deterministic).
+        for _, node in jobs:
+            state.nodes[node.name].interfaces.update(results[node.name])
+            for iface in node.interfaces:
+                if self._bridge_for(node, iface.network, state) is not None:
+                    state.networks[iface.network].members.append(f"{node.name}:{iface.name}")
+        on_event({"type": "provision.step", "step": "interfaces", "count": len(jobs)})
 
     def _apply_routes(self, topo: Topology, state: SandboxState) -> None:
-        # TODO(NET): for node in topo.nodes: for r in node.routes: self.net.add_route(...)
-        raise NotImplementedError
+        for node in topo.nodes:
+            for r in node.routes:
+                self.net.add_route(container_pid=state.nodes[node.name].pid, dst=r.dst, via=r.via)
 
     def _copy_files_and_flags(
         self, topo: Topology, state: SandboxState, base_dir: Path, flags: dict[str, str]
@@ -151,11 +286,34 @@ class Orchestrator:
         #   - FileMount: đọc (base_dir / f.src), chặn path traversal (resolve() phải nằm
         #     trong base_dir), runtime.put_file(container, f.dst, bytes, int(f.mode, 8))
         #   - Challenge type=flag: put_file(node, inject.path, flags[key].encode(), 0o640)
+        has_files = any(n.files for n in topo.nodes)
+        has_flags = any(c.type == "flag" for c in topo.challenges)
+        if not (has_files or has_flags):
+            return  # topology không có gì để copy (vd: 3-node-ping) -> provision vẫn chạy được
         raise NotImplementedError
 
     def _post_exec(self, topo: Topology, state: SandboxState) -> None:
-        # TODO(NET): chạy node.exec theo thứ tự (vd: khởi động FRR sau khi có interface)
-        raise NotImplementedError
+        """Chạy node.exec SAU khi đã có interface (vd: FRR phải thấy eth1..N mới chạy OSPF).
+
+        Tuần tự trong 1 node (đúng thứ tự YAML), song song giữa các node.
+        """
+        jobs = [n for n in topo.nodes if n.exec]
+        if not jobs:
+            return
+
+        def _run(node: Node) -> None:
+            container = self.runtime.get(state.nodes[node.name].container_id)
+            for cmd in node.exec:
+                res = self.runtime.exec(container, cmd, timeout=POST_EXEC_TIMEOUT)
+                if res.exit_code != 0:
+                    raise ProvisionError(
+                        f"{node.name}: lệnh '{cmd}' lỗi (exit {res.exit_code}): "
+                        f"{res.output.strip()[-500:]}"
+                    )
+
+        with ThreadPoolExecutor(max_workers=max(1, min(self.max_workers, len(jobs)))) as pool:
+            for fut in [pool.submit(_run, n) for n in jobs]:
+                fut.result()
 
     def _setup_ids_mirror(self, topo: Topology, state: SandboxState) -> None:
         # TODO(SEC) [Step 7]: nếu topo.monitoring.ids:
