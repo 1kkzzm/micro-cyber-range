@@ -10,10 +10,12 @@ def expire_sandboxes() -> int:
 
 
 @celery_app.task
-def cleanup_orphans() -> dict:
-    """Beat 10 phút: dọn container/bridge/veth/rule của sandbox KHÔNG còn active trong DB.
+def cleanup_orphans(prune_storage: bool = False) -> dict:
+    """Dọn container/bridge/veth/rule của sandbox KHÔNG còn active trong DB.
 
-    Xảy ra khi worker chết giữa provision/teardown (docs/04 §9). Trả số lượng đã xóa.
+    Chạy định kỳ (beat 10 phút) và khi admin bấm Cleanup. Xảy ra khi worker chết giữa
+    provision/teardown (docs/04 §9). `prune_storage=True`: dọn thêm storage Docker (xem _prune_storage).
+    Trả số lượng đã xóa (+ dung lượng giải phóng).
     """
     from sqlalchemy import select
 
@@ -31,7 +33,50 @@ def cleanup_orphans() -> dict:
     removed = Orchestrator(network=get_driver(settings.network_driver)).cleanup_orphans(
         keep={str(sid) for sid in active}
     )
-    return {kind: len(names) for kind, names in removed.items()}
+    result: dict = {kind: len(names) for kind, names in removed.items()}
+    if prune_storage:
+        result["storage"] = _prune_storage()
+    return result
+
+
+def _prune_storage() -> dict:
+    """Dọn storage Docker CÓ CHỌN LỌC — không bao giờ xóa image node (cyberrange/*) đang có tag.
+
+    - image dangling (<none>, layer cũ sau mỗi lần build lại image node)
+    - build cache không còn dùng
+    Không prune volume (có thể là dữ liệu postgres) và không prune container ngoài cyberrange.
+    """
+    import docker
+
+    client = docker.from_env()
+    images = client.images.prune(filters={"dangling": True})
+    cache = client.api.prune_builds()
+    return {
+        "images_deleted": len(images.get("ImagesDeleted") or []),
+        "reclaimed_mb": round(
+            ((images.get("SpaceReclaimed") or 0) + (cache.get("SpaceReclaimed") or 0)) / 1024**2, 1
+        ),
+    }
+
+
+@celery_app.task
+def collect_system_snapshot() -> dict:
+    """Beat 10 s: đếm container/bridge/veth cyberrange (chỉ worker thấy được host netns) -> Redis.
+
+    API đọc key này cho trang Admin › System; TTL 60 s để snapshot cũ tự hết hạn khi worker chết.
+    """
+    import redis
+
+    from app.core.config import settings
+    from app.services import system_service
+
+    snap = system_service.take_snapshot()
+    redis.Redis.from_url(settings.redis_url).set(
+        system_service.SNAPSHOT_KEY,
+        system_service.encode_snapshot(snap),
+        ex=system_service.SNAPSHOT_TTL_SECONDS,
+    )
+    return snap
 
 
 @celery_app.task

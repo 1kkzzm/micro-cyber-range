@@ -62,8 +62,8 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | POST | `/sandboxes/{id}/checks/run` | owner, staff | chạy check ngay | 🔧 SEC |
 | POST | `/sandboxes/{id}/grade` | staff | chấm tay | 🔧 SEC |
 | GET | `/scoreboard?scenario_id=` | any | leaderboard | 🔧 SEC |
-| GET | `/admin/system` | admin | CPU/RAM/sandbox | 🔧 NET |
-| POST | `/admin/cleanup` | admin | dọn mồ côi | 🔧 NET |
+| GET | `/admin/system` | admin | CPU/RAM/load của host (`/proc`) + số sandbox active + container/bridge/veth (snapshot worker mỗi 10 s, Redis `system:snapshot`) | ✅ |
+| POST | `/admin/cleanup` | admin | 202 + `job_id`: Celery `cleanup_orphans` (container/veth/bridge/rule); body `{"prune_storage": true}` dọn thêm image `<none>` + build cache | ✅ |
 | GET | `/admin/audit` | admin | audit log | 🔧 ACCESS |
 
 ## 4. WebSocket

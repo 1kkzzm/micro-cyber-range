@@ -59,5 +59,9 @@ celery_app.conf.update(
             "task": "app.workers.tasks.maintenance.cleanup_orphans",
             "schedule": 600.0,
         },
+        "system-snapshot": {
+            "task": "app.workers.tasks.maintenance.collect_system_snapshot",
+            "schedule": 10.0,
+        },
     },
 )

@@ -1,0 +1,148 @@
+"""Admin › System (A14): GET /admin/system, POST /admin/cleanup + hàm đọc /proc."""
+
+import json
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import fakeredis
+import pytest
+from httpx import AsyncClient
+from redis.exceptions import ConnectionError as RedisConnectionError
+
+from app.api.routes import admin as admin_routes
+from app.services import system_service
+
+MEMINFO = """MemTotal:        6067200 kB
+MemFree:         2083840 kB
+MemAvailable:    5352448 kB
+Buffers:           70000 kB
+Cached:          3200000 kB
+"""
+STAT_1 = "cpu  1000 0 500 8000 500 0 0 0 0 0\ncpu0 1000 0 500 8000 500 0 0 0 0 0\n"
+STAT_2 = "cpu  1300 0 600 8500 600 0 0 0 0 0\ncpu0 1300 0 600 8500 600 0 0 0 0 0\n"
+
+
+@pytest.fixture
+def fake_proc(tmp_path: Path) -> Path:
+    (tmp_path / "meminfo").write_text(MEMINFO)
+    (tmp_path / "stat").write_text(STAT_1)
+    (tmp_path / "loadavg").write_text("0.42 0.30 0.10 1/234 5678\n")
+    return tmp_path
+
+
+# --------------------------------------------------------------------------- #
+# Hàm thuần đọc /proc
+# --------------------------------------------------------------------------- #
+def test_memory_mb_like_free(fake_proc: Path):
+    total, used, avail = system_service.memory_mb(fake_proc)
+    assert (total, avail) == (6067200 // 1024, 5352448 // 1024)
+    assert used == (6067200 - 5352448) // 1024  # procps 4: used = total - available
+
+
+def test_cpu_percent_between(fake_proc: Path):
+    a = system_service.read_cpu_times(fake_proc)
+    (fake_proc / "stat").write_text(STAT_2)
+    b = system_service.read_cpu_times(fake_proc)
+    # tổng tăng 1000, idle(+iowait) tăng 600 -> bận 40%
+    assert system_service.cpu_percent_between(a, b) == 40.0
+    assert system_service.cpu_percent_between(b, b) == 0.0
+
+
+def test_load_avg(fake_proc: Path):
+    assert system_service.load_avg(fake_proc) == [0.42, 0.30, 0.10]
+
+
+def test_decode_snapshot_age():
+    raw = json.dumps({"ts": 100.0, "containers": 3, "bridges": 2, "veths": 4})
+    snap = system_service.decode_snapshot(raw, now=112.5)
+    assert snap["age_s"] == 12.5 and snap["bridges"] == 2
+    assert system_service.decode_snapshot(None) is None
+
+
+# --------------------------------------------------------------------------- #
+# API
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def patched_system(monkeypatch):
+    """/proc cố định + Redis giả (fakeredis) cho route admin."""
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+
+    async def fake_cpu() -> float:
+        return 12.5
+
+    monkeypatch.setattr(system_service, "memory_mb", lambda: (5925, 697, 5228))
+    monkeypatch.setattr(system_service, "load_avg", lambda: [0.1, 0.2, 0.3])
+    monkeypatch.setattr(system_service, "cpu_percent", fake_cpu)
+    monkeypatch.setattr(admin_routes, "get_async_redis", lambda: redis)
+    return redis
+
+
+async def test_system_requires_admin(client: AsyncClient, student_headers, instructor_headers):
+    for h in (student_headers, instructor_headers):
+        r = await client.get("/api/v1/admin/system", headers=h)
+        assert r.status_code == 403
+
+
+async def test_system_stats_with_snapshot(client: AsyncClient, admin_headers, patched_system):
+    snap = {
+        "ts": time.time() - 3,
+        "containers": 5,
+        "containers_running": 5,
+        "bridges": 2,
+        "veths": 6,
+    }
+    await patched_system.set(system_service.SNAPSHOT_KEY, json.dumps(snap))
+    r = await client.get("/api/v1/admin/system", headers=admin_headers)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["mem_total_mb"] == 5925 and body["mem_used_mb"] == 697
+    assert body["mem_available_mb"] == 5228
+    assert body["cpu_percent"] == 12.5 and body["load_avg"] == [0.1, 0.2, 0.3]
+    assert body["active_sandboxes"] == 0
+    assert (body["containers"], body["bridges"], body["veths"]) == (5, 2, 6)
+    assert 2 <= body["snapshot_age_s"] < 30
+
+
+async def test_system_stats_without_snapshot(client: AsyncClient, admin_headers, patched_system):
+    r = await client.get("/api/v1/admin/system", headers=admin_headers)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["containers"] is None and body["bridges"] is None and body["snapshot_age_s"] is None
+    assert body["mem_total_mb"] == 5925  # CPU/RAM vẫn có
+
+
+async def test_system_stats_redis_down(
+    client: AsyncClient, admin_headers, patched_system, monkeypatch
+):
+    class Broken:
+        async def get(self, key):
+            raise RedisConnectionError("down")
+
+    monkeypatch.setattr(admin_routes, "get_async_redis", lambda: Broken())
+    r = await client.get("/api/v1/admin/system", headers=admin_headers)
+    assert r.status_code == 200 and r.json()["bridges"] is None
+
+
+async def test_cleanup_queues_job(client: AsyncClient, admin_headers, student_headers, monkeypatch):
+    from app.workers.tasks import maintenance
+
+    calls = []
+
+    def fake_delay(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(id="job-123")
+
+    monkeypatch.setattr(maintenance.cleanup_orphans, "delay", fake_delay)
+
+    r = await client.post("/api/v1/admin/cleanup", headers=student_headers)
+    assert r.status_code == 403
+
+    r = await client.post("/api/v1/admin/cleanup", headers=admin_headers)
+    assert r.status_code == 202
+    assert r.json() == {"job_id": "job-123", "status": "queued"}
+    r = await client.post(
+        "/api/v1/admin/cleanup", json={"prune_storage": True}, headers=admin_headers
+    )
+    assert r.status_code == 202
+    assert calls == [{"prune_storage": False}, {"prune_storage": True}]

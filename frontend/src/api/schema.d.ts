@@ -586,7 +586,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dọn tài nguyên mồ côi (container/veth/bridge) */
+        /** Dọn tài nguyên mồ côi (container/veth/bridge/rule) + tùy chọn dọn storage Docker */
         post: operations["cleanup_api_v1_admin_cleanup_post"];
         delete?: never;
         options?: never;
@@ -779,6 +779,14 @@ export interface components {
          * @enum {string}
          */
         ChallengeType: "flag" | "check";
+        /** CleanupRequest */
+        CleanupRequest: {
+            /**
+             * Prune Storage
+             * @default false
+             */
+            prune_storage: boolean;
+        };
         /** FlagSubmit */
         FlagSubmit: {
             /** Challenge Key */
@@ -1125,7 +1133,11 @@ export interface components {
             /** Total Score */
             total_score: number;
         };
-        /** SystemStats */
+        /**
+         * SystemStats
+         * @description Admin › System. CPU/RAM đọc từ /proc (cả host); container/bridge/veth từ snapshot của worker
+         *     (None khi worker chưa gửi snapshot hoặc snapshot quá hạn).
+         */
         SystemStats: {
             /** Cpu Percent */
             cpu_percent: number;
@@ -1133,12 +1145,22 @@ export interface components {
             mem_total_mb: number;
             /** Mem Used Mb */
             mem_used_mb: number;
+            /** Mem Available Mb */
+            mem_available_mb: number;
+            /** Load Avg */
+            load_avg: number[];
             /** Active Sandboxes */
             active_sandboxes: number;
             /** Containers */
-            containers: number;
+            containers: number | null;
+            /** Containers Running */
+            containers_running: number | null;
             /** Bridges */
-            bridges: number;
+            bridges: number | null;
+            /** Veths */
+            veths: number | null;
+            /** Snapshot Age S */
+            snapshot_age_s: number | null;
         };
         /** TokenPair */
         TokenPair: {
@@ -2573,7 +2595,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CleanupRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -2582,6 +2608,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
