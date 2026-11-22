@@ -2,21 +2,23 @@
 # =============================================================================
 #  Micro Cyber Range — one-command setup (Spec 3.8 / Step 10)
 #
-#    ./setup.sh            # kiểm tra host -> .env -> build images -> up -> migrate -> seed
-#    ./setup.sh --no-build # bỏ qua build (đã build trước)
-#    ./setup.sh --dev      # dùng thêm docker-compose.dev.yml
+#    ./setup.sh              # cài Docker nếu thiếu -> kiểm tra host -> .env -> build -> up -> seed
+#    ./setup.sh --no-build   # bỏ qua build (đã build trước)
+#    ./setup.sh --dev        # dùng thêm docker-compose.dev.yml
+#    ./setup.sh --no-install # KHÔNG tự cài Docker (báo lỗi nếu thiếu)
 #
-#  Yêu cầu: Ubuntu 22.04/24.04 (native, dual-boot, WSL2 hoặc VM), Docker >= 24,
-#  Docker Compose >= 2.20, quyền sudo (để nạp kernel module & iptables).
+#  Yêu cầu: Ubuntu 22.04/24.04 (native, dual-boot, VM hoặc WSL2), quyền sudo (cài gói, nạp kernel
+#  module, iptables, AppArmor). Docker >= 24 + Compose >= 2.20: tự cài từ kho apt của Ubuntu nếu thiếu.
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUILD=1; DEV=0
+BUILD=1; DEV=0; INSTALL=1
 for a in "$@"; do
   case "$a" in
     --no-build) BUILD=0 ;;
     --dev) DEV=1 ;;
+    --no-install) INSTALL=0 ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
   esac
 done
@@ -25,6 +27,8 @@ c_ok()   { printf "\e[32m✔ %s\e[0m\n" "$*"; }
 c_warn() { printf "\e[33m⚠ %s\e[0m\n" "$*"; }
 c_err()  { printf "\e[31m✘ %s\e[0m\n" "$*"; exit 1; }
 ver_ge() { [ "$(printf '%s\n%s' "$2" "$1" | sort -V | head -1)" = "$2" ]; }
+# Ghi/ghi đè KEY=VALUE trong .env (giữ nguyên các dòng khác)
+env_set() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >>.env; fi; }
 
 COMPOSE=(docker compose -f docker-compose.yml)
 (( DEV )) && COMPOSE+=(-f docker-compose.dev.yml)
@@ -33,9 +37,37 @@ echo "== 1/7 Kiểm tra môi trường =="
 [[ "$(uname -s)" == "Linux" ]] || c_err "Cần Linux (Ubuntu 22.04/24.04 hoặc WSL2)"
 if [[ -f /etc/os-release ]]; then . /etc/os-release; c_ok "OS: ${PRETTY_NAME}"; fi
 grep -qi microsoft /proc/version 2>/dev/null && c_warn "Đang chạy trong WSL2 — xem docs/11-deployment.md mục WSL2"
+# `sudo true` (không dùng `sudo -v`: -v đòi mật khẩu nếu BẤT KỲ rule sudoers nào cần, kể cả khi user có NOPASSWD)
+sudo true || c_err "Cần quyền sudo"
 
-command -v docker >/dev/null || c_err "Chưa cài Docker. Xem https://docs.docker.com/engine/install/ubuntu/"
-DV=$(docker version --format '{{.Server.Version}}' 2>/dev/null) || c_err "Docker daemon không chạy / user chưa thuộc group docker"
+# --- Docker: tự cài từ kho apt của Ubuntu nếu chưa có (docker.io 24+ / docker-compose-v2) ---------
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+  (( INSTALL )) || c_err "Chưa có Docker/Compose v2 (bỏ --no-install để setup.sh tự cài)"
+  [[ "${ID:-}" == "ubuntu" ]] || c_err "Tự cài Docker chỉ hỗ trợ Ubuntu. Xem https://docs.docker.com/engine/install/"
+  echo "-- Cài Docker từ kho apt của Ubuntu"
+  sudo apt-get update -qq
+  PKGS=(docker.io docker-compose-v2)
+  # buildx: builder mặc định của `docker compose build` (không có thì Compose báo thiếu plugin)
+  apt-cache show docker-buildx >/dev/null 2>&1 && PKGS+=(docker-buildx)
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${PKGS[@]}" >/dev/null
+  sudo systemctl enable --now docker
+  c_ok "Đã cài: ${PKGS[*]}"
+fi
+# User chưa thuộc group docker (hoặc vừa được thêm, phiên hiện tại chưa nhận) -> thêm rồi chạy lại
+# script trong group docker bằng `sg` (không cần đăng xuất).
+if ! docker info >/dev/null 2>&1; then
+  if ! id -nG "$USER" | tr ' ' '\n' | grep -qx docker; then
+    sudo usermod -aG docker "$USER"
+    c_ok "Đã thêm $USER vào group docker"
+  fi
+  if [[ -z "${CR_SETUP_REEXEC:-}" ]] && sudo docker info >/dev/null 2>&1; then
+    echo "-- Chạy lại setup.sh trong group docker"
+    exec sg docker -c "CR_SETUP_REEXEC=1 bash $(printf '%q' "$0") $(printf '%q ' "$@")"
+  fi
+  c_err "Docker daemon không chạy hoặc không truy cập được (sudo systemctl status docker)"
+fi
+
+DV=$(docker version --format '{{.Server.Version}}' 2>/dev/null) || c_err "Docker daemon không chạy"
 ver_ge "$DV" "24.0" || c_err "Docker $DV < 24.0"
 c_ok "Docker $DV"
 CV=$(docker compose version --short 2>/dev/null | sed 's/^v//') || c_err "Chưa có Docker Compose v2"
@@ -44,38 +76,60 @@ c_ok "Compose $CV"
 
 [[ -f /sys/fs/cgroup/cgroup.controllers ]] && c_ok "cgroup v2" || c_warn "Không phải cgroup v2 — giới hạn CPU/RAM có thể sai"
 [[ -e /dev/kvm ]] && c_ok "KVM khả dụng" || c_warn "Không thấy /dev/kvm (chỉ cần nếu dùng node VM QEMU)"
-MEM_GB=$(awk '/MemTotal/ {printf "%d", $2/1024/1024}' /proc/meminfo)
+MEM_GB=$(awk '/MemTotal/ {printf "%.0f", $2/1024/1024}' /proc/meminfo)
 (( MEM_GB >= 8 )) && c_ok "RAM ${MEM_GB}GB" || c_warn "RAM ${MEM_GB}GB (< 8GB, khuyến nghị 16GB)"
+for t in curl openssl; do command -v "$t" >/dev/null || sudo apt-get install -y -qq "$t" >/dev/null; done
 
 echo "== 2/7 Kernel modules & firewall isolation (sudo) =="
 sudo bash deploy/security/host-isolation.sh
+APPARMOR=none
 if command -v apparmor_parser >/dev/null && [[ -d /sys/kernel/security/apparmor ]]; then
-  sudo apparmor_parser -r -W deploy/security/apparmor/cyberrange-node && c_ok "AppArmor profile cyberrange-node"
+  sudo apparmor_parser -r -W deploy/security/apparmor/cyberrange-node && APPARMOR=cyberrange-node \
+    && c_ok "AppArmor profile cyberrange-node"
 else
-  c_warn "AppArmor không khả dụng — bỏ qua profile"
+  c_warn "AppArmor không khả dụng — node dùng profile mặc định của Docker"
 fi
 
 echo "== 3/7 File .env =="
 if [[ ! -f .env ]]; then
   cp .env.example .env
-  rnd() { openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | xxd -p -c 64; }
-  sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(rnd)/" .env
-  sed -i "s/^CR_JWT_SECRET=.*/CR_JWT_SECRET=$(rnd)/" .env
-  sed -i "s/^CR_FLAG_SECRET=.*/CR_FLAG_SECRET=$(rnd)/" .env
-  ADMIN_PW="Admin-$(openssl rand -hex 4)"
-  sed -i "s/^CR_BOOTSTRAP_ADMIN_PASSWORD=.*/CR_BOOTSTRAP_ADMIN_PASSWORD=${ADMIN_PW}/" .env
+  rnd() { openssl rand -hex 32; }
+  env_set POSTGRES_PASSWORD "$(rnd)"
+  env_set CR_JWT_SECRET "$(rnd)"
+  env_set CR_FLAG_SECRET "$(rnd)"
+  env_set CR_BOOTSTRAP_ADMIN_PASSWORD "Admin-$(openssl rand -hex 4)"
+  chmod 600 .env
   c_ok "Đã tạo .env với secret ngẫu nhiên"
 else
-  c_ok ".env đã tồn tại — giữ nguyên"
+  c_ok ".env đã tồn tại — giữ nguyên secret"
 fi
+# Worker chạy trong container không đọc được danh sách profile AppArmor của host -> truyền qua .env
+env_set ORCH_APPARMOR_PROFILE "$APPARMOR"
 ADMIN_PW=$(grep ^CR_BOOTSTRAP_ADMIN_PASSWORD= .env | cut -d= -f2-)
-HTTP_PORT=$(grep ^CR_HTTP_PORT= .env | cut -d= -f2- || echo 8080)
+HTTP_PORT=$(grep ^CR_HTTP_PORT= .env | cut -d= -f2- || true)
+HTTP_PORT=${HTTP_PORT:-8080}
 
 if (( BUILD )); then
   echo "== 4/7 Build image node sandbox =="
-  ./images/build-all.sh
+  # Build từng image: 1 image lỗi (vd đổi tag upstream) không được chặn cả nền tảng khởi động.
+  # `timeout` + thử lại 1 lần: apk/apt có thể treo vô hạn khi mirror đứt giữa chừng (gặp thật
+  # trên VM: `apk add` đứng 2 giờ, không còn kết nối TCP nào).
+  BUILD_TIMEOUT=${CR_BUILD_TIMEOUT:-900}
+  FAILED=()
+  for img in router host server attacker traffic ids webapp waf; do
+    ok=0
+    for try in 1 2; do
+      if timeout "$BUILD_TIMEOUT" ./images/build-all.sh "$img" >/dev/null 2>"/tmp/cr-build-$img.log"; then
+        ok=1; break
+      fi
+      (( try == 1 )) && c_warn "cyberrange/$img lỗi/quá ${BUILD_TIMEOUT}s — thử lại"
+    done
+    if (( ok )); then c_ok "cyberrange/$img"
+    else FAILED+=("$img"); c_warn "cyberrange/$img build lỗi — xem /tmp/cr-build-$img.log"; fi
+  done
+  ((${#FAILED[@]} == 0)) || c_warn "Image lỗi: ${FAILED[*]} — scenario dùng các image này sẽ không chạy được"
   echo "== 5/7 Build & pull service images =="
-  "${COMPOSE[@]}" pull --ignore-buildable postgres redis docker-proxy
+  "${COMPOSE[@]}" pull -q --ignore-buildable postgres redis docker-proxy
   "${COMPOSE[@]}" build
 else
   c_warn "Bỏ qua build (--no-build)"
@@ -84,10 +138,24 @@ fi
 echo "== 6/7 Khởi động (migration chạy tự động trong container api) =="
 "${COMPOSE[@]}" up -d
 printf "Chờ API healthy"
-for _ in $(seq 1 60); do
-  if curl -fs "http://localhost:${HTTP_PORT}/api/v1/health" >/dev/null 2>&1; then echo; c_ok "API OK"; break; fi
+HEALTHY=0
+for _ in $(seq 1 90); do
+  if curl -fs "http://localhost:${HTTP_PORT}/api/v1/health" >/dev/null 2>&1; then HEALTHY=1; break; fi
   printf "."; sleep 2
 done
+echo
+if (( ! HEALTHY )); then
+  "${COMPOSE[@]}" ps
+  "${COMPOSE[@]}" logs --tail 30 api web
+  c_err "API không healthy sau 180 s — xem log ở trên (docs/11-deployment.md mục Xử lý sự cố)"
+fi
+c_ok "API OK"
+# Xác nhận đăng nhập admin được (tiêu chí Step 10: "đăng nhập được UI")
+LOGIN=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+  -d "{\"username\":\"admin\",\"password\":\"${ADMIN_PW}\"}" "http://localhost:${HTTP_PORT}/api/v1/auth/login")
+[[ "$LOGIN" == 200 ]] && c_ok "Đăng nhập admin OK" \
+  || c_warn "Đăng nhập admin trả HTTP $LOGIN (DB đã có user từ trước? mật khẩu admin chỉ tạo lần đầu)"
+"${COMPOSE[@]}" ps --format '{{.Service}}: {{.State}}' | sed 's/^/   /'
 
 echo "== 7/7 Seed dữ liệu mẫu =="
 # TODO(LAB): scripts/seed.py — tạo instructor/student demo + import 2 scenario mẫu

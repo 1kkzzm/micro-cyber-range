@@ -98,6 +98,8 @@ services:
       <<: *backend-env
       CR_DATABASE_URL: postgresql+psycopg://cyberrange:${POSTGRES_PASSWORD}@127.0.0.1:5432/cyberrange
       CR_REDIS_URL: redis://127.0.0.1:6379/0
+      # setup.sh ghi: cyberrange-node nếu host đã nạp AppArmor profile, ngược lại none
+      ORCH_APPARMOR_PROFILE: ${ORCH_APPARMOR_PROFILE:-none}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./topologies:/srv/topologies:ro
