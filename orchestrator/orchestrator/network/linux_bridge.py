@@ -110,7 +110,10 @@ class LinuxBridgeDriver(NetworkDriver):
     # ------------------------------------------------------------------ #
     # Segment (bridge)
     # ------------------------------------------------------------------ #
-    def create_segment(self, bridge: str) -> None:
+    def create_segment(
+        self, bridge: str, *, subnet: str | None = None, sandbox_id: str | None = None
+    ) -> None:
+        # subnet/sandbox_id: không cần (bridge thuần L2, tên đã chứa sid) -> bỏ qua.
         self._ensure_firewall()
         with self._ipr_cls() as ipr:
             idx = self._lookup(ipr, bridge)
@@ -143,7 +146,9 @@ class LinuxBridgeDriver(NetworkDriver):
         host_ifname: str,
         container_ifname: str,
         ip_cidr: str | None,
+        container: str | None = None,
     ) -> None:
+        # `container` bỏ qua: driver này làm việc qua PID (/proc/<pid>/ns/net).
         # 1. Tên tạm cho đầu peer: phải unique trên host và <= 15 ký tự.
         #    Không đặt thẳng "eth1" vì host có thể đã có eth1 -> xung đột tên.
         tmp_name = "t" + host_ifname[1:]
@@ -209,7 +214,9 @@ class LinuxBridgeDriver(NetworkDriver):
     # ------------------------------------------------------------------ #
     # Routing
     # ------------------------------------------------------------------ #
-    def add_route(self, *, container_pid: int, dst: str, via: str) -> None:
+    def add_route(
+        self, *, container_pid: int, dst: str, via: str, container: str | None = None
+    ) -> None:
         net = ipaddress.ip_network("0.0.0.0/0" if dst == "default" else dst, strict=False)
         with self._ns(container_pid) as ns:
             # "replace" thay vì "add": chạy lại (re-attach sau restart) không lỗi EEXIST.

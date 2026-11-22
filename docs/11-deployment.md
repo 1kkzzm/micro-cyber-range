@@ -66,11 +66,63 @@ phần lớn là build image; API healthy + đăng nhập admin OK.
   (không dùng Docker Desktop integration).
 - Kernel WSL2 mặc định có thể **thiếu `act_mirred`/`cls_matchall`** → IDS mirror không chạy.
   Kiểm tra: `sudo modprobe act_mirred`. Nếu thiếu: dùng VM, hoặc biên dịch kernel WSL tùy chỉnh.
-- Dev frontend/backend trên WSL vẫn được với `CR_NETWORK_DRIVER=docker`.
+- Dev frontend/backend trên WSL vẫn được với `CR_NETWORK_DRIVER=docker` (xem mục driver `docker` bên dưới).
 
 ### Docker Desktop (Windows/macOS)
 - **Không hỗ trợ** driver `linux-bridge` (Docker chạy trong VM ẩn; worker không thấy netns thật).
   Chỉ dùng để dev UI/API với `CR_NETWORK_DRIVER=docker`.
+
+### Driver mạng `docker` (`CR_NETWORK_DRIVER=docker`) — chỉ để dev
+Fallback cho máy không có quyền netlink/netns (Docker Desktop, WSL2 dùng Docker Desktop): mỗi
+network trong YAML thành **1 Docker network `internal: true`**, interface gắn bằng
+`docker network connect --ip`. Code: `orchestrator/network/docker_net.py`.
+
+Bật:
+
+```bash
+# trong .env (compose truyền vào api/worker)
+CR_NETWORK_DRIVER=docker
+CR_DOCKER_NET_DRIVER=macvlan        # mặc định; hoặc bridge (xem hạn chế)
+# hoặc chạy CLI trực tiếp
+CR_NETWORK_DRIVER=docker crange up topologies/examples/3-node-ping.yaml --id demo0001
+crange exec demo0001 h1 -- ping -c3 10.0.2.10
+CR_NETWORK_DRIVER=docker crange down demo0001
+docker network ls --filter label=cyberrange.managed=true    # phải rỗng sau khi down
+```
+
+(`ORCH_NETWORK_DRIVER` — tên biến cũ — vẫn được đọc nếu không đặt `CR_NETWORK_DRIVER`.)
+Driver này không cần root/netlink, chỉ cần quyền gọi Docker API.
+
+Cách hoạt động (đã kiểm chứng trên Docker 29.1, Ubuntu 24.04):
+
+| Bước | Lệnh Docker tương đương |
+|---|---|
+| Tạo segment | `docker network create -d macvlan --internal --subnet <subnet YAML> --label cyberrange.managed=true --label cyberrange.sandbox=<uuid> cb<sid6><idx>` (không chỉ định gateway) |
+| Gắn interface | `docker network disconnect none <ctr>` (lần đầu) → `docker network connect --ip <ip> --driver-opt com.docker.network.endpoint.ifname=ethN <net> <ctr>` |
+| Route tĩnh | `docker exec --privileged -u 0 <ctr> ip route replace <dst> via <gw>` |
+| Teardown | xóa container → `docker network rm` (Docker tự dọn endpoint và dummy interface `dm-*`) |
+
+Vì sao mặc định là **macvlan** chứ không phải bridge: với Docker network `bridge` + `internal`,
+Docker thêm chain `DOCKER-INTERNAL` (`-i <br> ! -d <subnet> -j DROP`). Host lại bật `br_netfilter`
+(xem `04-network-design.md` §5) nên gói **định tuyến** h1 → r1 (đích 10.0.2.10, khác subnet
+10.0.1.0/24) khi đi qua bridge bị DROP → 3-node-ping **không** ping xuyên router được (đã thử:
+`h1 → r1` thông, `h1 → h2` mất 100%, bộ đếm DROP của `DOCKER-INTERNAL` tăng). macvlan (`--internal`
+→ parent là dummy interface `dm-*` do Docker tạo) chuyển frame giữa các endpoint ngay trong
+driver, không qua bridge/netfilter; host cũng không nói chuyện được với endpoint macvlan.
+
+Hạn chế (vì vậy **không dùng cho demo chấm điểm**):
+
+| Hạn chế | Chi tiết |
+|---|---|
+| Không có IDS mirror | `mirror_to` báo `NetworkError`; interface IDS (`bridge=None`) cũng báo lỗi → topology có `monitoring.ids` phải dùng `linux-bridge` |
+| 2 sandbox cùng topology không chạy song song | Docker không cho 2 network có subnet chồng lấn → sandbox thứ 2 lỗi `NetworkError` nêu rõ network/sandbox đang chiếm subnet, rollback sạch phần của nó. `linux-bridge` không có hạn chế này |
+| Cần Docker ≥ 28 | Tên `ethN` theo YAML nhờ `com.docker.network.endpoint.ifname` (Docker 28+); Docker cũ tự đặt `eth0, eth1…` theo thứ tự connect. Network `internal` trên Docker cũ có thể giữ `.1` làm gateway → router dùng `.1` bị lỗi "đã bị chiếm" |
+| Route qua `docker exec --privileged` | Chỉ process `ip` ngắn hạn đó có full capability (container vẫn `cap_drop ALL` + `no-new-privileges`); image phải có lệnh `ip` (busybox/iproute2) |
+| Docker luôn cấp IP | Interface không có `ip` trong YAML: driver xóa IP Docker cấp bằng `ip addr flush`. Network không khai báo `subnet`: tạo ở lần gắn đầu tiên, subnet suy ra từ IP/prefix của interface đó |
+| Không có firewall `CR-FORWARD` | Cô lập dựa vào `internal: true` + macvlan (không NAT, không default route, host không chạm được endpoint); không có lớp `CR-FORWARD` thứ 2 như `linux-bridge` |
+| `CR_DOCKER_NET_DRIVER=bridge` | Chỉ để thử khi môi trường không có macvlan: topology **1 subnet** chạy được; định tuyến giữa subnet bị `DOCKER-INTERNAL` chặn nếu `br_netfilter` bật. Bridge do Docker đặt tên `br-*` (không đặt `cb*` để tránh rule `CR-FORWARD -i cb+ -j DROP`), `inhibit_ipv4` để host không có IPv4 trên bridge |
+| Bảng `crange up` | Cột interface vẫn in tên veth `cv…` theo quy ước, nhưng với driver này không có veth host-side tương ứng |
+| Docker Desktop | Mới kiểm chứng trên Docker Engine 29 (Linux). Tài liệu Docker ghi macvlan "không hỗ trợ" trên Docker Desktop (ý là không ra được LAN thật); network `--internal` chỉ cần nói chuyện giữa các container nên nhiều khả năng chạy, nhưng **chưa thử** — nếu lỗi, đặt `CR_DOCKER_NET_DRIVER=bridge` và dùng topology 1 subnet |
 
 ## 5. Xử lý sự cố
 

@@ -16,7 +16,6 @@ Nguyên tắc:
 from __future__ import annotations
 
 import logging
-import os
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -24,7 +23,7 @@ from pathlib import Path
 
 from . import naming
 from .exceptions import ProvisionError, TeardownError
-from .network import NetworkDriver, firewall, get_driver
+from .network import NetworkDriver, driver_name_from_env, firewall, get_driver
 from .runtime import DockerRuntime
 from .state import NetworkState, NodeState, SandboxState
 from .topology.schema import Node, NodeKind, Topology
@@ -48,7 +47,7 @@ class Orchestrator:
         max_workers: int = 8,
     ) -> None:
         self.runtime = runtime or DockerRuntime()
-        self.net = network or get_driver(os.environ.get("ORCH_NETWORK_DRIVER", "linux-bridge"))
+        self.net = network or get_driver(driver_name_from_env())
         self.max_workers = max_workers
 
     # ------------------------------------------------------------------ #
@@ -192,7 +191,7 @@ class Orchestrator:
     ) -> None:
         for idx, net in enumerate(topo.networks):
             br = naming.bridge_name(sid, idx)
-            self.net.create_segment(br)
+            self.net.create_segment(br, subnet=net.subnet, sandbox_id=sid)
             state.networks[net.name] = NetworkState(name=net.name, bridge=br)
         on_event({"type": "provision.step", "step": "networks", "count": len(topo.networks)})
 
@@ -243,7 +242,8 @@ class Orchestrator:
         """Mỗi interface = 1 veth pair. Song song theo node, tuần tự trong 1 node."""
 
         def _wire(i: int, node: Node) -> dict[str, str]:
-            pid = state.nodes[node.name].pid
+            ns = state.nodes[node.name]
+            pid = ns.pid
             if not pid:
                 raise ProvisionError(f"Node {node.name} chưa có PID")
             wired: dict[str, str] = {}
@@ -255,6 +255,7 @@ class Orchestrator:
                     host_ifname=host_if,
                     container_ifname=iface.name,
                     ip_cidr=iface.ip,
+                    container=ns.container_id,
                 )
                 wired[iface.name] = host_if
             return wired
@@ -276,8 +277,11 @@ class Orchestrator:
 
     def _apply_routes(self, topo: Topology, state: SandboxState) -> None:
         for node in topo.nodes:
+            ns = state.nodes[node.name]
             for r in node.routes:
-                self.net.add_route(container_pid=state.nodes[node.name].pid, dst=r.dst, via=r.via)
+                self.net.add_route(
+                    container_pid=ns.pid, dst=r.dst, via=r.via, container=ns.container_id
+                )
 
     def _copy_files_and_flags(
         self, topo: Topology, state: SandboxState, base_dir: Path, flags: dict[str, str]
