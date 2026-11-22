@@ -11,6 +11,7 @@ Hai nguồn số liệu, vì API và worker chạy ở hai chỗ khác nhau (doc
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import time
 from dataclasses import dataclass
@@ -88,20 +89,34 @@ def load_avg(proc: Path = PROC) -> list[float]:
 # --------------------------------------------------------------------------- #
 # Snapshot (worker ghi, API đọc)
 # --------------------------------------------------------------------------- #
-def take_snapshot() -> dict:
-    """Chạy trong WORKER: đếm container/bridge/veth do cyberrange quản lý."""
+@functools.cache
+def _snapshot_backends():
+    """Docker client + network driver dùng chung trong 1 tiến trình worker.
+
+    Beat gọi snapshot mỗi 10 s: tạo `DockerRuntime()` mới mỗi lần sẽ mở client Docker mới và in lại
+    log khởi tạo -> tạo 1 lần cho mỗi tiến trình (prefork: mỗi child tự tạo, không chia sẻ qua fork).
+    """
     from app.core.config import settings
     from orchestrator.network import get_driver
     from orchestrator.runtime import DockerRuntime
 
-    containers = DockerRuntime().list_managed()
-    managed = get_driver(settings.network_driver).list_managed()
+    return DockerRuntime(), get_driver(settings.network_driver)
+
+
+def take_snapshot() -> dict:
+    """Chạy trong WORKER: đếm container/bridge/veth do cyberrange quản lý."""
+    runtime, driver = _snapshot_backends()
+    containers = runtime.list_managed()
+    try:
+        managed = driver.list_managed()
+    except NotImplementedError:  # driver chưa hỗ trợ liệt kê (vd docker fallback) -> UI hiện "—"
+        managed = None
     return {
         "ts": time.time(),
         "containers": len(containers),
         "containers_running": sum(1 for c in containers if c.status == "running"),
-        "bridges": len(managed["bridges"]),
-        "veths": len(managed["veths"]),
+        "bridges": len(managed["bridges"]) if managed else None,
+        "veths": len(managed["veths"]) if managed else None,
     }
 
 

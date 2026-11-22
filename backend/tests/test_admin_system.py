@@ -53,6 +53,39 @@ def test_load_avg(fake_proc: Path):
     assert system_service.load_avg(fake_proc) == [0.42, 0.30, 0.10]
 
 
+class _FakeRuntime:
+    def list_managed(self):
+        return [SimpleNamespace(status="running"), SimpleNamespace(status="exited")]
+
+
+class _FakeDriver:
+    def list_managed(self):
+        return {"bridges": ["cbaaaaaa00"], "veths": ["cvaaaaaa000", "cvaaaaaa010"], "rules": []}
+
+
+class _NoListDriver:
+    def list_managed(self):
+        raise NotImplementedError
+
+
+def test_take_snapshot_counts(monkeypatch):
+    monkeypatch.setattr(
+        system_service, "_snapshot_backends", lambda: (_FakeRuntime(), _FakeDriver())
+    )
+    snap = system_service.take_snapshot()
+    assert (snap["containers"], snap["containers_running"]) == (2, 1)
+    assert (snap["bridges"], snap["veths"]) == (1, 2)
+
+
+def test_take_snapshot_driver_without_listing(monkeypatch):
+    """Driver fallback chưa liệt kê được bridge/veth -> số đếm None, không làm hỏng task."""
+    monkeypatch.setattr(
+        system_service, "_snapshot_backends", lambda: (_FakeRuntime(), _NoListDriver())
+    )
+    snap = system_service.take_snapshot()
+    assert snap["containers"] == 2 and snap["bridges"] is None and snap["veths"] is None
+
+
 def test_decode_snapshot_age():
     raw = json.dumps({"ts": 100.0, "containers": 3, "bridges": 2, "veths": 4})
     snap = system_service.decode_snapshot(raw, now=112.5)
