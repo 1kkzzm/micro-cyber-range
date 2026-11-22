@@ -27,7 +27,7 @@ Lệnh: `make test` · `make test-privileged` · `make bench` · `make isolation
 |---|---|---|---|---|---|
 | 1 | Provisioning 5 node | < 15 s | `scripts/bench_provision.py` | 5 lần, scenario-01 (5 node), image đã có sẵn, lấy mean/max; đo từ gọi `provision()` tới khi mọi interface UP | `docs/report/data/provision_times.csv` |
 | 2 | RAM idle 5 node | < 2.5 GB | `scripts/bench_resources.sh` | 1 sandbox RUNNING, idle 60 s, `docker stats` tổng sandbox + platform | `resources_*.csv` |
-| 3 | Isolation | 0% leak | `scripts/test_isolation.sh` | 2 sandbox cùng topology (trùng IP), ping/nmap/ARP chéo + pcap | log + `isolation_B.pcap` |
+| 3 | Isolation | 0% leak | `scripts/test_isolation.sh` (`make isolation`) | 2 sandbox cùng topology (trùng IP); từ A: ARP, broadcast, nmap, ping/TCP tới host/Docker/Internet; tcpdump mọi port của B → đếm frame có MAC nguồn của A (phải 0) + 2 kiểm soát dương (B bắt được traffic của chính B; A thực sự đã phát traffic) | `docs/report/data/isolation/` (log, pcap, txt — không commit) |
 | 4a | Terminal latency | < 100 ms | `tests/e2e/test_latency.py` | 200 lần gửi 1 ký tự, đo echo round-trip, báo p50/p95/p99 | `terminal_latency.csv` |
 | 4b | Graph status update | < 1 s | log frontend | ghi `performance.now()` khi nhận WS `node.status` và khi Cytoscape render; so `ts` server | ảnh chụp console |
 | 5a | Coverage backend | ≥ 70% | pytest-cov | `cd backend && uv run pytest` | `coverage.xml` |
