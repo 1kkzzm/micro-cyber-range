@@ -3,7 +3,7 @@
 Mọi container node đều:
   - network_mode="none"  -> Docker KHÔNG tạo eth0/NAT; mọi interface do driver tạo.
   - cap_drop=ALL + chỉ cap cần thiết theo kind (router cần NET_ADMIN cho FRR).
-  - security_opt: no-new-privileges, seccomp profile, (AppArmor profile nếu host có).
+  - security_opt: no-new-privileges, seccomp profile (node.json), AppArmor profile (nếu host đã nạp).
   - mem_limit / nano_cpus / pids_limit từ Resources (cgroup v2).
   - labels cyberrange.* để cleanup.
 """
@@ -11,6 +11,8 @@ Mọi container node đều:
 from __future__ import annotations
 
 import io
+import logging
+import os
 import tarfile
 import time
 from dataclasses import dataclass
@@ -19,6 +21,17 @@ from pathlib import Path
 from .. import naming
 from ..exceptions import ProvisionError
 from ..topology.schema import Node, NodeKind, Resources
+
+log = logging.getLogger(__name__)
+
+APPARMOR_PROFILE = "cyberrange-node"
+# Nơi tìm seccomp profile theo thứ tự: biến môi trường -> mount trong worker (docker-compose)
+# -> thư mục deploy/ của repo (chạy CLI trên host).
+SECCOMP_CANDIDATES = (
+    Path("/srv/seccomp/node.json"),
+    Path(__file__).resolve().parents[3] / "deploy/security/seccomp/node.json",
+)
+_DISABLED = {"", "none", "off", "unconfined"}
 
 # Capabilities tối thiểu theo loại node. Xem docs/08-security.md.
 CAPS_BY_KIND: dict[NodeKind, list[str]] = {
@@ -45,10 +58,71 @@ CAPS_BY_KIND: dict[NodeKind, list[str]] = {
 }
 
 
+# Docker luôn mount /proc/sys CHỈ ĐỌC trong container (không privileged) -> sysctl mạng của router
+# phải đặt lúc tạo. rp_filter=2 (loose): netns mới thừa hưởng strict (1) làm rơi gói định tuyến
+# bất đối xứng (vd mạng tam giác OSPF); loose vẫn chặn nguồn hoàn toàn không có route.
+ROUTER_SYSCTLS = {
+    "net.ipv4.ip_forward": "1",
+    "net.ipv4.conf.all.rp_filter": "2",
+    "net.ipv4.conf.default.rp_filter": "2",
+}
+
+
+# Node không cần sinh viên sửa file -> root filesystem CHỈ ĐỌC; chỗ cần ghi dùng tmpfs (RAM, tính
+# vào memory.max của container nên đặt size nhỏ). Đã thử trên VM: Suricata và traffic gen chạy bình
+# thường. Lưu ý: put_archive (copy file) vào rootfs chỉ đọc sẽ lỗi -> copy vào thư mục tmpfs.
+READ_ONLY_TMPFS: dict[NodeKind, dict[str, str]] = {
+    NodeKind.IDS: {
+        "/var/log/suricata": "size=32m",  # eve.json, fast.log (backend đọc qua docker exec)
+        "/var/lib/suricata": "size=16m",
+        "/var/run/suricata": "size=1m",
+        "/run": "size=1m",
+        "/tmp": "size=16m",  # noqa: S108 - đường dẫn TRONG container, không phải host
+    },
+    NodeKind.TRAFFIC: {"/tmp": "size=16m", "/run": "size=1m"},  # noqa: S108
+}
+
+
 @dataclass
 class ExecResult:
     exit_code: int
     output: str
+
+
+def resolve_seccomp(explicit: Path | None = None) -> Path | None:
+    """Đường dẫn node.json sẽ dùng, hoặc None (= profile mặc định của Docker).
+
+    ORCH_SECCOMP_PROFILE=<path> để chỉ định, =none để tắt (chỉ nên dùng khi debug).
+    """
+    if explicit is not None:
+        return explicit
+    env = os.environ.get("ORCH_SECCOMP_PROFILE")
+    if env is not None:
+        return None if env.strip().lower() in _DISABLED else Path(env)
+    return next((c for c in SECCOMP_CANDIDATES if c.is_file()), None)
+
+
+def apparmor_loaded(name: str) -> bool:
+    """Profile AppArmor `name` đã được nạp vào kernel chưa (cần quyền root để đọc)."""
+    try:
+        text = Path("/sys/kernel/security/apparmor/profiles").read_text()
+    except OSError:
+        return False
+    return any(line.split(" ", 1)[0] == name for line in text.splitlines())
+
+
+def resolve_apparmor(explicit: str | None = None) -> str | None:
+    """Tên AppArmor profile sẽ gán cho node, hoặc None (= docker-default).
+
+    ORCH_APPARMOR_PROFILE=<tên> để chỉ định, =none để tắt. Mặc định: dùng `cyberrange-node` nếu
+    setup.sh đã nạp (`apparmor_parser -r`), không thì để Docker dùng docker-default.
+    """
+    if explicit is not None:
+        return explicit or None
+    env = os.environ.get("ORCH_APPARMOR_PROFILE")
+    if env is not None:
+        return None if env.strip().lower() in _DISABLED else env.strip()
+    return APPARMOR_PROFILE if apparmor_loaded(APPARMOR_PROFILE) else None
 
 
 def memory_to_bytes(mem: str) -> int:
@@ -57,11 +131,24 @@ def memory_to_bytes(mem: str) -> int:
 
 
 class DockerRuntime:
-    def __init__(self, client=None, seccomp_profile: Path | None = None) -> None:
+    def __init__(
+        self,
+        client=None,
+        seccomp_profile: Path | None = None,
+        apparmor_profile: str | None = None,
+    ) -> None:
         import docker
 
         self.client = client or docker.from_env()
-        self.seccomp_profile = seccomp_profile
+        self.seccomp_profile = resolve_seccomp(seccomp_profile)
+        self.apparmor_profile = resolve_apparmor(apparmor_profile)
+        # Đọc 1 lần: Docker API nhận NỘI DUNG JSON của profile (giống `docker run` CLI đọc file).
+        self._seccomp_json = self.seccomp_profile.read_text() if self.seccomp_profile else None
+        log.info(
+            "Node hardening: seccomp=%s apparmor=%s",
+            self.seccomp_profile or "docker-default",
+            self.apparmor_profile or "docker-default",
+        )
 
     # ------------------------------------------------------------------ #
     def build_create_kwargs(
@@ -69,8 +156,10 @@ class DockerRuntime:
     ) -> dict:
         """Tách riêng để unit-test được mà không cần Docker daemon."""
         security_opt = ["no-new-privileges:true"]
-        if self.seccomp_profile:
-            security_opt.append(f"seccomp={self.seccomp_profile.read_text()}")
+        if self._seccomp_json:
+            security_opt.append(f"seccomp={self._seccomp_json}")
+        if self.apparmor_profile:
+            security_opt.append(f"apparmor={self.apparmor_profile}")
         return {
             "image": node.image,
             "name": naming.container_name(sandbox_id, node.name),
@@ -86,9 +175,11 @@ class DockerRuntime:
             "memswap_limit": memory_to_bytes(resources.memory),  # cấm swap
             "nano_cpus": int(resources.cpus * 1e9),
             "pids_limit": resources.pids,
-            "read_only": False,  # student cần sửa config; bật True cho IDS/traffic nếu được
+            # Node sinh viên dùng (router/host/server...) cần sửa config -> rootfs ghi được.
+            "read_only": node.kind in READ_ONLY_TMPFS,
+            "tmpfs": READ_ONLY_TMPFS.get(node.kind, {}),
             "init": True,  # tini làm PID 1 -> dọn zombie, stop nhanh
-            "sysctls": {"net.ipv4.ip_forward": "1"} if node.kind == NodeKind.ROUTER else {},
+            "sysctls": ROUTER_SYSCTLS if node.kind == NodeKind.ROUTER else {},
             "tty": True,
             "stdin_open": True,
         }

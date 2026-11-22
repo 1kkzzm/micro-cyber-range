@@ -1,19 +1,28 @@
 # Seccomp profile cho node container
 
-`node.json` (TODO(NET)) = Docker default seccomp profile + chặn thêm các syscall
-không cần cho lab mạng:
+`node.json` = Docker default seccomp profile (Docker Engine 29.1.3) + chặn thêm các syscall không cần cho
+lab mạng. File được **sinh tự động** — đừng sửa tay, sửa `gen_node_profile.py` rồi chạy lại:
 
-| Chặn thêm | Lý do |
+```bash
+curl -fsSLo /tmp/default.json https://raw.githubusercontent.com/moby/moby/docker-v29.1.3/vendor/github.com/moby/profiles/seccomp/default.json
+python deploy/security/seccomp/gen_node_profile.py /tmp/default.json   # kiểm tra SHA256 trước khi sinh
+```
+
+| Chặn thêm (kể cả khi node có capability tương ứng) | Lý do |
 |---|---|
 | `keyctl`, `add_key`, `request_key` | không dùng, từng có CVE escape |
-| `bpf` | chặn load eBPF tùy ý |
+| `bpf`, `perf_event_open` | load eBPF tùy ý / rò rỉ thông tin kernel |
 | `userfaultfd` | primitive khai thác kernel phổ biến |
-| `perf_event_open` | rò rỉ thông tin kernel |
-| `kexec_load`, `open_by_handle_at`, `init_module`, `finit_module`, `delete_module` | escape/kernel module |
-| `unshare` với `CLONE_NEWUSER` | tạo user namespace lồng |
+| `kexec_load`, `kexec_file_load`, `init_module`, `finit_module`, `delete_module` | thay kernel / nạp module |
+| `open_by_handle_at` | "shocker" — đọc file của host qua file handle |
+| `mount`, `umount2`, `pivot_root`, `setns` | lab mạng không cần; dùng để thoát namespace |
+| `unshare`/`clone` với `CLONE_NEWUSER` | tạo user namespace lồng (root giả) |
+| `clone3` → `ENOSYS` | seccomp không đọc được flag trong struct của clone3; glibc tự dùng `clone` |
 
-Cách làm:
-1. Tải profile mặc định: `curl -o node.json https://raw.githubusercontent.com/moby/moby/master/profiles/seccomp/default.json`
-2. Xóa các syscall trên khỏi danh sách `SCMP_ACT_ALLOW`.
-3. Orchestrator đọc file qua `DockerRuntime(seccomp_profile=Path("/srv/seccomp/node.json"))`.
-4. Kiểm thử: `docker run --rm --security-opt seccomp=node.json cyberrange/router vtysh -c 'show version'`.
+Lý do chính: profile mặc định **mở** nhóm `bpf/mount/setns/unshare/clone` cho container có `CAP_SYS_ADMIN`
+— node router có cap này (FRR zebra).
+
+Orchestrator tự dùng file: `DockerRuntime` tìm `ORCH_SECCOMP_PROFILE` → `/srv/seccomp/node.json`
+(mount trong worker) → `deploy/security/seccomp/node.json`. Kiểm thử: `sudo ./scripts/test_hardening.sh`.
+
+Nguồn profile gốc: Docker/Moby (Apache-2.0).
