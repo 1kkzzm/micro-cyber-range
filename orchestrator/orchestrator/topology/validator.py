@@ -110,6 +110,32 @@ def _rule_ids(t: Topology) -> list[str]:
     return errs
 
 
+def _rule_vm_nodes(t: Topology) -> list[str]:
+    """Node `kind: vm` (A18): mọi thao tác kiểu `docker exec`/`put_archive` chạy trong container QEMU,
+    KHÔNG chạy trong guest -> chặn các tính năng dựa vào chúng để instructor không bị lừa."""
+    errs: list[str] = []
+    vms = {n.name for n in t.nodes if n.kind == NodeKind.VM}
+    for node in t.nodes:
+        if node.vm is not None and node.kind != NodeKind.VM:
+            errs.append(f"Node {node.name}: khối 'vm' chỉ dùng cho kind=vm")
+        if node.kind == NodeKind.VM and (node.files or node.exec):
+            errs.append(
+                f"Node {node.name} (kind=vm): không hỗ trợ files/exec — chúng chạy trong container "
+                "QEMU chứ không phải trong guest"
+            )
+    for tr in t.traffic:
+        if tr.source in vms:
+            errs.append(f"traffic {tr.name}: node nguồn '{tr.source}' là VM (chưa hỗ trợ)")
+    for ch in t.challenges:
+        refs = [ch.flag.inject.node] if ch.flag else []
+        if ch.check:
+            refs += [r for r in (ch.check.source, ch.check.node) if r]
+        for ref in refs:
+            if ref in vms:
+                errs.append(f"challenge {ch.key}: node '{ref}' là VM (flag/check chưa hỗ trợ VM)")
+    return errs
+
+
 # TODO(LAB): bổ sung các rule sau (mỗi rule 1 hàm + test):
 #   - _rule_router_has_two_ifaces: router nên có >= 2 interface (cảnh báo, không lỗi)
 #   - _rule_routes_reachable: route.via phải nằm trong subnet của 1 interface của node
@@ -122,6 +148,7 @@ RULES: list[Rule] = [
     _rule_node_refs,
     _rule_challenge_shape,
     _rule_ids,
+    _rule_vm_nodes,
 ]
 
 

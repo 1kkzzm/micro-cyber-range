@@ -101,6 +101,7 @@ services:
       CR_REDIS_URL: redis://127.0.0.1:6379/0
       # setup.sh ghi: cyberrange-node nếu host đã nạp AppArmor profile, ngược lại none
       ORCH_APPARMOR_PROFILE: ${ORCH_APPARMOR_PROFILE:-none}
+      ORCH_VM_KVM: ${ORCH_VM_KVM:-0}   # 1 = node VM chạy KVM (setup.sh tự đặt theo /dev/kvm)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./topologies:/srv/topologies:ro

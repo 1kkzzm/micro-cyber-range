@@ -52,7 +52,7 @@ Field lạ → **lỗi** (`extra="forbid"`), để bắt lỗi gõ sai tên.
 | Field | Kiểu | Mặc định | Ghi chú |
 |---|---|---|---|
 | `name` | string | — | như tên network; dùng làm hostname |
-| `kind` | `router\|host\|server\|attacker\|ids\|traffic\|desktop` | — | quyết định capabilities (xem `08-security.md`) |
+| `kind` | `router\|host\|server\|attacker\|ids\|traffic\|desktop\|vm` | — | quyết định capabilities (xem `08-security.md`); `vm` = VM QEMU/KVM, xem §5.1 |
 | `image` | string | — | thường là `cyberrange/<kind>:latest` |
 | `resources` | object | `defaults.resources` | |
 | `interfaces[]` | `{name: ethN, network, ip?}` | `[]` | `eth1`..`eth15` (eth0 không dùng); `ip` dạng CIDR, bỏ trống = không L3 |
@@ -62,6 +62,30 @@ Field lạ → **lỗi** (`extra="forbid"`), để bắt lỗi gõ sai tên.
 | `env` | map | `{}` | |
 | `console` | `{type: shell\|vnc\|none, shell="/bin/sh", user?}` | shell | |
 | `student_access` | bool | `true` | `false` = student thấy trên graph nhưng không mở được console |
+| `vm` | `{memory="256m", vcpus=1}` | — | chỉ cho `kind: vm`: RAM guest (64m–512m), số vCPU (1–2) |
+
+### 5.1 Node `kind: vm` (VM nhẹ QEMU/KVM)
+
+```yaml
+  - name: vm1
+    kind: vm
+    image: cyberrange/vm:latest          # QEMU + guest CirrOS (kernel Linux riêng)
+    resources: { cpus: 1.0, memory: 64m } # container = max(memory, vm.memory + 128m)
+    vm: { memory: 128m, vcpus: 1 }
+    interfaces:
+      - { name: eth1, network: lan2, ip: 10.0.2.20/24 }   # IP gán TRONG guest
+    routes:
+      - { dst: default, via: 10.0.2.1 }                    # route cũng nằm trong guest
+    console: { type: shell, shell: vm-console }            # serial console của guest
+```
+
+- Mạng giống mọi node: orchestrator gắn `ethN` vào bridge của segment. Trong container, `ethN` nối
+  với NIC của guest (tap + `tc mirred`); `interfaces[].ip` và `routes[]` được cấu hình **bên trong
+  guest** (seed NoCloud), netns của container không có IP.
+- Có `/dev/kvm` → KVM (guest trả lời ping ~4 s sau `crange up`); không có → TCG (~19 s).
+- Không hỗ trợ trên node VM: `files`, `exec`, flag `inject`, `check` chạy trên node VM, `traffic.from`
+  là VM — các thao tác này chạy bằng `docker exec`/`put_archive` vào container QEMU, không vào guest.
+- Đăng nhập guest CirrOS: `cirros` / `gocubsgo`.
 
 ## 6. `monitoring.ids`
 
@@ -136,7 +160,8 @@ monitoring:
 
 Đã có: trùng tên (node/network/challenge/attack); interface trỏ network không tồn tại; IP ngoài
 subnet; IP trùng trong cùng network; tham chiếu node không tồn tại; attack phải từ node
-`attacker`; challenge `flag/check` thiếu khối tương ứng; IDS node phải `kind: ids`.
+`attacker`; challenge `flag/check` thiếu khối tương ứng; IDS node phải `kind: ids`; khối `vm` chỉ
+cho `kind: vm` và node VM không dùng `files`/`exec`/flag/check/traffic (§5.1).
 
 TODO(LAB) — xem `validator.py`: router nên có ≥ 2 interface; `route.via` phải nằm trong subnet
 của một interface; tổng memory ≤ 2.5g; `files[].src` tồn tại.
@@ -144,5 +169,6 @@ của một interface; tổng memory ≤ 2.5g; `files[].src` tồn tại.
 ## 11. Ví dụ
 
 - `topologies/examples/3-node-ping.yaml` — tối thiểu (checkpoint giữa kỳ v0.5-alpha)
+- `topologies/examples/vm-node.yaml` — 1 VM QEMU/KVM chung sandbox với container (A18)
 - `topologies/scenario-01-waf-sqli/topology.yaml` — 5 node, WAF + SQLi + IDS
 - `topologies/scenario-02-ospf-ids/topology.yaml` — 7 node, OSPF 3 router + SSH brute force + IDS

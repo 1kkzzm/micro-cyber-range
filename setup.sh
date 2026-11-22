@@ -76,7 +76,7 @@ ver_ge "$CV" "2.20" || c_err "Compose $CV < 2.20"
 c_ok "Compose $CV"
 
 [[ -f /sys/fs/cgroup/cgroup.controllers ]] && c_ok "cgroup v2" || c_warn "Không phải cgroup v2 — giới hạn CPU/RAM có thể sai"
-[[ -e /dev/kvm ]] && c_ok "KVM khả dụng" || c_warn "Không thấy /dev/kvm (chỉ cần nếu dùng node VM QEMU)"
+[[ -e /dev/kvm ]] && c_ok "KVM khả dụng" || c_warn "Không thấy /dev/kvm — node VM (kind: vm) sẽ chạy TCG, chậm hơn (VMware: bật Virtualize VT-x)"
 MEM_GB=$(awk '/MemTotal/ {printf "%.0f", $2/1024/1024}' /proc/meminfo)
 (( MEM_GB >= 8 )) && c_ok "RAM ${MEM_GB}GB" || c_warn "RAM ${MEM_GB}GB (< 8GB, khuyến nghị 16GB)"
 for t in curl openssl; do command -v "$t" >/dev/null || sudo apt-get install -y -qq "$t" >/dev/null; done
@@ -110,6 +110,8 @@ else
 fi
 # Worker chạy trong container không đọc được danh sách profile AppArmor của host -> truyền qua .env
 env_set ORCH_APPARMOR_PROFILE "$APPARMOR"
+# Node VM (kind: vm) dùng /dev/kvm nếu host có; worker trong container không tự thấy -> ghi vào .env
+if [[ -e /dev/kvm ]]; then env_set ORCH_VM_KVM 1; else env_set ORCH_VM_KVM 0; fi
 ADMIN_PW=$(grep ^CR_BOOTSTRAP_ADMIN_PASSWORD= .env | cut -d= -f2-)
 HTTP_PORT=$(grep ^CR_HTTP_PORT= .env | cut -d= -f2- || true)
 HTTP_PORT=${HTTP_PORT:-8080}
@@ -121,7 +123,7 @@ if (( BUILD )); then
   # trên VM: `apk add` đứng 2 giờ, không còn kết nối TCP nào).
   BUILD_TIMEOUT=${CR_BUILD_TIMEOUT:-900}
   FAILED=()
-  for img in router host server attacker traffic ids webapp waf; do
+  for img in router host server attacker traffic ids webapp waf vm; do
     ok=0
     for try in 1 2; do
       if timeout "$BUILD_TIMEOUT" ./images/build-all.sh "$img" >/dev/null 2>"/tmp/cr-build-$img.log"; then

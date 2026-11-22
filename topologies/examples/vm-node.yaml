@@ -1,0 +1,54 @@
+# Ví dụ node VM nhẹ (issue #91 / A18): 1 VM QEMU/KVM (guest CirrOS, kernel riêng) nằm chung
+# sandbox với container, nối qua router.
+#
+#   h1 (container, 10.0.1.10) ── lan1 ── r1 ── lan2 ── vm1 (VM QEMU, 10.0.2.20)
+#
+# Kiểm tra: crange exec <id> h1 -- ping -c3 10.0.2.20     (gói đi qua r1 tới kernel của guest)
+# Console VM:  docker exec -it cr-<sid6>-vm1 vm-console    (đăng nhập cirros / gocubsgo)
+# Cần image cyberrange/vm (./images/build-all.sh vm). Có /dev/kvm thì guest boot ~10 s, không có
+# thì chạy TCG (chậm hơn nhiều).
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: example-vm-node
+  title: "VM nhẹ (QEMU/KVM) chung sandbox với container"
+  description: Một host container ping tới một VM có kernel riêng qua router tĩnh.
+  difficulty: easy
+  estimatedMinutes: 10
+  tags: [vm, qemu, basic]
+
+defaults:
+  resources: { cpus: 0.25, memory: 64m, pids: 128 }
+
+networks:
+  - { name: lan1, subnet: 10.0.1.0/24 }
+  - { name: lan2, subnet: 10.0.2.0/24 }
+
+nodes:
+  - name: h1
+    kind: host
+    image: cyberrange/host:latest
+    interfaces:
+      - { name: eth1, network: lan1, ip: 10.0.1.10/24 }
+    routes:
+      - { dst: default, via: 10.0.1.1 }
+
+  - name: r1
+    kind: router
+    image: cyberrange/router:latest
+    resources: { cpus: 0.25, memory: 128m, pids: 256 }
+    interfaces:
+      - { name: eth1, network: lan1, ip: 10.0.1.1/24 }
+      - { name: eth2, network: lan2, ip: 10.0.2.1/24 }
+    console: { type: shell, shell: /usr/bin/vtysh }
+
+  - name: vm1
+    kind: vm
+    image: cyberrange/vm:latest
+    resources: { cpus: 1.0, memory: 64m, pids: 256 }  # container = vm.memory + 128m overhead
+    vm: { memory: 128m, vcpus: 1 }
+    interfaces:
+      - { name: eth1, network: lan2, ip: 10.0.2.20/24 }  # IP được gán TRONG guest
+    routes:
+      - { dst: default, via: 10.0.2.1 }                  # route cũng nằm trong guest
+    console: { type: shell, shell: vm-console }

@@ -11,6 +11,7 @@ Mọi container node đều:
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
 import tarfile
@@ -55,6 +56,8 @@ CAPS_BY_KIND: dict[NodeKind, list[str]] = {
     NodeKind.IDS: ["NET_RAW", "NET_ADMIN", "SYS_NICE"],
     NodeKind.TRAFFIC: ["NET_RAW"],
     NodeKind.DESKTOP: ["NET_RAW", "SETUID", "SETGID", "CHOWN"],
+    # QEMU wrapper: tạo tapN + tc mirred trong netns của chính nó. Guest không có cap gì trên host.
+    NodeKind.VM: ["NET_ADMIN"],
 }
 
 
@@ -130,24 +133,67 @@ def memory_to_bytes(mem: str) -> int:
     return int(float(mem[:-1]) * {"k": 1024, "m": 1024**2, "g": 1024**3}[unit])
 
 
+# Node VM (A18): container = QEMU + guest. Phần RAM ngoài guest (QEMU, page table, buffer) ~ 100 MB.
+VM_OVERHEAD = "128m"
+VM_SYSCTLS = {  # netns của container chỉ là "dây nối" ethN <-> tapN: không để nó phát IPv6 ra segment
+    "net.ipv6.conf.all.disable_ipv6": "1",
+    "net.ipv6.conf.default.disable_ipv6": "1",
+}
+_TRUE = {"1", "true", "yes", "on"}
+
+
+def resolve_kvm(explicit: bool | None = None) -> bool:
+    """Có gắn /dev/kvm cho node VM không (không có -> guest chạy TCG, chậm hơn nhiều).
+
+    ORCH_VM_KVM=1/0 để chỉ định — worker chạy trong container KHÔNG thấy /dev/kvm của host nên
+    setup.sh ghi biến này vào .env. Mặc định (CLI chạy trên host): kiểm tra /dev/kvm có tồn tại.
+    """
+    if explicit is not None:
+        return explicit
+    env = os.environ.get("ORCH_VM_KVM")
+    if env is not None and env.strip():
+        return env.strip().lower() in _TRUE
+    return Path("/dev/kvm").exists()
+
+
+def vm_environment(node: Node, kvm: bool) -> dict[str, str]:
+    """Biến môi trường cho images/vm/entrypoint.sh: mạng (IP/route cấu hình TRONG guest), RAM, accel."""
+    from ..topology.schema import VmSpec
+
+    spec = node.vm or VmSpec()
+    net = {
+        "interfaces": [{"name": i.name, "ip": i.ip} for i in node.interfaces],
+        "routes": [{"dst": r.dst, "via": r.via} for r in node.routes],
+    }
+    return {
+        "CR_VM_NET": json.dumps(net, separators=(",", ":")),
+        "CR_VM_MEMORY": spec.memory.upper(),
+        "CR_VM_VCPUS": str(spec.vcpus),
+        "CR_VM_ACCEL": "kvm" if kvm else "tcg",
+    }
+
+
 class DockerRuntime:
     def __init__(
         self,
         client=None,
         seccomp_profile: Path | None = None,
         apparmor_profile: str | None = None,
+        vm_kvm: bool | None = None,
     ) -> None:
         import docker
 
         self.client = client or docker.from_env()
         self.seccomp_profile = resolve_seccomp(seccomp_profile)
         self.apparmor_profile = resolve_apparmor(apparmor_profile)
+        self.vm_kvm = resolve_kvm(vm_kvm)
         # Đọc 1 lần: Docker API nhận NỘI DUNG JSON của profile (giống `docker run` CLI đọc file).
         self._seccomp_json = self.seccomp_profile.read_text() if self.seccomp_profile else None
         log.info(
-            "Node hardening: seccomp=%s apparmor=%s",
+            "Node hardening: seccomp=%s apparmor=%s | VM node: %s",
             self.seccomp_profile or "docker-default",
             self.apparmor_profile or "docker-default",
+            "kvm" if self.vm_kvm else "tcg (không có /dev/kvm)",
         )
 
     # ------------------------------------------------------------------ #
@@ -160,6 +206,20 @@ class DockerRuntime:
             security_opt.append(f"seccomp={self._seccomp_json}")
         if self.apparmor_profile:
             security_opt.append(f"apparmor={self.apparmor_profile}")
+        env = {**node.env, **extra_env}
+        mem = memory_to_bytes(resources.memory)
+        devices: list[str] = []
+        sysctls = ROUTER_SYSCTLS if node.kind == NodeKind.ROUTER else {}
+        if node.kind == NodeKind.VM:
+            from ..topology.schema import VmSpec
+
+            env.update(vm_environment(node, self.vm_kvm))
+            guest = memory_to_bytes((node.vm or VmSpec()).memory)
+            mem = max(mem, guest + memory_to_bytes(VM_OVERHEAD))
+            devices = ["/dev/net/tun:/dev/net/tun:rwm"]
+            if self.vm_kvm:
+                devices.append("/dev/kvm:/dev/kvm:rwm")
+            sysctls = VM_SYSCTLS
         return {
             "image": node.image,
             "name": naming.container_name(sandbox_id, node.name),
@@ -167,19 +227,20 @@ class DockerRuntime:
             "detach": True,
             "network_mode": "none",
             "labels": naming.labels(sandbox_id, node.name, node.kind.value),
-            "environment": {**node.env, **extra_env},
+            "environment": env,
             "cap_drop": ["ALL"],
             "cap_add": CAPS_BY_KIND[node.kind],
             "security_opt": security_opt,
-            "mem_limit": memory_to_bytes(resources.memory),
-            "memswap_limit": memory_to_bytes(resources.memory),  # cấm swap
+            "mem_limit": mem,
+            "memswap_limit": mem,  # cấm swap
+            "devices": devices,
             "nano_cpus": int(resources.cpus * 1e9),
             "pids_limit": resources.pids,
             # Node sinh viên dùng (router/host/server...) cần sửa config -> rootfs ghi được.
             "read_only": node.kind in READ_ONLY_TMPFS,
             "tmpfs": READ_ONLY_TMPFS.get(node.kind, {}),
             "init": True,  # tini làm PID 1 -> dọn zombie, stop nhanh
-            "sysctls": ROUTER_SYSCTLS if node.kind == NodeKind.ROUTER else {},
+            "sysctls": sysctls,
             "tty": True,
             "stdin_open": True,
         }

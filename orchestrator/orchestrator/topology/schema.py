@@ -41,6 +41,7 @@ class NodeKind(StrEnum):
     IDS = "ids"  # Suricata, nhận traffic mirror
     TRAFFIC = "traffic"  # benign traffic generator
     DESKTOP = "desktop"  # node có GUI (VNC) - tùy chọn, truy cập qua Guacamole
+    VM = "vm"  # VM nhẹ: QEMU/KVM chạy trong container (images/vm), guest có kernel riêng
 
 
 class ConsoleType(StrEnum):
@@ -73,6 +74,29 @@ class Resources(StrictModel):
     def _memory_fmt(cls, v: str) -> str:
         if not MEMORY_RE.match(v):
             raise ValueError("memory phải dạng <số><k|m|g>, ví dụ 128m")
+        return v.lower()
+
+
+VM_MAX_MEMORY = 512 * 1024**2  # ngân sách RAM: 1 VM guest <= 512 MB (docs/02 rủi ro A18)
+
+
+class VmSpec(StrictModel):
+    """Cấu hình guest của node `kind: vm` (QEMU). Container được cấp thêm phần overhead của QEMU."""
+
+    memory: str = "256m"  # RAM của guest
+    vcpus: int = Field(default=1, ge=1, le=2)
+
+    @field_validator("memory")
+    @classmethod
+    def _vm_memory(cls, v: str) -> str:
+        if not MEMORY_RE.match(v):
+            raise ValueError("vm.memory phải dạng <số><k|m|g>, ví dụ 256m")
+        unit = v[-1].lower()
+        size = float(v[:-1]) * {"k": 1024, "m": 1024**2, "g": 1024**3}[unit]
+        if size > VM_MAX_MEMORY:
+            raise ValueError("vm.memory tối đa 512m (ngân sách RAM của sandbox)")
+        if size < 64 * 1024**2:
+            raise ValueError("vm.memory tối thiểu 64m")
         return v.lower()
 
 
@@ -151,6 +175,7 @@ class Node(StrictModel):
     exec: list[str] = Field(default=[], description="Lệnh chạy sau khi network đã sẵn sàng")
     env: dict[str, str] = {}
     console: Console = Console()
+    vm: VmSpec | None = None  # chỉ cho kind=vm; None -> VmSpec() mặc định
     student_access: bool = True  # False = node ẩn khỏi student (vd: IDS, checker)
 
 

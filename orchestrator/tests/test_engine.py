@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SID = "abcdef12-0000-0000-0000-000000000000"
 THREE_NODE = ROOT / "topologies/examples/3-node-ping.yaml"
 OSPF_IDS = ROOT / "topologies/scenario-02-ospf-ids/topology.yaml"
+VM_NODE = ROOT / "topologies/examples/vm-node.yaml"
 
 
 # --------------------------------------------------------------------------- #
@@ -173,6 +174,23 @@ def test_provision_three_node_wires_everything():
     assert len(net.routes) == 2
     assert events[-1]["type"] == "provision.done"
     assert state.provision_seconds is not None
+
+
+def test_vm_node_is_l2_only_in_container():
+    """Node kind=vm (A18): ethN gắn bridge nhưng KHÔNG có IP, không có route trong netns container
+    (IP/route nằm trong guest, truyền qua CR_VM_NET); node khác giữ nguyên IP/route."""
+    orch, rt, net = make()
+    topo = load_topology(VM_NODE)
+    state = orch.provision(SID, topo, base_dir=VM_NODE.parent)
+
+    vm_veth = state.nodes["vm1"].interfaces["eth1"]
+    assert net.links[vm_veth]["bridge"] == state.networks["lan2"].bridge
+    assert net.links[vm_veth]["ip"] is None
+    assert "vm1:eth1" in state.networks["lan2"].members
+    vm_pid = state.nodes["vm1"].pid
+    assert all(pid != vm_pid for pid, _, _ in net.routes)
+    assert (state.nodes["h1"].pid, "default", "10.0.1.1") in net.routes
+    assert net.links[state.nodes["h1"].interfaces["eth1"]]["ip"] == "10.0.1.10/24"
 
 
 def test_ids_interface_is_not_bridged():
