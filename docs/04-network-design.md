@@ -57,7 +57,119 @@ nên kiểm tra trùng `sid6` khi tạo sandbox để chắc chắn.
 | 9 | Exec post-start | `exec_run` (vd `frrinit.sh restart`) | |
 | 10 | IDS mirror | `tc qdisc ingress` + `matchall` + `mirred mirror` | |
 
-Lệnh `ip` tương đương để debug tay: xem docstring `network/linux_bridge.py`.
+Lệnh `ip` tương đương để debug tay: xem docstring `network/linux_bridge.py` và §3.1 bên dưới.
+
+### 3.1 PoC bằng lệnh `ip` (issue #27)
+
+Trước khi đọc code netlink, nên tự tay nối 2 container bằng lệnh `ip` một lần. Script
+[`scripts/poc_veth_bridge.sh`](../scripts/poc_veth_bridge.sh) làm toàn bộ các bước dưới đây, in
+từng lệnh trước khi chạy, tái hiện lỗi `FORWARD DROP` rồi sửa, và **tự dọn sạch khi thoát**
+(`trap`, kể cả khi Ctrl-C). Chạy lại bao nhiêu lần cũng được (idempotent).
+
+```bash
+sudo scripts/poc_veth_bridge.sh            # IMAGE=alpine:3.21 mặc định
+sudo POC_KEEP=1 scripts/poc_veth_bridge.sh # giữ lại tài nguyên để soi tay; chạy lại để dọn
+```
+
+Tên tài nguyên cố ý **nằm ngoài** namespace của orchestrator (`pocbr0`, `pocv0a/b`, `poc-a/b`
+thay vì `cb*`/`cv*`/`cr-*`) để không đụng sandbox thật và không bị `crange cleanup` xóa nhầm.
+
+```
+  poc-a (eth1 10.99.0.1/24) ── pocv0a ─┐
+                                       ├── pocbr0 (bridge, KHÔNG IP, STP tắt)
+  poc-b (eth1 10.99.0.2/24) ── pocv0b ─┘
+```
+
+**Bước 1 — container không có mạng, lấy PID.** `--network none` → netns của container chỉ có
+`lo`. PID trên host là "chìa khóa" vào netns: `/proc/<PID>/ns/net`.
+
+```bash
+docker run -d --rm --name poc-a --network none alpine:3.21 sleep infinity
+docker run -d --rm --name poc-b --network none alpine:3.21 sleep infinity
+PID_A=$(docker inspect -f '{{.State.Pid}}' poc-a)
+PID_B=$(docker inspect -f '{{.State.Pid}}' poc-b)
+nsenter -t $PID_A -n ip -br link          # chỉ có lo
+```
+
+**Bước 2 — bridge thuần L2.** `stp_state 0` + `forward_delay 0`: port chuyển sang `forwarding` ngay
+(STP bật thì phải chờ ~30 s). `mcast_snooping 0`: flood multicast để OSPF hello tới được neighbor.
+Tắt IPv6 **trước** khi `up` để kernel không kịp gán `fe80::` (xem §9 "IPv6 link-local"); không
+gán IPv4 → host không có hiện diện L3 trong segment.
+
+```bash
+ip link add pocbr0 type bridge stp_state 0 forward_delay 0 mcast_snooping 0
+echo 1 > /proc/sys/net/ipv6/conf/pocbr0/disable_ipv6
+ip link set pocbr0 up
+```
+
+**Bước 3 — veth pair, đầu host gắn vào bridge.** Đầu peer đặt tên tạm (`poct0a`), không đặt thẳng
+`eth1` vì host có thể đã có `eth1` → trùng tên trong host netns.
+
+```bash
+ip link add pocv0a type veth peer name poct0a
+echo 1 > /proc/sys/net/ipv6/conf/pocv0a/disable_ipv6
+ip link set pocv0a master pocbr0 up
+# lặp lại cho pocv0b / poct0b
+```
+
+**Bước 4 — đẩy peer vào netns container, rename, gán IP, up.** `ip link set ... netns <PID>` chuyển
+interface sang netns của process đó; `nsenter -t <PID> -n` chạy lệnh `ip` của host bên trong netns
+ấy (container không cần có `iproute2` hay `CAP_NET_ADMIN`). Đổi tên chỉ làm được khi link DOWN —
+peer vừa chuyển netns luôn DOWN.
+
+```bash
+ip link set poct0a netns $PID_A
+nsenter -t $PID_A -n ip link set poct0a name eth1
+nsenter -t $PID_A -n ip addr add 10.99.0.1/24 dev eth1
+nsenter -t $PID_A -n ip link set eth1 up
+# lặp lại cho poct0b -> $PID_B, 10.99.0.2/24
+bridge link show master pocbr0          # 2 port, state forwarding
+```
+
+**Bước 5 — ping thất bại dù cấu hình đúng.**
+
+```bash
+docker exec poc-a ping -c2 -W1 10.99.0.2      # 100% packet loss
+```
+
+Nguyên nhân là `br_netfilter` (chi tiết §5): Docker nạp module này và
+`net.bridge.bridge-nf-call-iptables = 1`, nên **gói IPv4 đi giữa 2 port của cùng một bridge cũng bị
+đưa qua chain `FORWARD`** của iptables (với `-i pocbr0 -o pocbr0`). Docker đặt `-P FORWARD DROP`
+và không có rule nào ACCEPT bridge của ta → gói rơi xuống policy DROP. ARP không phải IPv4 nên vẫn
+qua (`ip neigh` của `poc-a` có MAC của `poc-b`), chỉ ICMP bị chặn. Bridge không có IP nên đây
+**không phải routing** — chỉ là hook netfilter trên đường forward L2. Kiểm chứng:
+
+```bash
+lsmod | grep br_netfilter
+sysctl net.bridge.bridge-nf-call-iptables     # = 1
+iptables -S FORWARD | head -1                 # -P FORWARD DROP
+iptables -L FORWARD -n -v | head -1           # bộ đếm "policy DROP N packets" tăng sau khi ping
+```
+
+**Bước 6 — sửa.** Cho phép traffic **vào và ra cùng một bridge** trong `DOCKER-USER` (chain Docker
+dành cho người dùng, được gọi đầu tiên trong `FORWARD` và Docker không ghi đè):
+
+```bash
+iptables -I DOCKER-USER 1 -i pocbr0 -o pocbr0 -j ACCEPT
+docker exec poc-a ping -c2 -W1 10.99.0.2      # 0% packet loss
+```
+
+Orchestrator làm đúng việc này nhưng gom vào chain riêng `CR-FORWARD` (một rule ACCEPT cho mỗi
+bridge `cb*` + đuôi DROP cho mọi traffic khác từ/đến `cb*`) — xem §5 và `network/firewall.py`.
+Vì vậy **sandbox thật không có rule `CR-FORWARD` thì ping trong cùng segment cũng fail y như bước 5**.
+
+**Bước 7 — dọn.** Xóa đầu host của veth là đủ (kernel xóa luôn đầu peer); container bị xóa thì
+netns mất, peer cũng mất theo.
+
+```bash
+iptables -D DOCKER-USER -i pocbr0 -o pocbr0 -j ACCEPT
+ip link del pocv0a; ip link del pocv0b; ip link del pocbr0
+docker rm -f poc-a poc-b
+```
+
+Bảng ánh xạ PoC → code: bước 2 = `LinuxBridgeDriver.create_segment`, bước 3–4 = `attach`
+(`IFLA_NET_NS_PID` + `IPRoute(netns=/proc/<pid>/ns/net)` thay cho `nsenter`), bước 6 =
+`firewall.allow_bridge`, bước 7 = `delete_link`/`delete_segment` + `firewall.revoke_bridge`.
 
 ## 4. IP addressing
 
