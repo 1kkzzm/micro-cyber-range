@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { SandboxEvent, TopologyGraph } from "../api/types";
 
 export type ProvisionPhase = "idle" | "running" | "done" | "failed";
@@ -30,6 +30,7 @@ export interface SandboxSyncState {
 }
 
 const MAX_LOG_ENTRIES = 100;
+export const MAX_PENDING_NODE_EVENTS = 500;
 
 /** Khởi tạo / reset toàn bộ state đồng bộ cho một sandboxId mới. */
 export function resetForSandbox(sandboxId: string): SandboxSyncState {
@@ -127,7 +128,14 @@ export function applySandboxEvent(
       statuses = { ...state.statuses, [event.node]: event.status };
       const tsMs = Number.isFinite(parsedTs) ? parsedTs : nowMs;
       if (state.awaitingSnapshot) {
-        pendingNodeEvents = [...state.pendingNodeEvents, { node: event.node, status: event.status, tsMs }];
+        const nextPending = [
+          ...state.pendingNodeEvents,
+          { node: event.node, status: event.status, tsMs },
+        ];
+        pendingNodeEvents =
+          nextPending.length > MAX_PENDING_NODE_EVENTS
+            ? nextPending.slice(-MAX_PENDING_NODE_EVENTS)
+            : nextPending;
       }
       break;
     }
@@ -182,8 +190,11 @@ function syncReducer(state: SandboxSyncState, action: SyncAction): SandboxSyncSt
 /** Hook quản lý đồng bộ snapshot REST + luồng event WS cho một sandbox. */
 export function useSandboxSync(sandboxId: string) {
   const [state, dispatch] = useReducer(syncReducer, sandboxId, resetForSandbox);
+  const prevSandboxIdRef = useRef(sandboxId);
 
   useEffect(() => {
+    if (prevSandboxIdRef.current === sandboxId) return;
+    prevSandboxIdRef.current = sandboxId;
     dispatch({ type: "reset", sandboxId });
   }, [sandboxId]);
 

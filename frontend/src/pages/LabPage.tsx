@@ -41,10 +41,12 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
     void navigate("/login");
   }, [navigate]);
 
+  const { refetch: refetchTopo } = topo;
+
   const onWsOpen = useCallback(() => {
     markRequested();
-    void topo.refetch?.();
-  }, [markRequested, topo]);
+    void refetchTopo?.();
+  }, [markRequested, refetchTopo]);
 
   // Thứ tự subscribe trước -> lấy lại snapshot REST khi WS mở / reconnect để không lỡ event.
   useSandboxEvents(sandboxId, handleEvent, { onOpen: onWsOpen, onAuthExpired });

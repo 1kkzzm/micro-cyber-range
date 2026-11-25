@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SandboxEvent, TopologyGraph } from "../api/types";
 import {
+  MAX_PENDING_NODE_EVENTS,
   applySandboxEvent,
   markSnapshotRequested,
   reconcileSnapshot,
@@ -233,6 +234,35 @@ describe("sandboxSync unit", () => {
     expect(reset.log).toEqual([]);
     expect(reset.pendingNodeEvents).toEqual([]);
     expect(reset.destroyed).toBe(false);
+  });
+
+  it("giới hạn pendingNodeEvents tối đa MAX_PENDING_NODE_EVENTS và vẫn reconcile trạng thái mới nhất", () => {
+    let state = resetForSandbox("sb-1");
+    state = markSnapshotRequested(state, 1_000);
+
+    for (let i = 0; i < 520; i++) {
+      const status = i === 519 ? "stopped" : i % 2 === 0 ? "running" : "pending";
+      state = applySandboxEvent(
+        state,
+        {
+          type: "node.status",
+          node: "r1",
+          status,
+          ts: new Date(1_000 + i).toISOString(),
+        },
+        1_000 + i,
+      );
+    }
+
+    expect(state.pendingNodeEvents).toHaveLength(MAX_PENDING_NODE_EVENTS);
+    expect(state.pendingNodeEvents[0].tsMs).toBe(1_020);
+    expect(state.pendingNodeEvents[MAX_PENDING_NODE_EVENTS - 1].status).toBe("stopped");
+
+    state = reconcileSnapshot(state, makeGraph("sb-1", { r1: "running", h1: "running" }), { seq: 1 });
+    expect(state.statuses.r1).toBe("stopped");
+    expect(state.statuses.h1).toBe("running");
+    expect(state.awaitingSnapshot).toBe(false);
+    expect(state.pendingNodeEvents).toHaveLength(0);
   });
 });
 
