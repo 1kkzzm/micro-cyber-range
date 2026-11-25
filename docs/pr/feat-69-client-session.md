@@ -40,7 +40,7 @@ CI cục bộ: lint, test (59 backend, coverage 89%; 13 orchestrator; 15 fronten
 
 **Qua Nginx** (`curl` trong VM): `set-cookie: cr_refresh=<jwt>; HttpOnly; Max-Age=604800; Path=/api/v1/auth; SameSite=strict`.
 
-**Trình duyệt thật** (built-in browser của Claude desktop, mở `http://localhost:18080` qua SSH tunnel tới Nginx trong VM; tài khoản thử `c12test` tạo riêng cho lần kiểm chứng):
+**Trình duyệt thật** (trình duyệt tích hợp, mở `http://localhost:18080` qua SSH tunnel tới Nginx trong VM; tài khoản thử `c12test` tạo riêng cho lần kiểm chứng):
 
 | Bước | Kết quả |
 |---|---|
