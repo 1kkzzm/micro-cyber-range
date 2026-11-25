@@ -11,6 +11,7 @@ và refresh token cũ chưa hết hạn dùng lại được thêm một lần. 
 
 from __future__ import annotations
 
+import math
 import time
 from typing import Any
 
@@ -24,10 +25,19 @@ async def mark_used(payload: dict[str, Any]) -> bool:
 
     Raises `redis.exceptions.RedisError` khi Redis lỗi (route trả 503).
     """
-    ttl = int(payload["exp"] - time.time())
-    if ttl <= 0:  # PyJWT đã chặn token hết hạn; giữ phòng trường hợp đồng hồ lệch
+    jti = payload.get("jti")
+    exp = payload.get("exp")
+    if (
+        not isinstance(jti, str)
+        or not jti
+        or not isinstance(exp, int | float)
+        or isinstance(exp, bool)
+    ):
         return False
-    created = await event_bus.get_async_redis().set(
-        KEY_PREFIX + payload["jti"], "1", ex=ttl, nx=True
-    )
+    remaining = float(exp) - time.time()
+    if remaining <= 0:  # PyJWT đã chặn token hết hạn; giữ phòng trường hợp đồng hồ lệch
+        return False
+    # Làm tròn lên tối thiểu 1s để token còn < 1s vẫn được ghi vào Redis thay vì int(...) == 0.
+    ttl = max(1, math.ceil(remaining))
+    created = await event_bus.get_async_redis().set(KEY_PREFIX + jti, "1", ex=ttl, nx=True)
     return bool(created)

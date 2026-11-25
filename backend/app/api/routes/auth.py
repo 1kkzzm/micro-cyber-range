@@ -24,7 +24,10 @@ def _client_ip(request: Request) -> str:
     """IP client: Nginx đặt X-Forwarded-For; gọi thẳng API (dev) thì lấy IP kết nối."""
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        # Nginx nối $remote_addr vào cuối chuỗi; lấy phần tử cuối để tránh client giả mạo đầu chuỗi.
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if parts:
+            return parts[-1]
     return request.client.host if request.client else ""
 
 
@@ -73,7 +76,13 @@ async def refresh(body: RefreshRequest, db: DbSession) -> TokenPair:
         user = await db.get(User, uuid.UUID(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token không hợp lệ") from exc
-    if "jti" not in payload or "exp" not in payload:  # cần cả hai để đánh dấu đã dùng
+    # Kiểm tra chặt kiểu jti và exp trước khi đưa vào tính TTL / khóa Redis.
+    if (
+        not isinstance(payload.get("jti"), str)
+        or not payload["jti"]
+        or not isinstance(payload.get("exp"), int | float)
+        or isinstance(payload.get("exp"), bool)
+    ):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token không hợp lệ")
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Tài khoản không khả dụng")

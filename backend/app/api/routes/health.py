@@ -26,9 +26,12 @@ CHECK_TIMEOUT_SECONDS = 2.0
 
 def docker_ping() -> bool:
     """Ping Docker Engine qua `DOCKER_HOST` (docker-socket-proxy trong compose). Hàm đồng bộ."""
-    client = docker.from_env(timeout=int(CHECK_TIMEOUT_SECONDS))
+    # Không ép int() vì CHECK_TIMEOUT_SECONDS < 1 sẽ bị cắt thành 0 (tắt timeout).
+    client = docker.from_env(timeout=CHECK_TIMEOUT_SECONDS)
     try:
-        return client.ping()
+        if not client.ping():
+            raise RuntimeError("docker ping trả về False")
+        return True
     finally:
         client.close()
 

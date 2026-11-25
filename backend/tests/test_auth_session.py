@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import time
+import uuid
 
 import pytest
 from httpx import AsyncClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.api.routes import health
-from app.services import event_bus
+from app.services import event_bus, refresh_tokens
 from tests.conftest import PASSWORD
 
 
@@ -145,3 +147,38 @@ async def test_audit_limit_bounds(client: AsyncClient, admin_headers, limit, cod
     assert r.status_code == code
     if code == 200:
         assert len(r.json()) <= limit
+
+
+async def test_refresh_subsecond_remaining_ttl_still_marks_used():
+    payload = {"jti": f"subsec-{uuid.uuid4().hex}", "exp": time.time() + 0.3}
+    assert await refresh_tokens.mark_used(payload) is True
+    assert await refresh_tokens.mark_used(payload) is False
+
+
+async def test_docker_ping_false_makes_ready_503(client: AsyncClient, monkeypatch):
+    class _FakeDockerClient:
+        def ping(self) -> bool:
+            return False
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(health.docker, "from_env", lambda **kwargs: _FakeDockerClient())
+    r = await client.get("/api/v1/health/ready")
+    assert r.status_code == 503
+    assert r.json()["docker"] == "error"
+
+
+async def test_login_audit_uses_proxy_appended_ip_not_spoofed_xff(
+    client: AsyncClient, admin_headers
+):
+    r = await client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin", "password": PASSWORD},
+        headers={"X-Forwarded-For": "1.2.3.4, 10.0.0.9"},
+    )
+    assert r.status_code == 200
+    audit_res = await client.get("/api/v1/admin/audit", headers=admin_headers)
+    assert audit_res.status_code == 200
+    login_rows = [row for row in audit_res.json() if row["action"] == "auth.login"]
+    assert login_rows[0]["detail"]["ip"] == "10.0.0.9"
