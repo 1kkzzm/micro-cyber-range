@@ -40,3 +40,14 @@ Mọi ca bị từ chối đều không ghi `terminal.open` giả và không ch�
 **Hạn chế hiện tại & đề xuất cho B.**
 - Route hiện đọc trực tiếp `Scenario.topology_yaml` tại thời điểm mở terminal. Nếu instructor sửa `Scenario.topology_yaml` (thay đổi hoặc xóa node, đổi `console.shell`/`console.user`) trong lúc sandbox đang chạy, phiên terminal mở sau đó sẽ thấy bản YAML mới chứ không phải cấu hình lúc provision.
 - **Đề xuất cho B (B7/B8):** lưu snapshot `topology_yaml` (hoặc cấu hình `console` đã phân giải của từng node) vào `Sandbox` / `SandboxNode` tại thời điểm provision để sandbox chạy độc lập với các chỉnh sửa sau đó trên `Scenario`.
+
+## Kiểm chứng stack thật (VM Ubuntu 24.04, sau rebase lên `main` `fe551e6`)
+
+Build và chạy stack Docker Compose (`docker compose build api web && docker compose up -d api web docker-proxy redis postgres`), `/api/v1/health/ready` trả `200`: `{"status":"ready","db":"ok","redis":"ok","docker":"ok"}`.
+
+- **ACL `docker-proxy` (`scripts/probe_docker_proxy.py` với `cr-abc123-h1` `--init`)**: 22/22 dòng **OK**, `SỐ DÒNG SAI: 0`, `CREATED_ID: -` (cả `HEAD /containers/json`, `POST /v1.45/containers/.../../../containers/json`, `POST /v../containers/.../exec` đều bị chặn 403).
+- **Terminal thật qua Nginx (`~/c-tools/verify_c5.py`)**: echo/unicode, `TERM=xterm-256color`, resize `100x30`, dán JSON dạng binary, `exit` đóng `1000`, `vim` ghi file đều pass; `round-trip 1 phím (100 mẫu): p50=1.88ms p95=4.05ms`; sau khi đóng tab `top` được thu dọn sạch không còn zombie (`0` process `Z`) nhờ `--init` (tini).
+- **Kiểm tra live các ca C6 qua Nginx (`ws://localhost:8080`)**:
+  - Node `status="stopped"` → server đóng với mã `4409`.
+  - Node có `console: { type: none }` → server đóng với mã `4404`.
+  - Node không tồn tại → server đóng với mã `4404`.
