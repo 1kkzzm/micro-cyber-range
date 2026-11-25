@@ -15,11 +15,16 @@ Closes #65 (C8: Terminal nhiều tab, reconnect có backoff & cleanup)
 
 ## Kiểm chứng
 
-Chạy trong `/tmp/wt-c8/frontend`:
+Chạy toàn bộ CI chuẩn repo bằng `bash ~/c-tools/ci.sh` (`make lint`, `make test`, `cd frontend && npm run build`, `make openapi`, `npm run gen:api`):
 
-- `npm run lint` (`eslint .`): **PASS** (0 lỗi, 0 cảnh báo).
-- `npm test -- --run` (`vitest --run`): **3 files passed, 16 tests passed** (`components.test.tsx`: 4, `systemPage.test.tsx`: 3, `terminalReconnect.test.tsx`: 9) trong 3.05s.
-- `npm run build` (`tsc --noEmit && vite build`): **PASS** (built in 3.04s).
+- `make lint` (ruff + eslint): **PASS** (0 lỗi, 0 cảnh báo).
+- `make test`:
+  - Backend pytest: **98 passed** (89% coverage).
+  - Orchestrator pytest: **71 passed**.
+  - Frontend Vitest: **3 files passed, 16 tests passed** (`components.test.tsx`: 4, `systemPage.test.tsx`: 3, `terminalReconnect.test.tsx`: 9).
+- `cd frontend && npm run build` (`tsc --noEmit && vite build`): **PASS**.
+- `make openapi` & `npm run gen:api`: **PASS** (schema sạch, không diff).
+- *Lưu ý:* Phase 2 sẽ chạy lại toàn bộ CI để xác minh sau chỉnh sửa doc này.
 
 ## Giải thích
 
