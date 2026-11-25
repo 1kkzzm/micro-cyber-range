@@ -80,3 +80,17 @@ CI cục bộ: lint, test (59 backend, coverage 89%; 13 orchestrator; 15 fronten
 **`retry: false` khi đăng nhập.** Sai mật khẩu trả 401. Nếu không chặn, `api()` sẽ coi đó là token hết hạn và gọi refresh vô ích.
 
 **`/auth/me` lỗi.** Bản cũ kẹt ở "Đang tải…" mãi mãi. Giờ hiện lỗi kèm nút thử lại (`me.refetch()`). Nếu `/auth/me` trả 401 thì `api()` đã tự refresh; refresh cũng thất bại thì phiên bị xóa và chuyển về `/login`.
+
+## Cập nhật sau review
+
+Khắc phục vấn đề B7 phát hiện khi review:
+
+- **`frontend/src/api/client.ts` (`doRefresh`)**: bọc `await res.json()` trong `try/catch` trả về `"unavailable"` và kiểm tra `access_token` là chuỗi không rỗng trước khi gọi `setAccessToken`, tránh kẹt `"Đang tải…"` khi proxy/server trả 200 kèm HTML hoặc body lỗi.
+- **`frontend/src/components/layout/RequireRole.tsx`**: siết điều kiện `useEffect` thành `if (boot !== "pending" || accessToken || started.current) return;` để không gọi `/auth/refresh` thừa khi `clear()` được gọi sau khi đã đăng nhập (`boot === "ok"`).
+- **`frontend/src/components/layout/AppLayout.tsx` & `frontend/src/pages/LoginPage.tsx`**: gọi `queryClient.clear()` khi đăng xuất và sau khi đăng nhập thành công để xóa sạch cache React Query của phiên/người dùng cũ.
+- **`frontend/src/__tests__/session.test.tsx`**: bổ sung 3 test cho các ca trên (refresh trả 200 không phải JSON, `clear()` sau khi đã đăng nhập không gọi `/auth/refresh`, bấm đăng xuất xóa cache React Query).
+
+**Kiểm chứng lại sau sửa:**
+- `npm run lint`: PASS (`eslint .`).
+- `npm test -- --run`: 2 files passed, 18 tests passed (`components.test.tsx`: 5, `session.test.tsx`: 13).
+- `npm run build`: PASS (`tsc --noEmit && vite build`).
