@@ -8,9 +8,9 @@ Refs #66 (C9: Graph realtime & tiến độ provision — phần frontend không
 
 | File | Nội dung |
 |---|---|
-| `frontend/src/lib/sandboxSync.ts` (mới) | Module trạng thái thuần (`resetForSandbox`, `markSnapshotRequested`, `reconcileSnapshot`, `applySandboxEvent`) và hook `useSandboxSync(sandboxId)`: quản lý `statuses`, `provision`, `log` (tối đa 100 event), `destroyed`, `lastEventLatencyMs`, và hàng đợi `pendingNodeEvents` gắn `snapshotSeq` để chống ghi đè khi snapshot REST trả chậm |
-| `frontend/src/pages/LabPage.tsx` | Dùng `useSandboxSync(sandboxId)` trong `LabWorkspace`: kích hoạt `markRequested()` + `topo.refetch?.()` trong `useSandboxEvents(..., { onOpen })` (cả lần mở đầu và sau reconnect), hợp nhất `topo.data` qua `reconcile`, hiển thị `ProvisionBanner` (`running`/`done`/`failed`/`destroyed`), truyền live status `sync.statuses[selectedNode.id] ?? selectedNode.status` vào `<NodePanel />` và `<WebTerminal />`, hiển thị độ trễ event ở thẻ Sự kiện |
-| `frontend/src/__tests__/realtimeGraph.test.tsx` (mới) | 7 test Vitest (2 unit cho `sandboxSync`, 5 tích hợp `LabPage`): snapshot chậm không ghi đè event `node.status` mới hơn, reconnect WS gọi lại `refetch`, đổi `sandboxId` xóa state cũ và bỏ qua snapshot muộn mang `sandbox_id` cũ, tiến độ `provision.step` → `done`/`failed`, và `NodePanel` cập nhật badge tức thời |
+| `frontend/src/lib/sandboxSync.ts` (mới) | Module trạng thái thuần (`resetForSandbox`, `markSnapshotRequested`, `reconcileSnapshot`, `applySandboxEvent`) và hook `useSandboxSync(sandboxId)` (dùng `prevSandboxIdRef` bỏ qua dispatch reset dư ở lần mount đầu): quản lý `statuses`, `provision`, `log` (tối đa 100 event), `destroyed`, `lastEventLatencyMs`, và hàng đợi `pendingNodeEvents` (giới hạn `MAX_PENDING_NODE_EVENTS = 500`) gắn `snapshotSeq` để chống ghi đè khi snapshot REST trả chậm |
+| `frontend/src/pages/LabPage.tsx` | Dùng `useSandboxSync(sandboxId)` trong `LabWorkspace`: tách `const { refetch: refetchTopo } = topo` để ổn định dependency của `onWsOpen`, kích hoạt `markRequested()` + `refetchTopo?.()` trong `useSandboxEvents(..., { onOpen })` (cả lần mở đầu và sau reconnect), hợp nhất `topo.data` qua `reconcile`, hiển thị `ProvisionBanner` (`running`/`done`/`failed`/`destroyed`), truyền live status `sync.statuses[selectedNode.id] ?? selectedNode.status` vào `<NodePanel />` và `<WebTerminal />`, hiển thị độ trễ event ở thẻ Sự kiện |
+| `frontend/src/__tests__/realtimeGraph.test.tsx` (mới) | 8 test Vitest (3 unit cho `sandboxSync` gồm test cap `MAX_PENDING_NODE_EVENTS = 500`, 5 tích hợp `LabPage`): snapshot chậm không ghi đè event `node.status` mới hơn, reconnect WS gọi lại `refetch`, đổi `sandboxId` xóa state cũ và bỏ qua snapshot muộn mang `sandbox_id` cũ, tiến độ `provision.step` → `done`/`failed`, và `NodePanel` cập nhật badge tức thời |
 
 ## Phạm vi đã làm vs phần chờ B12
 
@@ -25,11 +25,12 @@ Refs #66 (C9: Graph realtime & tiến độ provision — phần frontend không
 
 ## Kiểm chứng
 
-Chạy trong `/tmp/wt-c9/frontend`:
+Chạy kiểm chứng frontend sau chỉnh sửa và đối chiếu với CI chuẩn repo (`bash ~/c-tools/ci.sh`):
 
 - `npm run lint` (`eslint .`): **PASS** (0 lỗi, 0 cảnh báo).
-- `npm test -- --run` (`vitest --run`): **4 files passed, 23 tests passed** (`systemPage.test.tsx`: 3, `realtimeGraph.test.tsx`: 7, `terminalReconnect.test.tsx`: 9, `components.test.tsx`: 4) trong 4.62s.
-- `npm run build` (`tsc --noEmit && vite build`): **PASS** (built in 1.78s).
+- `npm test -- --run` (`vitest --run`): **4 files passed, 24 tests passed** (`systemPage.test.tsx`: 3, `realtimeGraph.test.tsx`: 8, `terminalReconnect.test.tsx`: 9, `components.test.tsx`: 4) trong 2.60s.
+- `npm run build` (`tsc --noEmit && vite build`): **PASS** (built in 790ms).
+- Backend pytest (`98 passed`, 89% coverage), Orchestrator pytest (`71 passed`), `make openapi` & `npm run gen:api` sẽ được chạy lại xác minh trong full CI (`bash ~/c-tools/ci.sh`).
 
 ## Giải thích
 
