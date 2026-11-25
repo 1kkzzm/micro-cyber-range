@@ -36,7 +36,14 @@ async function doRefresh(): Promise<RefreshResult> {
     return "unauthorized";
   }
   if (!res.ok) return "unavailable";
-  const t: AccessToken = await res.json();
+  let t: Partial<AccessToken> | null;
+  try {
+    t = (await res.json()) as Partial<AccessToken> | null;
+  } catch {
+    // Proxy/server có thể trả 200 kèm HTML hoặc body rỗng; tránh reject làm RequireRole kẹt.
+    return "unavailable";
+  }
+  if (!t || typeof t.access_token !== "string" || !t.access_token) return "unavailable";
   useAuth.getState().setAccessToken(t.access_token);
   return "ok";
 }

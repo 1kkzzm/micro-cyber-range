@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Network } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
@@ -13,6 +14,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const { setAccessToken, setUser } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -26,6 +28,8 @@ export default function LoginPage() {
         retry: false,
       });
       setAccessToken(t.access_token); // refresh token đã nằm trong cookie HttpOnly
+      // Xóa sạch cache còn sót từ phiên/user cũ trước khi nạp dữ liệu mới.
+      queryClient.clear();
       setUser(await api<User>("/auth/me"));
       navigate("/");
     } catch (err) {

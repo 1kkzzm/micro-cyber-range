@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   BookOpen,
@@ -31,6 +32,7 @@ const NAV: { to: string; label: string; icon: typeof Network; roles?: Role[] }[]
 export default function AppLayout() {
   const user = useAuth((s) => s.user);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   return (
     <div className="flex h-screen">
       <aside className="flex w-56 flex-col border-r border-slate-800 bg-slate-900/60">
@@ -61,6 +63,8 @@ export default function AppLayout() {
             className="btn-ghost mt-2 w-full justify-center"
             onClick={async () => {
               await logout();
+              // Xóa cache phiên cũ để không lộ dữ liệu nếu người khác đăng nhập lại trên cùng tab.
+              queryClient.clear();
               navigate("/login");
             }}
           >

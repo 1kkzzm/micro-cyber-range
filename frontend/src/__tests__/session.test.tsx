@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
 import type { User } from "../api/types";
+import AppLayout from "../components/layout/AppLayout";
 import RequireRole from "../components/layout/RequireRole";
 import { useAuth } from "../store/auth";
 
@@ -155,5 +156,60 @@ describe("RequireRole", () => {
     renderGuard();
     expect(await screen.findByText("Thử lại")).toBeInTheDocument();
     expect(screen.queryByText("Đang tải…")).not.toBeInTheDocument();
+  });
+
+  it("refresh trả 200 nhưng body không phải JSON thì hiện 'Thử lại', không kẹt 'Đang tải…'", async () => {
+    routes["/auth/refresh"] = () => new Response("<html>bad</html>", { status: 200 });
+    renderGuard();
+    expect(await screen.findByText("Thử lại")).toBeInTheDocument();
+    expect(screen.queryByText("Đang tải…")).not.toBeInTheDocument();
+  });
+
+  it("đang đăng nhập mà clear() phiên thì về /login và không gọi /auth/refresh", async () => {
+    useAuth.getState().setAccessToken("t");
+    useAuth.getState().setUser(student);
+    renderGuard();
+    expect(await screen.findByText("NỘI DUNG BẢO VỆ")).toBeInTheDocument();
+
+    act(() => {
+      useAuth.getState().clear();
+    });
+
+    expect(await screen.findByText("TRANG LOGIN")).toBeInTheDocument();
+    expect(calls.filter((c) => c === "/auth/refresh")).toHaveLength(0);
+  });
+});
+
+describe("AppLayout đăng xuất", () => {
+  it("bấm đăng xuất gọi POST /auth/logout và xóa sạch cache React Query", async () => {
+    useAuth.getState().setAccessToken("t");
+    useAuth.getState().setUser(student);
+    let logoutMethod = "";
+    routes["/auth/logout"] = (init) => {
+      logoutMethod = init.method ?? "";
+      return new Response(null, { status: 204 });
+    };
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(["scenarios"], [{ id: "s1", title: "Lab cũ" }]);
+
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/"]}>
+          <Routes>
+            <Route path="/login" element={<div>TRANG LOGIN</div>} />
+            <Route element={<AppLayout />}>
+              <Route path="/" element={<div>DASHBOARD</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Đăng xuất/ }));
+    expect(await screen.findByText("TRANG LOGIN")).toBeInTheDocument();
+    expect(calls).toContain("/auth/logout");
+    expect(logoutMethod).toBe("POST");
+    expect(qc.getQueryData(["scenarios"])).toBeUndefined();
   });
 });

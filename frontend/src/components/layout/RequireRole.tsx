@@ -34,10 +34,11 @@ export default function RequireRole({ roles }: { roles?: Role[] }) {
   const me = useMe(!!accessToken && !user);
 
   useEffect(() => {
-    if (accessToken || started.current) return;
+    // Chỉ refresh khi mới khởi động (boot === "pending"); tránh gọi lặp khi logout hoặc clear().
+    if (boot !== "pending" || accessToken || started.current) return;
     started.current = true;
     void refreshSession().then(setBoot);
-  }, [accessToken]);
+  }, [accessToken, boot]);
 
   useEffect(() => {
     if (me.data) setUser(me.data);
