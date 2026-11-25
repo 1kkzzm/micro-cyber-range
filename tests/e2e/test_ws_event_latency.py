@@ -53,23 +53,25 @@ async def _measure() -> list[float]:
     redis = aioredis.from_url(os.environ.get("CR_REDIS_URL", "redis://127.0.0.1:6379/0"))
 
     samples: list[float] = []
-    async with websockets.connect(ws_url) as ws:
-        # Chờ server subscribe xong: publish tới khi nhận được message khởi động.
-        while True:
-            await redis.publish("scoreboard", json.dumps({"type": "latency.probe", "seq": -1}))
-            try:
-                await asyncio.wait_for(ws.recv(), 0.2)
-                break
-            except TimeoutError:
-                continue
-        for seq in range(SAMPLES):
-            t0 = time.perf_counter()
-            await redis.publish("scoreboard", json.dumps({"type": "latency.probe", "seq": seq}))
-            while json.loads(await ws.recv()).get("seq") != seq:
-                pass
-            samples.append((time.perf_counter() - t0) * 1000)
-            await asyncio.sleep(0.01)
-    await redis.aclose()
+    try:
+        async with websockets.connect(ws_url) as ws:
+            # Chờ server subscribe xong: publish tới khi nhận được message khởi động.
+            while True:
+                await redis.publish("scoreboard", json.dumps({"type": "latency.probe", "seq": -1}))
+                try:
+                    await asyncio.wait_for(ws.recv(), 0.2)
+                    break
+                except TimeoutError:
+                    continue
+            for seq in range(SAMPLES):
+                t0 = time.perf_counter()
+                await redis.publish("scoreboard", json.dumps({"type": "latency.probe", "seq": seq}))
+                while json.loads(await asyncio.wait_for(ws.recv(), 5.0)).get("seq") != seq:
+                    pass
+                samples.append((time.perf_counter() - t0) * 1000)
+                await asyncio.sleep(0.01)
+    finally:
+        await redis.aclose()
     return samples
 
 

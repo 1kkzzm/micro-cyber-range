@@ -8,6 +8,7 @@ import time
 import uuid
 
 import fakeredis
+import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 from starlette.testclient import TestClient
 
@@ -172,3 +173,74 @@ async def test_unknown_sandbox_never_subscribes(fake_redis):
     url = _events_url(missing, await ws_ticket.issue(teacher.id))
     assert _close_code(url) == 4403
     assert _numsub(fake_redis, event_bus.sandbox_channel(str(missing))) == 0
+
+
+async def test_subscribe_closes_pubsub_when_redis_fails_mid_stream(monkeypatch):
+    class FakePubSub:
+        def __init__(self) -> None:
+            self.aclose_calls = 0
+
+        async def subscribe(self, channel: str) -> None:
+            return None
+
+        async def listen(self):
+            yield {"type": "message", "data": '{"type":"ping"}'}
+            raise RedisConnectionError("redis dropped mid-stream")
+
+        async def unsubscribe(self, channel: str) -> None:
+            raise RedisConnectionError("unsubscribe failed")
+
+        async def aclose(self) -> None:
+            self.aclose_calls += 1
+
+    class FakeRedis:
+        def __init__(self, ps: FakePubSub) -> None:
+            self._ps = ps
+
+        def pubsub(self) -> FakePubSub:
+            return self._ps
+
+    ps = FakePubSub()
+    monkeypatch.setattr(event_bus, "get_async_redis", lambda: FakeRedis(ps))
+
+    received: list[str] = []
+    with pytest.raises(RedisConnectionError):
+        async for item in event_bus.subscribe("scoreboard"):
+            received.append(item)
+
+    assert received == ['{"type":"ping"}']
+    assert ps.aclose_calls == 1
+
+
+def _send_binary_and_receive(
+    url: str, channel: str, payload: str, server: fakeredis.FakeServer
+) -> str:
+    stop = threading.Event()
+
+    async def publish() -> None:
+        redis = event_bus.get_async_redis()
+        while not stop.is_set():
+            await redis.publish(channel, payload)
+            await asyncio.sleep(0.03)
+
+    with TestClient(app) as tc, tc.websocket_connect(url) as ws:
+        assert _wait_until(lambda: _numsub(server, channel) == 1)
+        ws.send_bytes(b"\x00\x01")
+        time.sleep(0.05)  # Cho _drain xử lý xong frame binary trước khi publish kiểm tra.
+        task = tc.portal.start_task_soon(publish)
+        try:
+            got = ws.receive_text()
+        finally:
+            stop.set()
+            task.result(timeout=5)
+        _close_gracefully(ws, server, channel)
+        return got
+
+
+async def test_events_ignores_binary_frames_from_client(fake_redis):
+    owner = await _user("sv1")
+    sb = await _sandbox(owner)
+    channel = event_bus.sandbox_channel(str(sb.id))
+    url = _events_url(sb.id, await ws_ticket.issue(owner.id))
+    payload = '{"type":"node.status","node":"web","status":"running"}'
+    assert _send_binary_and_receive(url, channel, payload, fake_redis) == payload

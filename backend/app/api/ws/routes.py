@@ -12,6 +12,7 @@ hạn (lấy vé mới rồi thử lại) với thiếu quyền (dừng hẳn).
 from __future__ import annotations
 
 import uuid
+from contextlib import aclosing
 
 import structlog
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
@@ -82,15 +83,23 @@ async def _open(
 
 async def _forward(ws: WebSocket, channel: str) -> None:
     """Redis -> client. Kết thúc khi Redis lỗi hoặc gửi cho client thất bại."""
-    async for msg in event_bus.subscribe(channel):
-        await ws.send_text(msg)
+    # Dùng aclosing để đóng pubsub ngay nếu client ngắt đúng lúc đang gửi frame.
+    async with aclosing(event_bus.subscribe(channel)) as messages:
+        try:
+            async for msg in messages:
+                await ws.send_text(msg)
+        except WebSocketDisconnect:
+            return
 
 
 async def _drain(ws: WebSocket) -> None:
     """Client -> server. Bỏ qua mọi message (client có thể gửi "ping"); trả về khi client ngắt."""
     try:
         while True:
-            await ws.receive_text()
+            msg = await ws.receive()
+            # Dùng receive() thay receive_text() để frame binary không gây KeyError('text').
+            if msg.get("type") == "websocket.disconnect":
+                return
     except WebSocketDisconnect:
         return
 
