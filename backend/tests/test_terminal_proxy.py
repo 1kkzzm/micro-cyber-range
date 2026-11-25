@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import socket
 import threading
 import time
@@ -42,7 +43,7 @@ class FakeDocker:
 
     def exec_start(self, exec_id, **kwargs):
         if exec_id == "exec1":
-            return SimpleNamespace(_sock=self.proxy_side)
+            return SimpleNamespace(_sock=self.proxy_side, close=self.proxy_side.close)
         return b""  # exec phụ (kill -HUP)
 
     def exec_resize(self, exec_id, height, width):
@@ -261,3 +262,91 @@ async def test_terminal_open_is_audited(lab, fake_docker):
         row = await db.scalar(select(AuditLog).where(AuditLog.action == "terminal.open"))
     assert row.user_id == lab.owner.id
     assert row.detail == {"sandbox_id": str(lab.sandbox.id), "node": "h1"}
+
+
+class _FakeWS:
+    def __init__(self) -> None:
+        self.sent: list[bytes] = []
+        self.closed: list[tuple[int, str]] = []
+        self.disconnect = asyncio.Event()
+
+    async def send_bytes(self, data: bytes) -> None:
+        self.sent.append(data)
+
+    async def receive(self) -> dict:
+        await self.disconnect.wait()
+        return {"type": "websocket.disconnect"}
+
+    async def close(self, code: int = 1000, reason: str = "") -> None:
+        self.closed.append((code, reason))
+
+
+class _BlockingInspectDocker(FakeDocker):
+    def __init__(self) -> None:
+        super().__init__()
+        self.inspect_started = threading.Event()
+        self.release_inspect = threading.Event()
+
+    def exec_inspect(self, exec_id):
+        self.inspect_started.set()
+        self.release_inspect.wait(timeout=3)
+        return super().exec_inspect(exec_id)
+
+
+async def test_rejects_pid_1_and_oversized_boot_output(lab, monkeypatch):
+    fake1 = FakeDocker()
+    monkeypatch.setattr(terminal_proxy, "docker_api", lambda: fake1)
+    fake1.boot(b"1")
+    assert _close_code(await _url(lab)) == 1011
+    assert fake1.kills() == []
+
+    fake2 = FakeDocker()
+    monkeypatch.setattr(terminal_proxy, "docker_api", lambda: fake2)
+    fake2.shell.sendall(b"A" * 20000)
+    assert _close_code(await _url(lab)) == 1011
+    assert fake2.kills() == []
+
+
+async def test_hangup_uses_shell_user():
+    fake = FakeDocker()
+    fake.boot(b"42")
+    ws = _FakeWS()
+    ws.disconnect.set()
+    await terminal_proxy.bridge_terminal(
+        ws, docker_api=fake, container_name="cr-h1", shell="/bin/sh", user="student"
+    )
+    kill_calls = [(cmd, kw) for _, cmd, kw in fake.calls if cmd[0] == "kill"]
+    assert kill_calls == [(["kill", "-HUP", "42"], {"user": "student"})]
+
+
+async def test_cancel_during_hangup_defers_api_close():
+    fake = _BlockingInspectDocker()
+    fake.boot(b"42")
+    ws = _FakeWS()
+    task = asyncio.create_task(
+        terminal_proxy.bridge_terminal(
+            ws,
+            docker_api=fake,
+            container_name="cr-h1",
+            shell="/bin/sh",
+            user=None,
+            close_api=True,
+        )
+    )
+    for _ in range(100):
+        if ws.sent:
+            break
+        await asyncio.sleep(0.01)
+    ws.disconnect.set()
+    assert await asyncio.to_thread(fake.inspect_started.wait, 3)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    # Trước khi thread _hangup xong thì docker_api chưa được đóng.
+    assert fake.closed is False
+    fake.release_inspect.set()
+    for _ in range(100):
+        if fake.closed:
+            break
+        await asyncio.sleep(0.01)
+    assert fake.closed is True

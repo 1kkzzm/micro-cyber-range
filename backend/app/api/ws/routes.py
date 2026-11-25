@@ -164,12 +164,9 @@ async def node_terminal(
         log.warning("terminal_docker_unavailable", error=repr(exc))
         await ws.close(code=WS_INTERNAL_ERROR)
         return
-    try:
-        await terminal_proxy.bridge_terminal(
-            ws, docker_api=api, container_name=container, shell="/bin/sh", user=None
-        )
-    finally:
-        api.close()  # chỉ đóng session HTTP cục bộ; không await để không bị hủy giữa chừng
+    await terminal_proxy.bridge_terminal(
+        ws, docker_api=api, container_name=container, shell="/bin/sh", user=None, close_api=True
+    )
 
 
 @router.websocket("/scoreboard")

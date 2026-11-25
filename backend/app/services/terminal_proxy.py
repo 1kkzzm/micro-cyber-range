@@ -40,6 +40,7 @@ PID_MARKER = b"__CRPID="
 # `exec` thay process bằng shell thật nhưng giữ nguyên PID, nên PID in ra chính là PID của shell.
 WRAPPER = 'echo "__CRPID=$$"; exec "$0" "$@"'
 PID_TIMEOUT_SECONDS = 5.0
+MAX_PID_BUF = 16384
 MAX_TERMINAL_SIZE = 500
 # docker exec không kế thừa TERM; thiếu nó thì vim/top không biết terminal hỗ trợ gì.
 TERM = "xterm-256color"
@@ -56,6 +57,7 @@ class DockerExecAPI(Protocol):
     def exec_start(self, exec_id: str, **kwargs: Any) -> Any: ...
     def exec_resize(self, exec_id: str, height: int, width: int) -> None: ...
     def exec_inspect(self, exec_id: str) -> dict: ...
+    def close(self) -> None: ...
 
 
 def docker_api() -> docker.APIClient:
@@ -81,7 +83,7 @@ def parse_resize(text: str) -> tuple[int, int] | None:
 
 def _start_exec(
     api: DockerExecAPI, container: str, shell: str, user: str | None
-) -> tuple[str, socket.socket]:
+) -> tuple[str, Any, socket.socket]:
     cmd = ["/bin/sh", "-c", WRAPPER, *shlex.split(shell)]
     exec_id = api.exec_create(
         container, cmd, stdin=True, tty=True, user=user or "", environment={"TERM": TERM}
@@ -89,7 +91,7 @@ def _start_exec(
     stream = api.exec_start(exec_id, tty=True, socket=True)
     raw: socket.socket = getattr(stream, "_sock", stream)  # TCP trả về SocketIO bọc socket thô
     raw.setblocking(False)
-    return exec_id, raw
+    return exec_id, stream, raw
 
 
 async def _read_pid(loop: asyncio.AbstractEventLoop, raw: socket.socket) -> tuple[str, bytes]:
@@ -101,11 +103,14 @@ async def _read_pid(loop: asyncio.AbstractEventLoop, raw: socket.socket) -> tupl
             if not chunk:
                 raise ConnectionError("shell thoát trước khi in PID")
             buf += chunk
+            if len(buf) > MAX_PID_BUF:
+                raise ValueError("output khởi tạo vượt quá giới hạn trước khi thấy PID")
             start = buf.find(PID_MARKER)
             end = buf.find(b"\n", start) if start != -1 else -1
             if end != -1:
                 pid = buf[start + len(PID_MARKER) : end].strip()
-                if not pid.isdigit():
+                # Chặn PID <= 1 để không bao giờ gửi SIGHUP tới tiến trình init (PID 1).
+                if not pid.isdigit() or int(pid) <= 1:
                     raise ValueError(f"dòng PID không hợp lệ: {pid!r}")
                 return pid.decode(), buf[:start] + buf[end + 1 :]
 
@@ -115,7 +120,10 @@ async def _docker_to_ws(loop: asyncio.AbstractEventLoop, raw: socket.socket, ws:
         data = await loop.sock_recv(raw, CHUNK)
         if not data:  # shell đã thoát (gõ `exit`, hoặc container dừng)
             return
-        await ws.send_bytes(data)
+        try:
+            await ws.send_bytes(data)
+        except WebSocketDisconnect:
+            return
 
 
 async def _ws_to_docker(
@@ -145,7 +153,9 @@ async def _ws_to_docker(
                 log.warning("terminal_resize_failed", error=repr(exc))
 
 
-def _hangup(api: DockerExecAPI, container: str, exec_id: str, pid: str) -> None:
+def _hangup(
+    api: DockerExecAPI, container: str, exec_id: str, pid: str, user: str | None = None
+) -> None:
     """SIGHUP vào shell nếu exec còn chạy (shell tự thoát thì PID có thể đã được tái sử dụng).
 
     Tự bắt lỗi vì có thể chạy nền sau khi handler đã bị hủy, không còn ai nhận exception.
@@ -153,7 +163,8 @@ def _hangup(api: DockerExecAPI, container: str, exec_id: str, pid: str) -> None:
     try:
         if not api.exec_inspect(exec_id).get("Running"):
             return
-        kill_id = api.exec_create(container, ["kill", "-HUP", pid])["Id"]
+        # Dùng cùng user với shell để tránh lỗi quyền khi phiên chạy bằng user thường (C6).
+        kill_id = api.exec_create(container, ["kill", "-HUP", pid], user=user or "")["Id"]
         api.exec_start(kill_id)
     except Exception as exc:
         log.warning("terminal_hangup_failed", container=container, error=repr(exc))
@@ -173,18 +184,24 @@ async def bridge_terminal(
     container_name: str,
     shell: str,
     user: str | None,
+    close_api: bool = False,
 ) -> None:
     """Nối WS đã accept với một shell TTY mới trong `container_name` tới khi một bên đóng."""
     loop = asyncio.get_running_loop()
     try:
-        exec_id, raw = await asyncio.to_thread(_start_exec, docker_api, container_name, shell, user)
+        exec_id, stream, raw = await asyncio.to_thread(
+            _start_exec, docker_api, container_name, shell, user
+        )
     except Exception as exc:  # container không tồn tại, proxy từ chối, Docker lỗi...
         log.warning("terminal_exec_failed", container=container_name, error=repr(exc))
+        if close_api:
+            docker_api.close()
         await _close(ws, WS_INTERNAL_ERROR, "không mở được shell")
         return
 
     pid: str | None = None
     code, reason = WS_NORMAL, "shell đã đóng"
+    closed_by_callback = False
     try:
         pid, rest = await _read_pid(loop, raw)
         if rest:
@@ -200,10 +217,22 @@ async def bridge_terminal(
         code, reason = WS_INTERNAL_ERROR, "không mở được shell"
     finally:
         raw.close()
+        # Đóng tường minh lớp bọc SocketIO (nếu có) thay vì chờ GC thu dọn.
+        if stream is not raw and hasattr(stream, "close"):
+            stream.close()
         if pid is not None:
             # shield: nếu handler bị hủy (server tắt), lệnh hangup vẫn chạy xong trong thread.
             hangup = asyncio.ensure_future(
-                asyncio.to_thread(_hangup, docker_api, container_name, exec_id, pid)
+                asyncio.to_thread(_hangup, docker_api, container_name, exec_id, pid, user)
             )
-            await asyncio.shield(hangup)
+            try:
+                await asyncio.shield(hangup)
+            except asyncio.CancelledError:
+                if close_api:
+                    # Trì hoãn đóng client tới khi thread _hangup xong để tránh race với requests.Session.
+                    hangup.add_done_callback(lambda _: docker_api.close())
+                    closed_by_callback = True
+                raise
+        if close_api and not closed_by_callback:
+            docker_api.close()
     await _close(ws, code, reason)
