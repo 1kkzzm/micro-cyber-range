@@ -70,3 +70,13 @@ backend 59 passed sau khi rebase lên feat/59 (coverage 89%) · orchestrator 13 
 ## Cập nhật: ổn định test
 
 `_collect_alternating` và `_connect_then_disconnect` dùng cùng cách với `_receive` của C3: publish trong loop của app, client chủ động `ws.close()` rồi chờ server unsubscribe xong mới rời context. Xem mục "Ổn định test" trong `docs/pr/feat-60-ws-ticket.md` để biết vì sao. Test `test_disconnect_releases_subscription` vẫn kiểm tra đúng điều cần kiểm tra: client đóng thì server phải dọn subscription (`NUMSUB` về 0).
+
+## Cập nhật sau review
+
+- **B3 (`backend/app/services/event_bus.py`)**: đưa `await pubsub.subscribe(channel)` vào trong khối `try:` và bọc `await pubsub.unsubscribe(channel)` trong `finally:` bằng `with suppress(Exception):` để `await pubsub.aclose()` luôn chạy kể cả khi Redis mất kết nối giữa chừng.
+- **B4 (`backend/app/api/ws/routes.py`, `tests/e2e/test_ws_event_latency.py`)**:
+  - `_drain()` dùng `await ws.receive()` và kiểm `msg.get("type") == "websocket.disconnect"` thay vì `receive_text()`, giúp bỏ qua frame binary từ client mà không văng `KeyError('text')` hay đóng `1011`.
+  - `_forward()` dùng `aclosing(event_bus.subscribe(channel))` và bắt `WebSocketDisconnect` để trả về êm nếu client ngắt đúng lúc đang gửi frame (tránh log `ws_stream_failed` giả và vẫn đóng pubsub ngay).
+  - `_measure()` trong `tests/e2e/test_ws_event_latency.py` bọc phần đo sau khi tạo client Redis trong `try: ... finally: await redis.aclose()` và đặt `asyncio.wait_for(ws.recv(), 5.0)` trong vòng lặp đo.
+- **Test bổ sung (`backend/tests/test_ws_events.py`)**: thêm `test_subscribe_closes_pubsub_when_redis_fails_mid_stream` và `test_events_ignores_binary_frames_from_client`.
+- **Kiểm chứng sau sửa**: `ruff check` và `ruff format --check` pass trên cả 4 file; `pytest tests/test_ws_events.py tests/test_ws_auth.py -q --no-cov` đạt **30 passed** (15.97s).
