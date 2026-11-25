@@ -1,12 +1,12 @@
 import { Flag, X } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useChallenges, useSubmitFlag, useTopology } from "../api/hooks";
-import type { SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import WebTerminal from "../components/terminal/WebTerminal";
 import NodePanel from "../components/topology/NodePanel";
 import TopologyGraph from "../components/topology/TopologyGraph";
+import { type ProvisionState, useSandboxSync } from "../lib/sandboxSync";
 import { useSandboxEvents } from "../lib/ws";
 import { MOCK_GRAPH } from "../mocks/topology";
 import { useAuth } from "../store/auth";
@@ -34,23 +34,31 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
     tabs: [],
     active: null,
   });
-  const [statuses, setStatuses] = useState<Record<string, string>>({});
-  const [log, setLog] = useState<SandboxEvent[]>([]);
+
+  const { state: sync, markRequested, reconcile, handleEvent } = useSandboxSync(sandboxId);
 
   const onAuthExpired = useCallback(() => {
     void navigate("/login");
   }, [navigate]);
 
-  const onEvent = useCallback((e: SandboxEvent) => {
-    if (e.type === "node.status") setStatuses((s) => ({ ...s, [e.node]: e.status }));
-    setLog((l) => [e, ...l].slice(0, 100));
-  }, []);
-  useSandboxEvents(sandboxId, onEvent, { onAuthExpired });
+  const onWsOpen = useCallback(() => {
+    markRequested();
+    void topo.refetch?.();
+  }, [markRequested, topo]);
 
-  const selectedNode = useMemo(
-    () => graph?.nodes.find((n) => n.id === selected) ?? null,
-    [graph, selected],
-  );
+  // Thứ tự subscribe trước -> lấy lại snapshot REST khi WS mở / reconnect để không lỡ event.
+  useSandboxEvents(sandboxId, handleEvent, { onOpen: onWsOpen, onAuthExpired });
+
+  useEffect(() => {
+    if (!topo.data) return;
+    reconcile(topo.data, topo.dataUpdatedAt || undefined);
+  }, [topo.data, topo.dataUpdatedAt, reconcile]);
+
+  const selectedNode = useMemo(() => {
+    const found = graph?.nodes.find((n) => n.id === selected);
+    if (!found) return null;
+    return { ...found, status: sync.statuses[found.id] ?? found.status };
+  }, [graph, selected, sync.statuses]);
 
   const openShell = (node: string) => {
     setTermTabs((s) => ({
@@ -75,9 +83,10 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   return (
     <div className="grid h-full grid-cols-[1fr_360px] gap-4">
       <div className="flex min-h-0 flex-col gap-4">
+        <ProvisionBanner provision={sync.provision} destroyed={sync.destroyed} />
         {topo.isError && <ApiErrorBox error={topo.error} />}
         {graph && (
-          <TopologyGraph graph={graph} statusOverrides={statuses} onSelectNode={setSelected} />
+          <TopologyGraph graph={graph} statusOverrides={sync.statuses} onSelectNode={setSelected} />
         )}
 
         {terminals.length > 0 && (
@@ -113,7 +122,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
                   sandboxId={sandboxId}
                   node={t}
                   active={t === activeTerm}
-                  nodeStatus={statuses[t]}
+                  nodeStatus={sync.statuses[t]}
                   onAuthExpired={onAuthExpired}
                 />
               </div>
@@ -131,14 +140,60 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         <ChallengesCard sandboxId={sandboxId} />
         {isStaff && <AttackPanel sandboxId={sandboxId} />}
         <div className="card">
-          <h3 className="mb-2 text-sm font-semibold">Sự kiện</h3>
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Sự kiện</h3>
+            {sync.lastEventLatencyMs !== null && (
+              <span className="font-mono text-xs text-slate-500">
+                {sync.lastEventLatencyMs}ms
+              </span>
+            )}
+          </div>
           <ul className="max-h-48 space-y-1 overflow-auto font-mono text-xs text-slate-400">
-            {log.map((e, i) => (
+            {sync.log.map((e, i) => (
               <li key={i}>{e.type} {"node" in e ? e.node : ""} {"status" in e ? e.status : ""}</li>
             ))}
           </ul>
         </div>
       </aside>
+    </div>
+  );
+}
+
+function ProvisionBanner({
+  provision,
+  destroyed,
+}: {
+  provision: ProvisionState;
+  destroyed: boolean;
+}) {
+  if (!destroyed && provision.phase === "idle") return null;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="card flex items-center justify-between gap-3 py-2 text-sm"
+    >
+      {destroyed ? (
+        <span className="text-rose-400">Sandbox đã bị hủy</span>
+      ) : provision.phase === "running" ? (
+        <>
+          <span className="text-cyan-300">
+            Đang khởi tạo: <span className="font-mono">{provision.step ?? "…"}</span>
+          </span>
+          {provision.count !== undefined && (
+            <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
+              {provision.count}
+            </span>
+          )}
+        </>
+      ) : provision.phase === "done" ? (
+        <span className="text-green-400">
+          Khởi tạo hoàn tất{provision.seconds !== undefined ? ` (${provision.seconds}s)` : ""}
+        </span>
+      ) : (
+        <span className="text-rose-400">Khởi tạo sandbox thất bại</span>
+      )}
     </div>
   );
 }
