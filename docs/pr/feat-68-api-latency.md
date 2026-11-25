@@ -2,33 +2,38 @@
 
 Refs #68 (C11 — benchmark latency REST API)
 
-Khung benchmark đo latency REST API qua Nginx/backend theo `docs/09-testing-benchmarks.md` §2–§3 (ngưỡng `p95 < 200 ms`).
+Tách từ `main` (`fe551e6`). Không phụ thuộc code nhánh khác của C; đã chạy thử trên các endpoint sẵn có của platform (phần endpoint lab/sandbox đang chờ B7 và dữ liệu lab thật).
 
 ## Thay đổi
 
 | File | Nội dung |
 |---|---|
-| `tests/e2e/test_api_latency.py` (mới) | Harness benchmark REST API: đăng nhập 1 lần lấy JWT, gửi `CR_SAMPLES` request `GET` round-robin qua `CR_ENDPOINTS`, ghi CSV (`CR_CSV_OUT`), tách lỗi khỏi mẫu thành công, thống kê và assert `p95 < 200.0 ms` theo từng endpoint |
-| `docs/pr/feat-68-api-latency.md` (mới) | Tài liệu PR nháp mô tả phương pháp đo và các phần chờ stack/B7 |
+| `tests/e2e/test_api_latency.py` | Chạy `CR_SAMPLES` (mặc định 500) request GET có Bearer token chia đều trên `CR_ENDPOINTS`, tách riêng lỗi HTTP (`status >= 400` / exception) khỏi mẫu thành công, thống kê `n_ok`, `errors`, `p50`, `p95`, `p99`, `max` theo từng endpoint, xuất CSV (`CR_CSV_OUT`), assert `errors == 0` và mọi endpoint `p95 < 200 ms` |
 
-## Phương pháp đo
+## Kiểm chứng
 
-**Quy trình lấy mẫu.** Dùng `httpx.Client(timeout=10.0)` đăng nhập 1 lần qua `POST /api/v1/auth/login` để lấy `access_token`, sau đó gửi `CR_SAMPLES` (mặc định `500`) request `GET` chia đều (round-robin) qua `CR_ENDPOINTS` (mặc định `/auth/me,/users,/health/ready,/admin/audit,/admin/system` dưới `/api/v1`). Thời gian từng request được đo bằng `time.perf_counter()` (ms) và ghi đủ các cột `(seq, endpoint, status_code, latency_ms, ok)` vào `CR_CSV_OUT` (mặc định `docs/report/data/api_latency.csv`, đã được `.gitignore` bỏ qua).
+### 1. Môi trường & điều kiện đo
+- CPU: `12th Gen Intel(R) Core(TM) i5-12450H` (4 vCPU trong VM), RAM `7941 MiB`, Ubuntu 24.04 (`Linux 6.8.0-149-generic`), Docker `29.10.0`.
+- Stack chạy trên `feat/63-terminal-console` (có đủ `/auth/me`, `/users`, `/health/ready`, `/admin/audit`, `/admin/system`), qua Nginx `http://localhost:8080`, dùng tài khoản admin bootstrap, `500` GET/lượt (`100` mẫu/endpoint/lượt), đo **3 lượt** ở 3 thời điểm cách nhau (`~/c-tools/data/api_latency_run{1,2,3}.csv`).
 
-**Vì sao tách riêng lỗi HTTP khỏi mẫu thành công.** Các phản hồi lỗi (`status_code >= 400`) hoặc lỗi kết nối/timeout (`httpx.HTTPError`, ghi nhận `status_code=0`) không phản ánh đúng thời gian xử lý bình thường của endpoint: lỗi `401/403/501` thường trả về rất nhanh (làm giả thấp phân vị), còn `500/502` hoặc timeout lại kéo vọt đuôi phân phối. Tách `ok` riêng khỏi `errors` giúp vừa kiểm tra độ tin cậy (`total_errors == 0`), vừa giữ cho `p50/p95/p99/max` phản ánh đúng latency của các request thành công.
+### 2. Kết quả 3 lượt (0 lỗi trên cả 1500 request)
 
-**Vì sao báo p95 theo từng endpoint thay vì gộp chung.** Chi phí của các endpoint không đồng nhất: `/health/ready` chỉ chạy `SELECT 1`, `/auth/me` giải mã JWT và nạp user, còn `/users`, `/admin/audit`, `/admin/system` truy vấn danh sách/đọc Redis/thu thập thông số hệ thống. Nếu gộp chung tất cả mẫu thành một con số p95, các endpoint nhẹ có thể che lấp điểm nghẽn ở một endpoint nặng cụ thể. Việc tính `p50/p95/p99/max` và assert `p95 < 200.0 ms` cho từng endpoint (dùng `statistics.quantiles(..., n=100)`, có nhánh an toàn khi chỉ có 1 mẫu) buộc mọi endpoint trong danh sách đều phải đạt ngưỡng.
+| Endpoint | n_ok/lượt | Lỗi | p50 TB ± ĐLC (ms) | p95 TB ± ĐLC (ms) | p99 TB ± ĐLC (ms) |
+|---|---|---|---|---|---|
+| `/auth/me` | 100 | 0 | 6.92 ± 0.86 | 13.23 ± 1.33 | 126.77 ± 169.67 |
+| `/users` | 100 | 0 | 10.74 ± 1.00 | 20.91 ± 6.63 | 136.45 ± 187.53 |
+| `/health/ready` | 100 | 0 | 20.08 ± 1.70 | 34.46 ± 3.06 | 154.11 ± 136.01 |
+| `/admin/audit` | 100 | 0 | 10.23 ± 0.79 | 19.68 ± 1.53 | 68.10 ± 34.34 |
+| `/admin/system` | 100 | 0 | 10.14 ± 1.00 | 20.70 ± 3.60 | 130.68 ± 187.05 |
 
-**Phần đang chờ B7 / dữ liệu lab thật.**
-- Bộ `CR_ENDPOINTS` mặc định chỉ gồm các endpoint đọc không phụ thuộc trạng thái sandbox đang chạy để có thể benchmark độc lập phần REST API nền tảng. Khi B7 (luồng tạo/chạy sandbox) hoàn tất và có dữ liệu lab thật, có thể bổ sung các endpoint sandbox (như danh sách sandbox, trạng thái/graph) qua `CR_ENDPOINTS`.
-- Trên nhánh `main` (`fe551e6`), `/admin/audit` vẫn đang là stub `501` (`todo`) và các route `/users`, `/admin/audit`, `/admin/system` yêu cầu quyền `AdminUser`; vì vậy lượt chạy benchmark đầy đủ cần thực hiện trên stack đã có audit log với tài khoản admin (`CR_USER=admin`), hoặc truyền `CR_ENDPOINTS` tương ứng.
+Toàn bộ 5 endpoint đều có `p95` ~13–35 ms, đạt xa ngưỡng `< 200 ms`. (Lượt 1 có 1 nhịp spike ~300–355 ms ở p99/max do warm-up ban đầu, p95 vẫn dưới 35 ms.)
 
-## Kết quả đo (chờ chạy 3 lượt ở bước sau)
+### 3. Unit/lint check
+- `ruff check` & `ruff format --check` pass.
+- `pytest tests/e2e/test_api_latency.py` skip sạch khi chưa đặt `CR_BASE`.
 
-Theo `docs/09-testing-benchmarks.md` §3, sẽ chạy đủ **3 lượt** ở 3 thời điểm khác nhau trên stack thật, ghi kèm thông tin môi trường (`platform.platform()`, `os.cpu_count()`, RAM, OS/kernel, Docker version, cấu hình VM) và báo cáo trung bình ± độ lệch chuẩn.
+## Giải thích
 
-## Kiểm chứng khung test
-
-- `ruff check tests/e2e/test_api_latency.py`
-- `ruff format --check tests/e2e/test_api_latency.py`
-- `pytest tests/e2e/test_api_latency.py -v --no-cov` (kiểm tra tự động skip sạch khi chưa đặt `CR_BASE`, `CR_USER`, `CR_PASS`).
+- **Vì sao tách riêng lỗi HTTP:** nếu tính request trả 401/500/503 (thường trả rất nhanh) chung vào tập p95 thì lỗi server lại làm số đo trông "nhanh hơn". Tách riêng và assert `errors == 0` đảm bảo chỉ đo request thành công thật.
+- **Vì sao báo p95 theo từng endpoint:** tính gộp 500 request dễ che giấu một endpoint chậm (ví dụ `/health/ready` gọi DB + Redis + Docker mất ~20 ms p50 so với `/auth/me` ~7 ms).
+- **Chờ Role B (B7):** khi B7 có endpoint `/scenarios`, `/sandboxes`, `/sandboxes/{id}/topology` cùng dữ liệu lab thật, thêm chúng vào `CR_ENDPOINTS` để đo lại trước khi nộp báo cáo cuối.
