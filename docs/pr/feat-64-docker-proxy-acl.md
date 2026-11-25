@@ -63,3 +63,14 @@ vim ghi file /tmp/c5.txt: 'xin chao tu vim\n'
 **Giới hạn còn lại.**
 - API vẫn exec được vào **mọi** container sandbox, kể cả của sinh viên khác. Việc kiểm tra quyền theo sandbox nằm ở tầng ứng dụng (C3: `_open`, C6: tra `SandboxNode`), không ở proxy.
 - Worker vẫn có `docker.sock` đầy đủ: đó là thành phần đặc quyền duy nhất theo thiết kế (docs/08 §3, phần của A).
+
+## Cập nhật sau review
+
+- **`deploy/docker-proxy/haproxy.cfg.template`**:
+  - Thêm `timeout tunnel 1h` trong khối `defaults` để khớp `proxy_read_timeout 1h` của Nginx, tránh việc phiên terminal idle quá 10 phút bị HAProxy cắt ngang theo `timeout client/server 10m`.
+  - Siết regex prefix version trên cả 5 dòng ACL từ `^(/v[\d\.]+)?/` thành `^(/v[0-9]+\.[0-9]+)?/` để tránh khớp chuỗi sai dạng `/v..`.
+- **`scripts/probe_docker_proxy.py`**:
+  - Sửa type annotation của `rows` thành `list[tuple[str, str, str, str]]`, bọc các probe trong `try ... finally: api.close()`, tính `failed` và thoát với `SystemExit(1 if failed else 0)`.
+  - Bổ sung 3 probe phải bị chặn: `HEAD /containers/json`, `POST /v1.45/containers/<sandbox>/../../containers/json`, và `POST /v../containers/<sandbox>/exec`.
+- **`docs/08-security.md` (§6)**: bổ sung 2 giới hạn thực tế của T5 (phạm vi sandbox do tầng ứng dụng C3/C6 kiểm tra; HAProxy lọc ở mức method + URL path, không parse JSON body của `exec` và `GET /exec/<id>/json` yêu cầu biết trước exec ID 64-hex).
+- **Lưu ý kiểm chứng**: chưa chạy lại `scripts/probe_docker_proxy.py` trên stack sống; việc chạy lại thực hiện ở Pha C sau khi rebase.
