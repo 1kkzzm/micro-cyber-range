@@ -50,7 +50,7 @@ C7 xác minh lại các thao tác thật sau C5. C13/C14 chạy song song với 
 
 ## Bắt đầu làm — thứ tự PR
 
-Rà lại ngày 20/11/2026. `origin/main` vẫn là skeleton. Nhánh remote duy nhất ngoài `main` là `claude/affectionate-newton-2vjsga`, chỉ chứa `PLAN_A.md`. B và D chưa có nhánh hay plan. Phần C1 đang làm dở trên `role-3`: log format Nginx bỏ query, filter `_WebSocketQueryFilter` cho log Uvicorn và `backend/tests/test_logging.py`.
+Rà lại ngày 20/11/2026. `origin/main` vẫn là skeleton. Nhánh remote duy nhất ngoài `main` là nhánh kế hoạch của role A, chỉ chứa `PLAN_A.md`. B và D chưa có nhánh hay plan. Phần C1 đang làm dở trên `role-3`: log format Nginx bỏ query, filter `_WebSocketQueryFilter` cho log Uvicorn và `backend/tests/test_logging.py`.
 
 ### Điểm vướng cần xử lý trước khi viết code
 
