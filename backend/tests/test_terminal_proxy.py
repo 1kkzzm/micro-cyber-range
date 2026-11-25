@@ -19,9 +19,10 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.db.session import AsyncSessionLocal
 from app.main import app
-from app.models import AuditLog, SandboxNode, UserRole
+from app.models import AuditLog, SandboxNode, Scenario, UserRole
 from app.services import terminal_proxy, ws_ticket
-from app.services.terminal_proxy import WRAPPER, parse_resize
+from app.services.terminal_proxy import WRAPPER, parse_resize, resolve_console
+from orchestrator.exceptions import TopologyValidationError
 from tests.test_ws_auth import _close_code, _sandbox, _user
 
 
@@ -80,12 +81,19 @@ async def lab():
     async with AsyncSessionLocal() as db:
         db.add_all(
             [
-                SandboxNode(sandbox_id=sb.id, name="h1", kind="host", container_name="cr-h1"),
+                SandboxNode(
+                    sandbox_id=sb.id,
+                    name="h1",
+                    kind="host",
+                    container_name="cr-h1",
+                    status="running",
+                ),
                 SandboxNode(
                     sandbox_id=sb.id,
                     name="ids",
                     kind="ids",
                     container_name="cr-ids",
+                    status="running",
                     student_access=False,
                 ),
                 SandboxNode(sandbox_id=sb.id, name="r1", kind="router", container_name=None),
@@ -350,3 +358,241 @@ async def test_cancel_during_hangup_defers_api_close():
             break
         await asyncio.sleep(0.01)
     assert fake.closed is True
+
+
+# ---- C6: resolve_console, console YAML, trạng thái node & ma trận quyền ---- #
+
+
+def _topo_yaml(nodes_block: str) -> str:
+    return (
+        "apiVersion: cyberrange.io/v1\n"
+        "kind: Lab\n"
+        "metadata:\n"
+        "  name: test-lab\n"
+        "  title: Test Lab\n"
+        "networks: []\n"
+        "nodes:\n"
+        f"{nodes_block}"
+    )
+
+
+async def _set_topology(lab, yaml_text: str) -> None:
+    async with AsyncSessionLocal() as db:
+        sc = await db.get(Scenario, lab.sandbox.scenario_id)
+        sc.topology_yaml = yaml_text
+        await db.commit()
+
+
+async def _audit_count() -> int:
+    async with AsyncSessionLocal() as db:
+        rows = (await db.scalars(select(AuditLog).where(AuditLog.action == "terminal.open"))).all()
+    return len(rows)
+
+
+def test_resolve_console_defaults_and_valid_nodes():
+    assert resolve_console(None, "h1") == ("/bin/sh", None)
+    assert resolve_console("", "h1") == ("/bin/sh", None)
+
+    yaml_text = _topo_yaml(
+        "  - name: h1\n"
+        "    kind: host\n"
+        "    image: cyberrange/host:latest\n"
+        "    console: { type: shell, shell: /bin/bash, user: '1000:1000' }\n"
+        "  - name: r1\n"
+        "    kind: router\n"
+        "    image: cyberrange/router:latest\n"
+        "    console: { type: shell, shell: /usr/bin/vtysh }\n"
+        "  - name: vm1\n"
+        "    kind: vm\n"
+        "    image: cyberrange/vm:latest\n"
+        "    console: { type: shell, shell: vm-console }\n"
+        "  - name: nnone\n"
+        "    kind: host\n"
+        "    image: cyberrange/host:latest\n"
+        "    console: { type: none }\n"
+        "  - name: nvnc\n"
+        "    kind: desktop\n"
+        "    image: cyberrange/desktop:latest\n"
+        "    console: { type: vnc }\n"
+    )
+    assert resolve_console(yaml_text, "h1") == ("/bin/bash", "1000:1000")
+    assert resolve_console(yaml_text, "r1") == ("/usr/bin/vtysh", None)
+    assert resolve_console(yaml_text, "vm1") == ("vm-console", None)
+    assert resolve_console(yaml_text, "nnone") is None
+    assert resolve_console(yaml_text, "nvnc") is None
+    assert resolve_console(yaml_text, "missing") is None
+
+
+@pytest.mark.parametrize(
+    "console_block",
+    [
+        "{ type: shell, shell: '' }",
+        "{ type: shell, shell: '   ' }",
+        "{ type: shell, shell: '\"/bin/sh' }",
+        '{ type: shell, shell: "/bin/sh\\nwhoami" }',
+        '{ type: shell, shell: "/bin/sh\\rwhoami" }',
+        "{ type: shell, shell: '" + ("/bin/a" * 50) + "' }",
+        "{ type: shell, shell: /bin/sh, user: 'root;id' }",
+        "{ type: shell, shell: /bin/sh, user: 'a b' }",
+        "{ type: shell, shell: /bin/sh, user: '' }",
+        "{ type: shell, shell: /bin/sh, user: '" + ("u" * 65) + "' }",
+    ],
+)
+def test_resolve_console_rejects_invalid_shell_or_user(console_block):
+    yaml_text = _topo_yaml(
+        "  - name: h1\n"
+        "    kind: host\n"
+        "    image: cyberrange/host:latest\n"
+        f"    console: {console_block}\n"
+    )
+    with pytest.raises(ValueError):
+        resolve_console(yaml_text, "h1")
+
+
+def test_resolve_console_propagates_topology_error():
+    with pytest.raises(TopologyValidationError):
+        resolve_console("not: [valid", "h1")
+
+
+@pytest.mark.parametrize(
+    ("shell", "console_user"),
+    [
+        ("/usr/bin/vtysh", None),
+        ("/bin/bash", "student"),
+        ("vm-console", "1000:1000"),
+    ],
+)
+async def test_route_uses_console_shell_and_user_from_yaml(lab, fake_docker, shell, console_user):
+    user_line = f", user: '{console_user}'" if console_user else ""
+    await _set_topology(
+        lab,
+        _topo_yaml(
+            "  - name: h1\n"
+            "    kind: host\n"
+            "    image: cyberrange/host:latest\n"
+            f"    console: {{ type: shell, shell: {shell}{user_line} }}\n"
+        ),
+    )
+    _session(await _url(lab, "h1"), fake_docker, lambda ws: ws.receive_bytes())
+    container, cmd, kwargs = fake_docker.calls[0]
+    assert container == "cr-h1"
+    assert cmd == ["/bin/sh", "-c", WRAPPER, shell]
+    assert kwargs["user"] == (console_user or "")
+    expected_user = console_user or ""
+    assert _wait(
+        lambda: any(
+            c[0] == "kill" and kw.get("user") == expected_user for _, c, kw in fake_docker.calls
+        )
+    )
+    assert await _audit_count() == 1
+
+
+@pytest.mark.parametrize("console_type", ["none", "vnc"])
+async def test_non_shell_console_closes_4404_without_docker_or_audit(
+    lab, fake_docker, console_type
+):
+    await _set_topology(
+        lab,
+        _topo_yaml(
+            "  - name: h1\n"
+            "    kind: host\n"
+            "    image: cyberrange/host:latest\n"
+            f"    console: {{ type: {console_type} }}\n"
+        ),
+    )
+    assert _close_code(await _url(lab, "h1")) == 4404
+    assert fake_docker.calls == []
+    assert await _audit_count() == 0
+
+
+async def test_node_missing_from_yaml_closes_4404(lab, fake_docker):
+    await _set_topology(
+        lab,
+        _topo_yaml("  - name: other\n    kind: host\n    image: cyberrange/host:latest\n"),
+    )
+    assert _close_code(await _url(lab, "h1")) == 4404
+    assert fake_docker.calls == []
+    assert await _audit_count() == 0
+
+
+@pytest.mark.parametrize("status", ["stopped", "pending", "error"])
+async def test_non_running_node_closes_4409_without_docker_or_audit(lab, fake_docker, status):
+    async with AsyncSessionLocal() as db:
+        node = await db.scalar(
+            select(SandboxNode).where(
+                SandboxNode.sandbox_id == lab.sandbox.id, SandboxNode.name == "h1"
+            )
+        )
+        node.status = status
+        await db.commit()
+    assert _close_code(await _url(lab, "h1")) == 4409
+    assert fake_docker.calls == []
+    assert await _audit_count() == 0
+
+
+@pytest.mark.parametrize(
+    "console_block",
+    [
+        "{ type: shell, shell: /bin/sh, user: 'root;id' }",
+        "{ type: shell, shell: /bin/sh, user: 'a b' }",
+        "{ type: shell, shell: '' }",
+        "{ type: shell, shell: '\"/bin/sh' }",
+    ],
+)
+async def test_invalid_console_config_closes_1011_without_docker_or_audit(
+    lab, fake_docker, console_block
+):
+    await _set_topology(
+        lab,
+        _topo_yaml(
+            "  - name: h1\n"
+            "    kind: host\n"
+            "    image: cyberrange/host:latest\n"
+            f"    console: {console_block}\n"
+        ),
+    )
+    assert _close_code(await _url(lab, "h1")) == 1011
+    assert fake_docker.calls == []
+    assert await _audit_count() == 0
+
+
+async def test_invalid_topology_yaml_closes_1011_without_docker_or_audit(lab, fake_docker):
+    await _set_topology(lab, "apiVersion: wrong")
+    assert _close_code(await _url(lab, "h1")) == 1011
+    assert fake_docker.calls == []
+    assert await _audit_count() == 0
+
+
+async def test_uat10_permission_matrix(lab, fake_docker):
+    other_student = await _user("sv2", UserRole.STUDENT)
+    instructor = await _user("gv1", UserRole.INSTRUCTOR)
+    admin = await _user("ad1", UserRole.ADMIN)
+
+    # Student khác mở h1 -> 4403
+    assert _close_code(await _url(lab, "h1", other_student)) == 4403
+    # Owner (student) mở ids (student_access=false) -> 4403
+    assert _close_code(await _url(lab, "ids", lab.owner)) == 4403
+    # Node không tồn tại -> 4404
+    assert _close_code(await _url(lab, "no-such-node", lab.owner)) == 4404
+    assert fake_docker.calls == []
+    assert await _audit_count() == 0
+
+    # Owner mở h1 -> được
+    _session(await _url(lab, "h1", lab.owner), fake_docker, lambda ws: ws.receive_bytes())
+    assert fake_docker.calls[0][0] == "cr-h1"
+
+    # Instructor & Admin mở ids -> được
+    for staff in (instructor, admin):
+        fake = FakeDocker()
+        fake.boot()
+        # Gắn fake mới cho từng lần mở socketpair riêng
+        terminal_proxy_orig = terminal_proxy.docker_api
+        terminal_proxy.docker_api = lambda f=fake: f
+        try:
+            with TestClient(app).websocket_connect(await _url(lab, "ids", staff)) as ws:
+                ws.receive_bytes()
+        finally:
+            terminal_proxy.docker_api = terminal_proxy_orig
+        assert fake.calls[0][0] == "cr-ids"
+
+    assert await _audit_count() == 3

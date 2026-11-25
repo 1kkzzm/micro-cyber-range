@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shlex
 import socket
 from typing import Any, Protocol
@@ -33,6 +34,8 @@ from docker.errors import APIError
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.services.ws_pump import pump
+from orchestrator.topology.parser import parse_topology
+from orchestrator.topology.schema import ConsoleType
 
 log = structlog.get_logger()
 
@@ -49,6 +52,10 @@ CHUNK = 4096
 WS_NORMAL = 1000
 WS_INTERNAL_ERROR = 1011
 
+POSIX_USER_RE = re.compile(r"^[a-zA-Z0-9_.-]+(:[a-zA-Z0-9_.-]+)?$")
+MAX_SHELL_LEN = 256
+MAX_USER_LEN = 64
+
 
 class DockerExecAPI(Protocol):
     """Phần nhỏ của `docker.APIClient` mà proxy dùng (để test thay bằng bản giả)."""
@@ -63,6 +70,35 @@ class DockerExecAPI(Protocol):
 def docker_api() -> docker.APIClient:
     """Client Docker riêng cho mỗi phiên terminal, đi qua `DOCKER_HOST` (docker-socket-proxy)."""
     return docker.from_env().api
+
+
+def resolve_console(topology_yaml: str | None, node_name: str) -> tuple[str, str | None] | None:
+    """Đọc `console.shell` và `console.user` của `node_name` từ topology YAML.
+
+    Trả `None` nếu node không có trong topology hoặc `console.type != shell` (không có terminal).
+    """
+    if not topology_yaml:
+        return ("/bin/sh", None)
+    topo = parse_topology(topology_yaml)
+    node = next((n for n in topo.nodes if n.name == node_name), None)
+    if node is None or node.console.type != ConsoleType.SHELL:
+        return None
+
+    shell = node.console.shell
+    if not shell or len(shell) > MAX_SHELL_LEN or any(ch in shell for ch in ("\x00", "\n", "\r")):
+        raise ValueError("console.shell không hợp lệ")
+    try:
+        parts = shlex.split(shell)
+    except ValueError as exc:
+        raise ValueError("console.shell không hợp lệ") from exc
+    if not parts:
+        raise ValueError("console.shell không hợp lệ")
+
+    user = node.console.user
+    if user is not None and (len(user) > MAX_USER_LEN or not POSIX_USER_RE.fullmatch(user)):
+        raise ValueError("console.user không hợp lệ")
+
+    return (shell, user)
 
 
 def parse_resize(text: str) -> tuple[int, int] | None:
