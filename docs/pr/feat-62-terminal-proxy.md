@@ -73,3 +73,17 @@ Bản ghi audit trong Postgres: `terminal.open | {"sandbox_id": "...", "node": "
 **Tra node và quyền.** Kiểm tra quyền sandbox ở `_open()` (C3), rồi mới tra node, rồi mới gọi Docker. Node ẩn với sinh viên (`student_access=false`, ví dụ IDS) thì đóng 4403; staff vẫn mở được. Các ca bị từ chối không gọi Docker (test kiểm tra `fake_docker.calls == []`).
 
 **Mã đóng.** 1000 khi shell thoát bình thường. 1011 khi lỗi phía server (exec không tạo được, shell không in PID trong 5 s, lỗi socket). 4403/4404 theo docs/07.
+
+## Cập nhật sau review
+
+Xử lý các điểm B5 phát hiện khi review:
+
+- **Trì hoãn đóng `docker_api` khi handler bị hủy giữa lúc `_hangup` đang chạy:** `bridge_terminal` nhận thêm `close_api: bool = False` (và `DockerExecAPI` khai báo `close(self) -> None`), bỏ `try ... finally: api.close()` ở `routes.py::node_terminal`. Nếu `_start_exec` lỗi thì đóng `docker_api` ngay; nếu bị `CancelledError` trong lúc chờ `asyncio.shield(hangup)`, gắn `hangup.add_done_callback(lambda _: docker_api.close())` để không đóng `requests.Session` khi thread `_hangup` còn đang gọi `exec_inspect`/`kill -HUP`.
+- **Đóng tường minh wrapper `stream`:** `_start_exec` trả về `(exec_id, stream, raw)` và khối `finally` gọi `raw.close()` kèm `stream.close()` (nếu `stream is not raw` và có `close`) thay vì phụ thuộc GC của `SocketIO`.
+- **Bảo vệ phân tích PID lúc khởi tạo (`_read_pid`):** thêm giới hạn `MAX_PID_BUF = 16384` để tránh đọc không giới hạn trước khi thấy `__CRPID=`, đồng thời chặn `int(pid) <= 1` để không bao giờ gửi `kill -HUP` tới PID `0` hoặc `1`.
+- **Xử lý ngắt kết nối và quyền user khi hangup:** `_docker_to_ws` bắt `WebSocketDisconnect` quanh `ws.send_bytes(data)` và trả về êm; `_hangup` nhận `user: str | None = None` và truyền `user=user or ""` vào `exec_create` cho lệnh `kill -HUP` để tương thích khi phiên C6 chạy bằng user thường.
+- **Test bổ sung (`backend/tests/test_terminal_proxy.py`):** thêm `test_rejects_pid_1_and_oversized_boot_output`, `test_hangup_uses_shell_user`, và `test_cancel_during_hangup_defers_api_close`; cập nhật `FakeDocker.exec_start` có `close`.
+
+**Kiểm chứng sau cập nhật:**
+- `ruff check` và `ruff format --check` trên `backend/app/services/terminal_proxy.py`, `backend/app/api/ws/routes.py`, `backend/tests/test_terminal_proxy.py`: All checks passed, 3 files already formatted.
+- `pytest tests/test_terminal_proxy.py tests/test_ws_auth.py -q --no-cov`: `43 passed` (21.24s).
