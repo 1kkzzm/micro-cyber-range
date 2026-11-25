@@ -84,3 +84,13 @@ dùng lại lần nữa: 200
 - IP lấy từ `X-Forwarded-For` mà Nginx đặt (PR C1). Header này chỉ đáng tin khi API nằm sau Nginx, và trong compose thì API không mở cổng ra ngoài.
 
 **`GET /admin/audit`.** Chỉ admin (`AdminUser`). `limit` có cận 1–500 bằng `Query(ge=1, le=500)`, giá trị ngoài khoảng thì FastAPI trả 422. Kết quả sắp `created_at` giảm dần.
+
+## Cập nhật sau review
+
+- **B1 (`backend/app/api/routes/auth.py`)**:
+  - `_client_ip`: lấy phần tử cuối cùng trong `X-Forwarded-For` (do Nginx nối `$remote_addr` vào cuối) thay vì phần tử đầu, tránh client gửi header giả mạo IP trong `audit_logs`.
+  - `refresh`: kiểm tra chặt kiểu `jti` (`str` khác rỗng) và `exp` (`int | float`, loại trừ `bool`) trước khi gọi `refresh_tokens.mark_used(payload)`.
+- **B2 (`backend/app/api/routes/health.py`, `backend/app/services/refresh_tokens.py`)**:
+  - `docker_ping`: truyền trực tiếp `timeout=CHECK_TIMEOUT_SECONDS` (không ép `int(...)`) và raise `RuntimeError` nếu `client.ping()` trả `False`.
+  - `mark_used`: kiểm tra kiểu `jti`/`exp`, tính `remaining = float(exp) - time.time()` và dùng `ttl = max(1, math.ceil(remaining))` để token còn `< 1s` vẫn được đánh dấu đã dùng.
+- **Test & lint (`backend/tests/test_auth_session.py`)**: bổ sung 3 test (`test_login_audit_uses_proxy_appended_ip_not_spoofed_xff`, `test_docker_ping_false_makes_ready_503`, `test_refresh_subsecond_remaining_ttl_still_marks_used`); `ruff check` và `ruff format --check` trên 4 file PASS; `pytest tests/test_auth_session.py tests/test_auth_users.py -q --no-cov` đạt **25 passed in 18.31s**.
