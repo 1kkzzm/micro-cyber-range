@@ -33,6 +33,8 @@ defaults
     timeout connect 10s
     timeout client 10m
     timeout server 10m
+    # Khớp proxy_read_timeout 1h của Nginx để terminal idle >10m không bị HAProxy cắt ngang
+    timeout tunnel 1h
     timeout http-keep-alive 10s
     timeout check 10s
     maxconn 3000
@@ -53,11 +55,11 @@ frontend dockerfrontend
 
     # So khớp trên path đã giải mã (url_dec) và neo cả hai đầu (^...$): `%2F` hay `/../` không
     # lọt qua được vì lớp ký tự của tên không chứa '/'.
-    acl p_ping        path,url_dec -m reg -i ^(/v[\d\.]+)?/_ping$
-    acl p_version     path,url_dec -m reg -i ^(/v[\d\.]+)?/version$
-    acl p_exec_create path,url_dec -m reg ^(/v[\d\.]+)?/containers/cr-[0-9a-f]{6}-[a-z][a-z0-9-]{0,19}/exec$
-    acl p_exec_run    path,url_dec -m reg ^(/v[\d\.]+)?/exec/[0-9a-f]{64}/(start|resize)$
-    acl p_exec_json   path,url_dec -m reg ^(/v[\d\.]+)?/exec/[0-9a-f]{64}/json$
+    acl p_ping        path,url_dec -m reg -i ^(/v[0-9]+\.[0-9]+)?/_ping$
+    acl p_version     path,url_dec -m reg -i ^(/v[0-9]+\.[0-9]+)?/version$
+    acl p_exec_create path,url_dec -m reg ^(/v[0-9]+\.[0-9]+)?/containers/cr-[0-9a-f]{6}-[a-z][a-z0-9-]{0,19}/exec$
+    acl p_exec_run    path,url_dec -m reg ^(/v[0-9]+\.[0-9]+)?/exec/[0-9a-f]{64}/(start|resize)$
+    acl p_exec_json   path,url_dec -m reg ^(/v[0-9]+\.[0-9]+)?/exec/[0-9a-f]{64}/json$
 
     http-request allow if METH_GET p_ping
     http-request allow if METH_GET p_version

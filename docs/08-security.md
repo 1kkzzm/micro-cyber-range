@@ -153,3 +153,5 @@ Ghi chú:
 - Ở cấu hình cũ, container privileged tạo ra trong lúc thử đã được xóa ngay từ host.
 - `404` nghĩa là proxy đã cho request đi qua và Docker trả "không tìm thấy". Với `resize`, exec `true` đã kết thúc trước đó nên Docker trả 404.
 - Sau khi áp ACL mới, terminal (echo, resize, SIGHUP, `exit`, vim) và `/health/ready` vẫn chạy (xem `docs/pr/feat-64-docker-proxy-acl.md`).
+- Giới hạn phạm vi sandbox: ACL chỉ kiểm tra tên container dạng `cr-<sid6>-<node>`, chưa phân biệt sandbox của sinh viên nào; kiểm tra quyền sở hữu/ẩn node do tầng ứng dụng (C3/C6) thực hiện.
+- Giới hạn cấp HTTP path của HAProxy: HAProxy lọc theo method + URL path, không parse JSON body của `POST /containers/cr-*/exec` (ví dụ tham số `"Privileged": true` nếu container `api` bị chiếm). Để kiểm soát ở mức body cần Docker API proxy có khả năng phân tích JSON. Ngoài ra, `GET /exec/<id>/json` yêu cầu biết trước exec ID 64-hex do API tạo (vì `GET /containers/*/json` đã bị chặn) nên không cho phép liệt kê thông tin exec ngoài phiên mình tạo.
