@@ -9,27 +9,28 @@ Closes #63 (C6: route terminal đọc `console` từ topology YAML và kiểm tr
 | File | Nội dung |
 |---|---|
 | `backend/app/services/terminal_proxy.py` | Thêm `resolve_console(topology_yaml, node_name)` với `POSIX_USER_RE`, `MAX_SHELL_LEN = 256`, `MAX_USER_LEN = 64`: đọc `console.shell` / `console.user` từ topology YAML, từ chối node không có terminal (`console.type != shell`), kiểm tra hợp lệ `shell` và `user` |
-| `backend/app/api/ws/routes.py` | Thêm mã đóng `WS_NOT_RUNNING = 4409`; join `SandboxNode` → `Sandbox` → `Scenario.topology_yaml` trong 1 short DB session; kiểm tra chặt theo thứ tự (tồn tại & container → `student_access` → `resolve_console` → `status == "running"`) trước khi ghi audit `terminal.open` và gọi `docker_api()` / `bridge_terminal()`; xóa `# TODO(ACCESS) [Step 6]` |
-| `docs/07-api.md` | §4.2: cập nhật mã đóng `1011` (exec/cấu hình console lỗi), `4404` (bổ sung `console.type` khác `shell`: `none`/`vnc`), `4409` (node chưa chạy, `status != running`) |
-| `backend/tests/test_terminal_proxy.py` | Đặt `status="running"` cho `h1`/`ids` trong fixture `lab`; thêm unit test `resolve_console` và test route C6 (shell/user từ YAML gồm `/usr/bin/vtysh`, `/bin/bash`, `vm-console`, `student`, `1000:1000` truyền tới cả `exec_create` lẫn `_hangup`; `none`/`vnc` → `4404`; `stopped`/`pending`/`error` → `4409`; `console.user`/`shell`/YAML lỗi → `1011`; ma trận quyền UAT-10; mọi ca từ chối đều `fake_docker.calls == []` và không ghi audit `terminal.open`) |
+| `backend/app/api/ws/routes.py` | Thêm mã đóng `WS_NOT_RUNNING = 4409`; join `SandboxNode` → `Sandbox` → `Scenario.topology_yaml` trong 1 short DB session; kiểm tra chặt theo thứ tự (tồn tại target → `student_access` → `resolve_console` → `status == "running"` → `container_name`) trước khi ghi audit `terminal.open` và gọi `docker_api()` / `bridge_terminal()`; xóa `# TODO(ACCESS) [Step 6]` |
+| `docs/07-api.md` | §4.2: cập nhật mã đóng `1011` (exec/cấu hình console lỗi), `4404` (bổ sung `console.type` khác `shell`: `none`/`vnc` hoặc node đang `running` nhưng thiếu `container_name`), `4409` (node chưa chạy, `status != running`, kể cả `pending` chưa gán `container_name`) |
+| `backend/tests/test_terminal_proxy.py` | Đặt `status="running"` cho `h1`/`ids` trong fixture `lab`; thêm unit test `resolve_console` và test route C6 (shell/user từ YAML gồm `/usr/bin/vtysh`, `/bin/bash`, `vm-console`, `student`, `1000:1000` truyền tới cả `exec_create` lẫn `_hangup`; `none`/`vnc` → `4404`; `stopped`/`pending`/`error` kể cả node `pending` chưa có `container_name` → `4409`; node `running` thiếu `container_name` → `4404`; `console.user`/`shell`/YAML lỗi → `1011`; ma trận quyền UAT-10; mọi ca từ chối đều `fake_docker.calls == []` và không ghi audit `terminal.open`) |
 
 ## Kiểm chứng
 
 - **Lint & format:** `ruff check` và `ruff format --check` trên `backend/app/services/terminal_proxy.py`, `backend/app/api/ws/routes.py`, `backend/tests/test_terminal_proxy.py` đều PASS (`All checks passed!`, `3 files already formatted`).
-- **Test:** `pytest tests/test_terminal_proxy.py tests/test_ws_auth.py tests/test_ws_events.py -q --no-cov` → **80 passed** (dùng `FakeDocker` qua `socketpair` và SQLite in-memory; chưa test end-to-end với sandbox thật do orchestrator B8 provision).
+- **Test:** `pytest tests/test_terminal_proxy.py tests/test_ws_auth.py tests/test_ws_events.py -q --no-cov` → **81 passed** (dùng `FakeDocker` qua `socketpair` và SQLite in-memory; chưa test end-to-end với sandbox thật do orchestrator B8 provision).
 
 ## Giải thích
 
 **Thứ tự kiểm tra và nguyên tắc fail-closed.**
 Route `node_terminal` thực hiện toàn bộ kiểm tra trong một short DB session (join `SandboxNode` với `Sandbox` và `Scenario.topology_yaml`) trước khi mở kết nối tới `docker-socket-proxy`:
-1. Node không tồn tại hoặc chưa có `container_name` → đóng `4404`.
+1. `target is None` (node không tồn tại) → đóng `4404`.
 2. Sinh viên mở node có `student_access=false` → đóng `4403`.
 3. `resolve_console(topology_yaml, node)`:
    - Nếu `topology_yaml` rỗng (ví dụ scenario tối giản trong test fixture) → mặc định `("/bin/sh", None)`.
    - Nếu YAML lỗi hoặc `console.shell` / `console.user` không hợp lệ → log warning và đóng `1011` (lỗi cấu hình phía server).
    - Nếu node thiếu trong YAML hoặc `console.type != shell` (`none` hoặc `vnc`) → đóng `4404` (node không có terminal, phân biệt với thiếu quyền `4403`).
-4. `target.status != "running"` (`pending`, `stopped`, `error`) → đóng `4409`.
-5. Chỉ sau khi qua cả 4 bước mới ghi bản ghi `AuditLog` (`terminal.open`), commit, rồi mới gọi `docker_api()` và `bridge_terminal(shell=shell, user=console_user)`.
+4. `target.status != "running"` (`pending` kể cả khi `container_name=None`, `stopped`, `error`) → đóng `4409` để C8 tiếp tục chờ tới khi `node.status="running"`.
+5. `not target.container_name` (node đã `running` nhưng thiếu `container_name`) → đóng `4404`.
+6. Chỉ sau khi qua cả 5 bước mới ghi bản ghi `AuditLog` (`terminal.open`), commit, rồi mới gọi `docker_api()` và `bridge_terminal(shell=shell, user=console_user)`.
 
 Mọi ca bị từ chối đều không ghi `terminal.open` giả và không chạm tới Docker.
 

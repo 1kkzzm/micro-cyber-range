@@ -147,7 +147,7 @@ async def node_terminal(
             )
         ).first()
         target, topology_yaml = row if row is not None else (None, None)
-        if target is None or not target.container_name:
+        if target is None:
             await ws.close(code=WS_NOT_FOUND)
             return
         if user.role == UserRole.STUDENT and not target.student_access:
@@ -169,6 +169,9 @@ async def node_terminal(
             return
         if target.status != "running":
             await ws.close(code=WS_NOT_RUNNING)
+            return
+        if not target.container_name:
+            await ws.close(code=WS_NOT_FOUND)
             return
         shell, console_user = console
         container = target.container_name

@@ -249,9 +249,21 @@ async def test_missing_pid_line_closes_1011(lab, fake_docker, monkeypatch):
 
 
 async def test_unknown_or_unprovisioned_node_is_4404(lab, fake_docker):
-    for node in ("khong-co", "r1"):  # r1 chưa có container
+    async with AsyncSessionLocal() as db:
+        db.add(
+            SandboxNode(
+                sandbox_id=lab.sandbox.id,
+                name="r2",
+                kind="router",
+                container_name=None,
+                status="running",
+            )
+        )
+        await db.commit()
+    for node in ("khong-co", "r2"):  # node không tồn tại hoặc đang running nhưng thiếu container
         assert _close_code(await _url(lab, node)) == 4404
     assert fake_docker.calls == []
+    assert await _audit_count() == 0
 
 
 async def test_hidden_node_is_4403_for_student_but_open_for_staff(lab, fake_docker):
@@ -559,6 +571,12 @@ async def test_invalid_console_config_closes_1011_without_docker_or_audit(
 async def test_invalid_topology_yaml_closes_1011_without_docker_or_audit(lab, fake_docker):
     await _set_topology(lab, "apiVersion: wrong")
     assert _close_code(await _url(lab, "h1")) == 1011
+    assert fake_docker.calls == []
+    assert await _audit_count() == 0
+
+
+async def test_pending_node_without_container_closes_4409(lab, fake_docker):
+    assert _close_code(await _url(lab, "r1")) == 4409
     assert fake_docker.calls == []
     assert await _audit_count() == 0
 
