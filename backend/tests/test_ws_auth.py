@@ -16,6 +16,7 @@ import fakeredis
 import pytest
 from fastapi import HTTPException
 from httpx import AsyncClient
+from sqlalchemy.exc import OperationalError
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -212,6 +213,17 @@ async def test_inactive_user_is_4401():
     ticket = await ws_ticket.issue(owner.id)
     await _deactivate(owner)
     assert _close_code(_events_url(sb.id, ticket)) == 4401
+
+
+async def test_database_unavailable_closes_websocket_with_1011(monkeypatch):
+    user = await _user("sv1")
+    ticket = await ws_ticket.issue(user.id)
+
+    async def unavailable(self, *args, **kwargs):
+        raise OperationalError("SELECT", {}, RuntimeError("database unavailable"))
+
+    monkeypatch.setattr(AsyncSessionLocal.class_, "get", unavailable)
+    assert _close_code(f"/ws/scoreboard?ticket={ticket}") == 1011
 
 
 async def test_student_cannot_open_other_sandbox_is_4403():
