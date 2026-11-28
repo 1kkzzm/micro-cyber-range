@@ -1,6 +1,13 @@
 # PR: feat/62-terminal-proxy
 
-Closes #62 (C5: terminal proxy `docker exec` TTY <-> WebSocket). Refs #63 (C6: làm trước phần tra node và quyền).
+> **Rà trước PR ngày 28/11/2026.** Đã ghép base C4 tại `937d9f5`. Test hồi quy
+> tái hiện handler bị hủy đúng lúc Docker mở TTY. Bản sửa chờ nhận socket từ
+> thread, dọn shell/đóng kết nối rồi truyền tiếp trạng thái hủy. Preflight Ubuntu
+> đạt 118 backend (89,70% coverage), 71 orchestrator và 7 frontend. Ruff, schema,
+> lint và build qua. Trên stack Compose riêng, TTY Docker qua Nginx nhận byte và
+> resize đúng 30 × 100. Nghiệm thu browser với node do B8 provision còn mở.
+
+Refs #62 (C5: terminal proxy `docker exec` TTY <-> WebSocket). Refs #63 (C6: làm trước phần tra node và quyền).
 
 **Chồng lên `feat/61-ws-events`** (chuỗi `feat/60` → `feat/59` → `feat/61` → nhánh này). Dùng `pump` của C4 và `audit` của C2. Kết quả spike: `docs/pr/spike-c5.md` (nhánh `spike/c5-exec-proxy`).
 

@@ -2,6 +2,12 @@
 
 Closes #59 (C2: xoay refresh token, `/health/ready`, audit log API)
 
+> **Cập nhật 2026-11-28:** bản sửa trên `fix/59-refresh-revocation` chuyển dấu vết đã dùng
+> sang PostgreSQL và vô hiệu hóa refresh token định dạng cũ. Xem
+> [thiết kế ADR-0008](../adr/0008-durable-refresh-revocation.md) và
+> [kết quả bản sửa](fix-59-refresh-revocation.md). Nội dung và số đo bên dưới là nhật ký
+> **phiên bản trước bản sửa**; ca token sống lại sau Redis restart được giữ để đối chiếu.
+
 **Chồng lên `feat/60-ws-ticket`**: dùng fixture `fake_redis` của PR đó. Merge PR C3 trước, rồi rebase nhánh này lên `main`.
 
 ## Thay đổi

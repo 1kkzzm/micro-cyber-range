@@ -350,3 +350,47 @@ async def test_cancel_during_hangup_defers_api_close():
             break
         await asyncio.sleep(0.01)
     assert fake.closed is True
+
+
+async def test_cancel_during_docker_start_releases_exec_and_socket():
+    started = threading.Event()
+    release = threading.Event()
+    worker_done = threading.Event()
+
+    class BlockingStartDocker(FakeDocker):
+        def exec_start(self, exec_id, **kwargs):
+            if exec_id == "exec1":
+                started.set()
+                try:
+                    assert release.wait(3)
+                    return super().exec_start(exec_id, **kwargs)
+                finally:
+                    worker_done.set()
+            return super().exec_start(exec_id, **kwargs)
+
+    fake = BlockingStartDocker()
+    fake.boot()
+    task = asyncio.create_task(
+        terminal_proxy.bridge_terminal(
+            _FakeWS(),
+            docker_api=fake,
+            container_name="cr-h1",
+            shell="/bin/sh",
+            user=None,
+            close_api=True,
+        )
+    )
+    try:
+        assert await asyncio.to_thread(started.wait, 3)
+        task.cancel()
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert await asyncio.to_thread(worker_done.wait, 3)
+        assert fake.kills() == [["kill", "-HUP", "42"]]
+        assert fake.proxy_side.fileno() == -1
+        assert fake.closed
+    finally:
+        release.set()
+        fake.proxy_side.close()
+        fake.shell.close()

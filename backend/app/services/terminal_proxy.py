@@ -188,14 +188,23 @@ async def bridge_terminal(
 ) -> None:
     """Nối WS đã accept với một shell TTY mới trong `container_name` tới khi một bên đóng."""
     loop = asyncio.get_running_loop()
+    startup = asyncio.create_task(
+        asyncio.to_thread(_start_exec, docker_api, container_name, shell, user)
+    )
+    cancelled_during_startup = False
     try:
-        exec_id, stream, raw = await asyncio.to_thread(
-            _start_exec, docker_api, container_name, shell, user
-        )
+        try:
+            exec_id, stream, raw = await asyncio.shield(startup)
+        except asyncio.CancelledError:
+            # Docker SDK vẫn chạy trong thread. Nhận lại socket trước khi dọn shell.
+            cancelled_during_startup = True
+            exec_id, stream, raw = await startup
     except Exception as exc:  # container không tồn tại, proxy từ chối, Docker lỗi...
         log.warning("terminal_exec_failed", container=container_name, error=repr(exc))
         if close_api:
             docker_api.close()
+        if cancelled_during_startup:
+            raise asyncio.CancelledError from exc
         await _close(ws, WS_INTERNAL_ERROR, "không mở được shell")
         return
 
@@ -204,6 +213,8 @@ async def bridge_terminal(
     closed_by_callback = False
     try:
         pid, rest = await _read_pid(loop, raw)
+        if cancelled_during_startup:
+            raise asyncio.CancelledError
         if rest:
             await ws.send_bytes(rest)
         error = await pump(
@@ -235,4 +246,6 @@ async def bridge_terminal(
                 raise
         if close_api and not closed_by_callback:
             docker_api.close()
+    if cancelled_during_startup:
+        raise asyncio.CancelledError
     await _close(ws, code, reason)
