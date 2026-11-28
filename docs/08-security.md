@@ -38,7 +38,7 @@ flowchart LR
 | T6 | Leo thang quyền trong web (student → instructor) | RBAC bằng dependency `require_roles`; kiểm tra owner sandbox ở service; test RBAC | `api/deps.py`, tests |
 | T7 | Đánh cắp/chia sẻ flag | Flag HMAC theo sandbox; so sánh constant-time; rate-limit 10/phút; phát hiện flag của sandbox khác | `flag_service.py`, `scoring_service.py` |
 | T8 | Lộ JWT qua URL WebSocket | WS ticket dùng 1 lần, 30 s | `/auth/ws-ticket` |
-| T8b | Refresh token bị đánh cắp và dùng lại | Rotation: mỗi refresh token đổi được đúng 1 lần (`SET NX auth:refresh:used:<jti>`, TTL = thời gian sống còn lại). **Giới hạn:** Redis tắt persistence nên sau khi Redis restart, token cũ chưa hết hạn dùng lại được thêm 1 lần; muốn bền hơn cần cột `token_version` trong `users` | `services/refresh_tokens.py` |
+| T8b | Refresh token bị đánh cắp và dùng lại | Rotation: commit hash `jti` vào PostgreSQL trước khi cấp token mới; khóa chính chặn dùng lại và refresh đồng thời. Redis restart không xóa dấu vết thu hồi. Token refresh cũ thiếu `refresh_version=1` phải đăng nhập lại. Xem [ADR-0008](adr/0008-durable-refresh-revocation.md) | `services/refresh_tokens.py`, `core/security.py` |
 | T9 | Path traversal khi copy file scenario / zip-slip khi import | `resolve()` phải nằm trong `base_dir`; giới hạn 5 MB | engine, import |
 | T10 | Injection lệnh qua attack/check | Script name không chứa `/`; args truyền dạng list (`--k v`), không qua shell; check dùng `shlex.quote` | `attacks.py`, `checks.py` |
 | T11 | Lộ secret | `.env` sinh ngẫu nhiên bởi `setup.sh`, không commit; `detect-private-key` pre-commit | setup.sh |

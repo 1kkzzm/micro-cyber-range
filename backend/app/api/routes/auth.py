@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from redis.exceptions import RedisError
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
@@ -73,10 +74,10 @@ async def refresh(body: RefreshRequest, db: DbSession) -> TokenPair:
     """Mỗi refresh token chỉ dùng được một lần (rotation); dùng lại thì 401."""
     try:
         payload = decode_token(body.refresh_token, "refresh")
-        user = await db.get(User, uuid.UUID(payload["sub"]))
+        user_id = uuid.UUID(payload["sub"])
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token không hợp lệ") from exc
-    # Kiểm tra chặt kiểu jti và exp trước khi đưa vào tính TTL / khóa Redis.
+    # Kiểm tra chặt kiểu jti và exp trước khi ghi dấu vết vào DB.
     if (
         not isinstance(payload.get("jti"), str)
         or not payload["jti"]
@@ -84,17 +85,19 @@ async def refresh(body: RefreshRequest, db: DbSession) -> TokenPair:
         or isinstance(payload.get("exp"), bool)
     ):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token không hợp lệ")
-    if user is None or not user.is_active:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Tài khoản không khả dụng")
     try:
-        first_use = await refresh_tokens.mark_used(payload)
-    except RedisError as exc:
-        # 503 chứ không phải 401: phiên vẫn hợp lệ, client nên thử lại thay vì đăng xuất.
+        user = await db.get(User, user_id)
+        if user is None or not user.is_active:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Tài khoản không khả dụng")
+        first_use = await refresh_tokens.mark_used(db, payload)
+    except SQLAlchemyError as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "Không kiểm tra được refresh token, thử lại sau"
         ) from exc
     if not first_use:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token đã được dùng")
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "Refresh token đã được dùng hoặc không còn hợp lệ"
+        )
     return _issue(user)
 
 
