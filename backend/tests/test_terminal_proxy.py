@@ -214,10 +214,17 @@ def _wait(predicate, timeout=3.0) -> bool:
 
 async def test_client_close_hangs_up_shell(lab, fake_docker):
     url = await _url(lab)
-    _session(url, fake_docker, lambda ws: ws.receive_bytes())
-    assert _wait(lambda: fake_docker.kills() == [["kill", "-HUP", "42"]])
-    assert fake_docker.read(1) == b""  # socket tới Docker đã đóng
-    assert _wait(lambda: fake_docker.closed)
+
+    def disconnect(ws):
+        ws.receive_bytes()
+        ws.close()
+        # TestClient hủy ASGI task khi rời context. Chờ cleanup trước khi rời
+        # để kiểm tra chính hành vi websocket.disconnect.
+        assert _wait(lambda: fake_docker.closed)
+        assert fake_docker.kills() == [["kill", "-HUP", "42"]]
+        assert fake_docker.read(1) == b""  # socket tới Docker đã đóng
+
+    _session(url, fake_docker, disconnect)
 
 
 async def test_exec_failure_closes_1011(lab, monkeypatch):
