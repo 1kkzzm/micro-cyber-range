@@ -87,7 +87,10 @@ Client có thể gửi `"ping"` để giữ kết nối. Đóng với code `4401
 ### 4.2 `/ws/sandboxes/{id}/nodes/{node}/terminal?ticket=`
 - Client → server: frame **binary** = byte phím gõ/dán (UTF-8), đưa nguyên vào stdin; frame **text** = lệnh điều khiển JSON `{"type":"resize","cols":120,"rows":40}` (1 ≤ cols, rows ≤ 500; frame text khác bị bỏ qua). Tách theo loại frame nên dán chuỗi JSON vào terminal không bị hiểu nhầm thành resize.
 - Server → client: **binary** = output TTY thô.
-- Đóng `1000` khi shell thoát; `1011` khi exec lỗi; `4404` node không tồn tại hoặc chưa có container; `4403` node `student_access=false` với student.
+- Đóng `1000` khi shell thoát, `1011` khi exec/cấu hình console lỗi. Mã `4404` khi
+  thiếu node, console khác shell hoặc node đang chạy nhưng thiếu container. Mã
+  `4409` khi sandbox hoặc node chưa ở trạng thái `running`, kể cả node pending
+  chưa gán container. Student mở node có `student_access=false` nhận `4403`.
 - Khi WebSocket đóng, server gửi `SIGHUP` vào shell của phiên (giống ngắt SSH): shell và chương trình foreground thoát, job chạy nền vẫn sống.
 
 ### 4.3 `/ws/scoreboard?ticket=`

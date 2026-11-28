@@ -21,17 +21,19 @@ from redis.exceptions import RedisError
 from sqlalchemy import select
 
 from app.db.session import AsyncSessionLocal
-from app.models import SandboxNode, User, UserRole
+from app.models import Sandbox, SandboxNode, SandboxStatus, Scenario, User, UserRole
 from app.services import audit, event_bus, terminal_proxy, ws_ticket
 from app.services.sandbox_service import get_sandbox_for_user
 from app.services.ws_pump import pump
+from orchestrator.exceptions import TopologyValidationError
 
 router = APIRouter(prefix="/ws")
 log = structlog.get_logger()
 
 WS_UNAUTHORIZED = 4401  # vé sai, hết hạn, đã dùng; hoặc tài khoản bị khóa
 WS_FORBIDDEN = 4403  # đăng nhập hợp lệ nhưng không có quyền với sandbox/node
-WS_NOT_FOUND = 4404  # node không tồn tại hoặc chưa có container
+WS_NOT_FOUND = 4404  # node không tồn tại, chưa có container, hoặc console.type != shell
+WS_NOT_RUNNING = 4409  # node chưa ở trạng thái running (pending/stopped/error)
 WS_INTERNAL_ERROR = 1011
 
 
@@ -136,17 +138,45 @@ async def node_terminal(
     if user is None:
         return
     async with AsyncSessionLocal() as db:
-        target = await db.scalar(
-            select(SandboxNode).where(
-                SandboxNode.sandbox_id == sandbox_id, SandboxNode.name == node
+        row = (
+            await db.execute(
+                select(SandboxNode, Scenario.topology_yaml, Sandbox.status)
+                .join(Sandbox, SandboxNode.sandbox_id == Sandbox.id)
+                .join(Scenario, Sandbox.scenario_id == Scenario.id)
+                .where(SandboxNode.sandbox_id == sandbox_id, SandboxNode.name == node)
             )
-        )
-        if target is None or not target.container_name:
+        ).first()
+        if row is None:
             await ws.close(code=WS_NOT_FOUND)
             return
+        target, topology_yaml, sandbox_status = row
         if user.role == UserRole.STUDENT and not target.student_access:
             await ws.close(code=WS_FORBIDDEN)
             return
+        if sandbox_status != SandboxStatus.RUNNING:
+            await ws.close(code=WS_NOT_RUNNING)
+            return
+        try:
+            console = terminal_proxy.resolve_console(topology_yaml, node)
+        except (TopologyValidationError, ValueError) as exc:
+            log.warning(
+                "terminal_console_invalid",
+                sandbox_id=str(sandbox_id),
+                node=node,
+                error=repr(exc),
+            )
+            await ws.close(code=WS_INTERNAL_ERROR)
+            return
+        if console is None:
+            await ws.close(code=WS_NOT_FOUND)
+            return
+        if target.status != "running":
+            await ws.close(code=WS_NOT_RUNNING)
+            return
+        if not target.container_name:
+            await ws.close(code=WS_NOT_FOUND)
+            return
+        shell, console_user = console
         container = target.container_name
         audit.record(
             db,
@@ -157,7 +187,6 @@ async def node_terminal(
             detail={"sandbox_id": str(sandbox_id), "node": node},
         )
         await db.commit()
-    # TODO(ACCESS) [Step 6]: lấy console.shell/user từ topology của scenario (C6).
     try:
         api = await asyncio.to_thread(terminal_proxy.docker_api)
     except Exception as exc:  # docker-proxy không trả lời
@@ -165,7 +194,12 @@ async def node_terminal(
         await ws.close(code=WS_INTERNAL_ERROR)
         return
     await terminal_proxy.bridge_terminal(
-        ws, docker_api=api, container_name=container, shell="/bin/sh", user=None, close_api=True
+        ws,
+        docker_api=api,
+        container_name=container,
+        shell=shell,
+        user=console_user,
+        close_api=True,
     )
 
 
