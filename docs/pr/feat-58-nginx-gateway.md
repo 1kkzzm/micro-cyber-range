@@ -39,10 +39,24 @@ Số lần SECRET123 xuất hiện trong log web+api: 0
 
 CI cục bộ: `make lint`, `make test`, `cd frontend && npm run build` — kết quả ở cuối file.
 
-**Chưa kiểm chứng được ở PR này:**
-- Handshake thành công `101`: `_auth_ticket()` trên `main` luôn trả `None` nên mọi WS bị từ chối (403). Kiểm lại `101` qua Nginx ở PR C3.
-- Terminal hoạt động quá 60 giây qua Nginx: cần C5/C6.
-- TLS tự ký: tùy chọn trong issue, chưa làm.
+**Phạm vi lượt thử đầu:** Bản C1 đứng riêng kiểm HTTP và log của kết nối bị từ chối.
+Kiểm handshake thành công và terminal cần ghép C3/C5/C6. TLS tự ký là phần tùy chọn
+và chưa được nghiệm thu trong PR này.
+
+### Rà lại trước PR ngày 28/11/2026
+
+Dựng project thử riêng trên Ubuntu 24.04.5 LTS từ C1 `08a9408` ghép
+C6 `3ed8121` (đã chứa C3/C5/C7). Kiểm REST readiness, Swagger, OpenAPI, SPA fallback
+và các header trên file asset. WebSocket qua Nginx trả HTTP 101. Vé dùng lần hai
+bị đóng `4401` và sandbox không tồn tại bị đóng `4403`. Hai log vẫn hiện
+đường dẫn WS và mã trạng thái trong khi các giá trị vé thử không xuất hiện.
+
+Ca terminal dùng một container Alpine riêng, có init và không có network. Seed
+scenario/sandbox/node giả vào PostgreSQL của project thử để đi qua route terminal
+C6 và Docker proxy. Gửi một lệnh in giá trị, đợi **65,0 giây không gõ**, rồi gửi
+lệnh thứ hai trên cùng socket và nhận đúng output. Đây là phép thử gateway/TTY
+trên container thử. Ca sandbox do B8 provision sẽ được ghi riêng khi nghiệm thu C5/C6.
+Bộ backend của C1 trước commit có 32 test pass, coverage 84,75%.
 
 ## Giải thích
 
