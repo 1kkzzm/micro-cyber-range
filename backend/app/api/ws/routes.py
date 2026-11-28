@@ -19,6 +19,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from redis.exceptions import RedisError
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.session import AsyncSessionLocal
 from app.models import SandboxNode, User, UserRole
@@ -76,7 +77,7 @@ async def _open(
         if sandbox_id is not None and not await _can_open_sandbox(user, sandbox_id):
             await _reject(ws, WS_FORBIDDEN)
             return None
-    except RedisError:
+    except (RedisError, SQLAlchemyError):
         await _reject(ws, WS_INTERNAL_ERROR)
         return None
     await ws.accept()
