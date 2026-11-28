@@ -19,7 +19,7 @@ flowchart LR
     DE[Docker Engine]
   end
   B -->|JWT, RBAC| W
-  API -->|chỉ containers+exec| DE
+  API -->|proxy: ping, version, exec vào sandbox| DE
   WK --> DE
   WK -->|netlink| SB
   SB -.->|KHÔNG có đường mạng| T
@@ -110,3 +110,30 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
 - [x] `docker inspect` mọi node: `CapDrop=[ALL]`, `NetworkMode=none`, `SecurityOpt` đủ (`scripts/test_hardening.sh`)
 - [ ] Coverage backend ≥ 70% (`fail_under = 70` trong `backend/pyproject.toml`)
 - [ ] RAM idle 1 sandbox 5 node + platform < 2.5 GB (`make bench`)
+
+## 6. Quyền Docker proxy của API (C7)
+
+API qua `docker-proxy` nội bộ. Proxy cho phép ping/version, tạo exec cho tên
+container sandbox đúng quy ước, rồi chạy, resize hoặc kiểm trạng thái exec.
+Mọi route khác bị từ chối. API vẫn chịu trách nhiệm kiểm quyền người dùng và
+node trước khi gọi Docker. ACL path không thay thế kiểm quyền ở cấp sandbox.
+Worker giữ đường truy cập riêng cho provision và teardown.
+
+| Kiểm trên project thử Ubuntu 24.04.5 | Kết quả 29/11/2026 |
+|---|---|
+| GET `/_ping` và `/version` | 200 cho cả hai |
+| GET `/images/json`, `/volumes`, `/networks` | 403 cả ba |
+| GET `/containers/json`, `/info` | 403 cả hai |
+| API readiness khi bật ACL mới | 200, Docker ready |
+| WebSocket terminal qua Nginx và ACL | TTY nhận byte và resize 30 × 100 |
+
+Tái lập phần ACL bằng lệnh dưới đây trong checkout đang trỏ tới **Compose
+project thử**, với API và Docker proxy đang chạy:
+
+```bash
+docker compose exec -T api python - < scripts/check_docker_proxy_acl.py
+```
+
+Lệnh chỉ đọc mã HTTP. Bài thử terminal riêng dùng một container Alpine và DB
+tạm, qua đường API bình thường. Xác nhận lại trên lab do B8 provision trước khi
+nghiệm thu bản tích hợp.

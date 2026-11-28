@@ -38,7 +38,7 @@ flowchart TB
     API["api: FastAPI<br/>REST + WebSocket"]
     PG[("postgres")]
     RD[("redis<br/>broker · pub/sub · cache")]
-    DP["docker-proxy<br/>(chỉ containers + exec)"]
+    DP["docker-proxy<br/>(chỉ exec vào sandbox)"]
     GD["guacd (tùy chọn)"]
   end
 
@@ -126,7 +126,7 @@ sequenceDiagram
   O->>K: veth pair → bridge / netns, IP, route
   O->>K: copy config + flag (HMAC), exec post-start
   O->>K: tc mirred → IDS
-  O-->>W: on_event(node.status …) 
+  O-->>W: on_event(node.status …)
   W->>R: PUBLISH sandbox:{id}
   R-->>API: message
   API-->>UI: WS event → graph đổi màu < 1s
