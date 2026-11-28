@@ -14,6 +14,10 @@
 
 Lệnh: `make test` · `make test-privileged` · `make bench` · `make isolation`.
 
+Backend dùng ngưỡng 70% trong `backend/pyproject.toml`. Phép đo tính
+line coverage của `app`, trừ `app/workers/*`. Lấy `coverage.xml` từ artifact
+`backend-coverage` của CI trên commit nộp.
+
 ### Mẫu viết test backend
 - Dùng fixture `client`, `admin_headers`, `instructor_headers`, `student_headers` (`conftest.py`).
 - Mỗi endpoint: 1 case thành công + 1 case sai quyền (403) + 1 case dữ liệu sai (404/409/422).

@@ -55,6 +55,5 @@ omit = ["app/workers/*"]
 concurrency = ["greenlet", "thread"]
 
 [tool.coverage.report]
-# Spec Step 9: backend coverage >= 70%. Nâng lên 70 từ tuần 7 (xem docs/02-project-plan.md).
-fail_under = 0
+fail_under = 70
 show_missing = true
