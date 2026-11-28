@@ -1,6 +1,15 @@
 # PR: feat/61-ws-events
 
-Closes #61 (C4: Redis pub/sub -> WebSocket)
+> **Rà trước PR ngày 28/11/2026.** Bản ghép C4 với bản sửa C2 tại `0ad9114`
+> chạy trên Ubuntu 24.04.5 trong Compose project riêng. Script đo giới hạn 10 giây
+> khi chờ subscribe và 5 giây mỗi mẫu, chỉ đếm event có run ID/seq đúng. Redis thật
+> → API → Nginx → WS client trên cùng VM đạt 200 mẫu, p95 2,02 ms, p99 4,34 ms.
+> Ubuntu preflight đạt 94 test backend (89,83% coverage), 71 test orchestrator
+> và 7 test frontend. Ruff, sinh schema, lint và build frontend qua.
+> Đây là phép đo với event thử. Issue #61 còn số đo từ worker/publisher thật của
+> B/D và kết quả trên lab tích hợp.
+
+Refs #61 (C4: Redis pub/sub -> WebSocket)
 
 **Chồng lên `feat/59-auth-refresh`** (chuỗi `feat/60` → `feat/59` → nhánh này). Bản thân C4 chỉ cần `_open()` và fixture `fake_redis` của `feat/60`; xếp sau `feat/59` để PR C5 (`feat/62`) dùng được cả `pump` lẫn `audit` trên một chuỗi thẳng.
 

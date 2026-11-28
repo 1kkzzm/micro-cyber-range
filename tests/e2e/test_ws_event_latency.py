@@ -1,7 +1,8 @@
 """Đo độ trễ event realtime: publish vào Redis -> API -> Nginx -> client WebSocket (C4).
 
-Đo đúng đường đi của event trong hệ thống (worker publish -> client nhận). Không tính thời
-gian render graph, phần đó đo riêng ở C9. Publisher và client chạy trên cùng một máy nên dùng
+Đo đường truyền Redis -> client bằng event thử. Độ trễ từ worker thật cần đo riêng
+khi đã nối publisher của B/D. Không tính thời gian render graph, phần đó đo ở C9.
+Publisher và client chạy trên cùng một máy nên dùng
 chung một đồng hồ `perf_counter`.
 
 Dùng kênh `scoreboard` vì không cần tạo sandbox. Đường đi giống hệt kênh `sandbox:<id>`.
@@ -18,6 +19,7 @@ import asyncio
 import csv
 import json
 import os
+import secrets
 import statistics
 import time
 from pathlib import Path
@@ -53,21 +55,36 @@ async def _measure() -> list[float]:
     redis = aioredis.from_url(os.environ.get("CR_REDIS_URL", "redis://127.0.0.1:6379/0"))
 
     samples: list[float] = []
+    run_id = secrets.token_hex(8)
+
+    def probe(seq: int) -> str:
+        return json.dumps({"type": "latency.probe", "run": run_id, "seq": seq})
+
+    def matches(raw: str, seq: int) -> bool:
+        msg = json.loads(raw)
+        return (
+            msg.get("type") == "latency.probe"
+            and msg.get("run") == run_id
+            and msg.get("seq") == seq
+        )
+
     try:
         async with websockets.connect(ws_url) as ws:
-            # Chờ server subscribe xong: publish tới khi nhận được message khởi động.
-            while True:
-                await redis.publish("scoreboard", json.dumps({"type": "latency.probe", "seq": -1}))
-                try:
-                    await asyncio.wait_for(ws.recv(), 0.2)
-                    break
-                except TimeoutError:
-                    continue
+            # Chờ đúng probe của lượt này và giới hạn tổng thời gian chờ subscribe.
+            async with asyncio.timeout(10):
+                while True:
+                    await redis.publish("scoreboard", probe(-1))
+                    try:
+                        if matches(await asyncio.wait_for(ws.recv(), 0.2), -1):
+                            break
+                    except TimeoutError:
+                        continue
             for seq in range(SAMPLES):
                 t0 = time.perf_counter()
-                await redis.publish("scoreboard", json.dumps({"type": "latency.probe", "seq": seq}))
-                while json.loads(await asyncio.wait_for(ws.recv(), 5.0)).get("seq") != seq:
-                    pass
+                async with asyncio.timeout(5):
+                    await redis.publish("scoreboard", probe(seq))
+                    while not matches(await ws.recv(), seq):
+                        pass
                 samples.append((time.perf_counter() - t0) * 1000)
                 await asyncio.sleep(0.01)
     finally:

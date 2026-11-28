@@ -1,29 +1,23 @@
-"""Xoay refresh token: mỗi refresh token chỉ đổi được cặp token mới đúng một lần.
-
-Mỗi JWT có `jti` ngẫu nhiên. Lần đầu dùng refresh token, ghi `auth:refresh:used:<jti>` vào
-Redis bằng `SET NX` với TTL bằng thời gian sống còn lại của token. Lần sau `NX` thất bại, tức
-token đã bị dùng (có thể bị đánh cắp), nên từ chối. Sau khi token hết hạn, JWT tự bị từ chối
-nên key cũng không cần giữ nữa.
-
-Giới hạn: Redis trong compose tắt persistence. Sau khi Redis khởi động lại, danh sách này mất
-và refresh token cũ chưa hết hạn dùng lại được thêm một lần. Xem docs/08.
-"""
+"""Thu hồi refresh token bền vững trong PostgreSQL; xem ADR 0008."""
 
 from __future__ import annotations
 
+import hashlib
 import math
-import time
+from datetime import UTC, datetime
 from typing import Any
 
-from app.services import event_bus
+from sqlalchemy import delete
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
-KEY_PREFIX = "auth:refresh:used:"
+from app.models import UsedRefreshToken
 
 
-async def mark_used(payload: dict[str, Any]) -> bool:
-    """True nếu đây là lần đầu dùng token; False nếu đã dùng trước đó.
+async def mark_used(db: AsyncSession, payload: dict[str, Any]) -> bool:
+    """Commit trước khi cấp token mới; PK đảm bảo chỉ một request thắng.
 
-    Raises `redis.exceptions.RedisError` khi Redis lỗi (route trả 503).
+    False nếu payload sai/hết hạn/đã dùng. Lỗi DB khác được truyền cho caller.
     """
     jti = payload.get("jti")
     exp = payload.get("exp")
@@ -34,10 +28,26 @@ async def mark_used(payload: dict[str, Any]) -> bool:
         or isinstance(exp, bool)
     ):
         return False
-    remaining = float(exp) - time.time()
-    if remaining <= 0:  # PyJWT đã chặn token hết hạn; giữ phòng trường hợp đồng hồ lệch
+    try:
+        if not math.isfinite(exp):
+            return False
+        expires_at = datetime.fromtimestamp(exp, UTC)
+    except (OverflowError, OSError, ValueError):
         return False
-    # Làm tròn lên tối thiểu 1s để token còn < 1s vẫn được ghi vào Redis thay vì int(...) == 0.
-    ttl = max(1, math.ceil(remaining))
-    created = await event_bus.get_async_redis().set(KEY_PREFIX + jti, "1", ex=ttl, nx=True)
-    return bool(created)
+    now = datetime.now(UTC)
+    if expires_at <= now:
+        return False
+    try:
+        # Hết hạn thì JWT tự bị từ chối, dấu vết không còn cần thiết.
+        await db.execute(delete(UsedRefreshToken).where(UsedRefreshToken.expires_at <= now))
+        db.add(
+            UsedRefreshToken(
+                jti_hash=hashlib.sha256(jti.encode()).hexdigest(), expires_at=expires_at
+            )
+        )
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        return False
+    # Ghi DB có thể phải chờ khóa đến khi token hết hạn.
+    return expires_at > datetime.now(UTC)
