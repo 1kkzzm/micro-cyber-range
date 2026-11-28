@@ -43,6 +43,13 @@ Log Nginx: `"GET /ws/scoreboard HTTP/1.1" 101 4 1.549`. Đây là bằng chứng
 
 Còn 1 warning của Starlette ("dùng httpx với TestClient là deprecated, nên cài httpx2"). Không sửa ở đây vì phải đổi dependency và `uv.lock` chung của cả nhóm.
 
+### Rà lại trước PR ngày 28/11/2026
+
+Khi PostgreSQL không phản hồi ở bước kiểm tài khoản/quyền, handler giờ đóng
+WebSocket với `1011`, giống lỗi Redis, thay vì để trình duyệt nhận ngắt bất thường.
+Test sử dụng vé hợp lệ, cho bước đọc DB trả lỗi và xác nhận close code. Tất cả 48
+test backend trên nhánh C3 pass, coverage 89,16%. Ruff và OpenAPI pass.
+
 ## Giải thích
 
 **Vì sao cần vé thay vì gửi JWT.** API `WebSocket` của browser không cho đặt header `Authorization`. Cách duy nhất là cho vào URL, mà URL thì bị ghi vào log, history và proxy. Vé vừa ngắn hạn (30 giây) vừa dùng được đúng một lần, nên có lộ sau khi dùng thì cũng vô hại (docs/08, mối đe dọa T8).
