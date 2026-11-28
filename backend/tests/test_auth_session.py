@@ -12,6 +12,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.api.routes import health
 from app.api.routes.auth import REFRESH_COOKIE
+from app.db.session import AsyncSessionLocal
 from app.services import event_bus, refresh_tokens
 from tests.conftest import PASSWORD
 
@@ -66,11 +67,12 @@ async def test_concurrent_refresh_only_one_succeeds(client: AsyncClient, admin_h
     assert codes == [200, 401, 401]
 
 
-async def test_refresh_returns_503_when_redis_down(client: AsyncClient, admin_headers, monkeypatch):
+async def test_refresh_works_when_redis_down(client: AsyncClient, admin_headers, monkeypatch):
     token = _cookie(await _login(client, "admin"))
     monkeypatch.setattr(event_bus, "get_async_redis", lambda: _BrokenRedis())
     r = await _refresh(client, token)
-    assert r.status_code == 503
+    assert r.status_code == 200
+    assert (await _refresh(client, token)).status_code == 401
 
 
 async def test_access_token_cannot_refresh(client: AsyncClient, admin_headers):
@@ -160,9 +162,10 @@ async def test_audit_limit_bounds(client: AsyncClient, admin_headers, limit, cod
 
 
 async def test_refresh_subsecond_remaining_ttl_still_marks_used():
-    payload = {"jti": f"subsec-{uuid.uuid4().hex}", "exp": time.time() + 0.3}
-    assert await refresh_tokens.mark_used(payload) is True
-    assert await refresh_tokens.mark_used(payload) is False
+    payload = {"jti": f"subsec-{uuid.uuid4().hex}", "exp": time.time() + 0.9}
+    async with AsyncSessionLocal() as db:
+        assert await refresh_tokens.mark_used(db, payload) is True
+        assert await refresh_tokens.mark_used(db, payload) is False
 
 
 async def test_docker_ping_false_makes_ready_503(client: AsyncClient, monkeypatch):

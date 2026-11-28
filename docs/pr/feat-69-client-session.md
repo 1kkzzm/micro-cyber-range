@@ -71,7 +71,7 @@ CI cục bộ: lint, test (59 backend, coverage 89%; 13 orchestrator; 15 fronten
 **Tải lại trang.** Access token mất khi tải lại, nên `RequireRole` gọi `refreshSession()` đúng một lần (`useRef` chặn gọi lặp khi React render lại). Kết quả:
 - `ok`: tiếp tục gọi `/auth/me`.
 - `unauthorized`: về `/login`.
-- `unavailable` (mất mạng, 503 khi Redis chết, xem C2): hiện "Thử lại" và giữ người dùng ở trang hiện tại. Đá người dùng ra chỉ vì server tạm lỗi là trải nghiệm tệ, nhất là khi họ đang dở bài lab.
+- `unavailable` (mất mạng, 503 khi database lỗi, xem [bản sửa C2](../adr/0008-durable-refresh-revocation.md)): hiện "Thử lại" và giữ người dùng ở trang hiện tại. Refresh không còn phụ thuộc Redis; WS ticket và readiness vẫn phụ thuộc Redis.
 
 **Một tab, nhiều request cùng 401.** Biến `refreshing` giữ promise đang chạy; mọi request gặp 401 đợi chung một promise đó. Nếu không làm vậy, 3 request sẽ gửi 3 lần refresh với cùng một cookie, rotation cho qua 1 lần, 2 lần còn lại nhận 401 và người dùng bị đăng xuất.
 

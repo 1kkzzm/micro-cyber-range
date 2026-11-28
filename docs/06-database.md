@@ -160,6 +160,13 @@ erDiagram
 
 ## 2. Quyết định thiết kế
 
+Bổ sung C2: `used_refresh_tokens(jti_hash varchar(64) PRIMARY KEY, expires_at timestamptz NOT NULL)`.
+Khóa chính là SHA-256 của `jti`, bảo đảm mỗi refresh token chỉ dùng một lần; không lưu JWT.
+Index `ix_used_refresh_tokens_expires_at` hỗ trợ xóa dấu vết đã hết hạn. Bảng độc lập với user,
+tồn tại trong volume PostgreSQL cùng các bảng khác, không phụ thuộc Redis.
+Migration `0002_used_refresh_tokens.py` (`c2d4e6f80123`); thiết kế, chuyển đổi token cũ và
+giới hạn phục hồi backup ở [ADR-0008](adr/0008-durable-refresh-revocation.md).
+
 | Quyết định | Lý do |
 |---|---|
 | **UUID** làm khóa chính | Không lộ số lượng; dùng làm `sandbox_id` để sinh tên kernel và HMAC flag |
@@ -177,7 +184,7 @@ erDiagram
 `users.username`, `scenarios.slug`, `challenges.scenario_id`, `assignments.(scenario_id|student_id)`,
 `sandboxes.(scenario_id|owner_id|status)`, `sandbox_nodes.sandbox_id`, `submissions.(sandbox_id|challenge_id)`,
 `check_results.sandbox_id`, `awards.(sandbox_id|user_id)`, `attack_runs.sandbox_id`,
-`ids_alerts.(sandbox_id|ts)`, `audit_logs.user_id`.
+`ids_alerts.(sandbox_id|ts)`, `audit_logs.user_id`, `used_refresh_tokens.expires_at`.
 
 ## 4. Quy trình migration
 
