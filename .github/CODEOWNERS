@@ -25,15 +25,15 @@
 /frontend/src/components/topology/        @member-b
 
 # C — gateway, auth, realtime, terminal
-/deploy/nginx/                            @member-c
-/backend/app/api/routes/auth.py           @member-c
-/backend/app/api/ws/                      @member-c
-/backend/app/services/event_bus.py        @member-c
-/backend/app/services/terminal_proxy.py   @member-c
-/frontend/src/components/terminal/        @member-c
-/frontend/src/lib/                        @member-c
-/frontend/src/store/                      @member-c
-/tests/e2e/test_latency.py                @member-c
+/deploy/nginx/                            @tranphat246
+/backend/app/api/routes/auth.py           @tranphat246
+/backend/app/api/ws/                      @tranphat246
+/backend/app/services/event_bus.py        @tranphat246
+/backend/app/services/terminal_proxy.py   @tranphat246
+/frontend/src/components/terminal/        @tranphat246
+/frontend/src/lib/                        @tranphat246
+/frontend/src/store/                      @tranphat246
+/tests/e2e/test_latency.py                @tranphat246
 
 # D — tấn công, IDS, chấm điểm
 /images/                                  @member-d
