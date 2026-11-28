@@ -59,3 +59,24 @@ Tái lập từ thư mục gốc trên VM bằng `python3 scripts/verify_c2_redi
 Kết quả xác nhận nhánh sửa C2 chạy cùng backend C12. Review migration, PR/CI và
 kiểm browser C12 là các bước tích hợp tiếp theo.
 [Thiết kế và quy trình ở mục 7 của ADR](../adr/0008-durable-refresh-revocation.md)
+
+### Kiểm lại hợp đồng JSON của C2 với C3 hiện tại (29/11/2026)
+
+Ghép head C2 `0ad9114` với C3 `5b6b925` trên Ubuntu 24.04.5 LTS. C3 bổ sung
+mã đóng WS 1011 khi DB lỗi. Chuỗi Alembic của C2 vẫn từ `88abdcbb04ca`
+lên `c2d4e6f80123`. Mã được kiểm từ tree `9a830c5` trước khi ghi nhật ký này.
+
+`python3 scripts/verify_c2_redis_restart.py --contract json` kết thúc với exit
+code 0 trong project thử `mcr-c2-44f46a3e6d` trên PostgreSQL 17.12 và Redis 7.4.12.
+
+| Ca kiểm | Kết quả |
+|---|---|
+| Upgrade, downgrade rồi upgrade trên PostgreSQL thử | Giữ ID user, kiểm PK/index và `alembic check` qua. Downgrade bỏ bảng thu hồi. |
+| Redis restart và ba lượt refresh đồng thời | Sentinel mất, PostgreSQL giữ dấu vết. R1 trả 401, ba lượt R2 trả 200/401/401. |
+| Readiness và audit khi dependency thay đổi | Redis dừng thì readiness 503, refresh hợp lệ vẫn 200. Sau restart Redis/PostgreSQL/API, readiness 200 và R1 vẫn 401. Audit có hai loại login và đã lọc credential. |
+| Dọn project | 0 container, 0 volume, 0 network. Stack nhóm vẫn chạy 5 service. |
+
+Preflight Ubuntu đạt 85 backend (90,15% coverage), 71 orchestrator, 7 frontend.
+Ruff, ESLint, typecheck, frontend build và validate topology mẫu đều qua.
+OpenAPI và types sinh lại khớp từng byte với artifact trên tree thử. Khi #106
+đổi nền sang main sau C3, kiểm lại migration và CI trên bản ghép sẽ merge.

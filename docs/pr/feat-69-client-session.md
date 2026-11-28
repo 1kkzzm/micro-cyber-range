@@ -50,7 +50,7 @@ CI cục bộ: lint, test (59 backend, coverage 89%; 13 orchestrator; 15 fronten
 | Hai lần refresh song song **có** `navigator.locks.request('cr-refresh')` | `[200, 200]` |
 | Bấm "Đăng xuất" rồi mở lại `/scoreboard` | về `/login`; `POST /auth/refresh` sau đó trả 401 |
 
-**Chưa kiểm chứng:** chạy HTTPS thật (cờ `Secure` mới chỉ test bằng header `X-Forwarded-Proto: https`); dev server Vite `:5173` qua proxy (cùng cơ chế cookie theo path, chưa chạy thử).
+**Phạm vi lượt thử ban đầu:** HTTP qua Nginx; lần chạy HTTPS và Vite trên bản ghép mới được ghi ở cuối tài liệu.
 
 ## Giải thích
 
@@ -94,3 +94,24 @@ Khắc phục vấn đề B7 phát hiện khi review:
 - `npm run lint`: PASS (`eslint .`).
 - `npm test -- --run`: 2 files passed, 18 tests passed (`components.test.tsx`: 5, `session.test.tsx`: 13).
 - `npm run build`: PASS (`tsc --noEmit && vite build`).
+
+## Nghiệm thu lại sau khi cập nhật C2 (29/11/2026)
+
+Ghép C12 `542fffe` với C2 `4ce792c`, tree chạy thử `b95f88f`. Ubuntu
+24.04.5 LTS, Chromium Headless 159.0.8154.6, Playwright 1.65.1. Dùng Nginx
+với chứng chỉ tự ký của project thử và Vite qua HTTP loopback. Hai project
+thử dùng PostgreSQL/Redis riêng, đã dọn container, volume và network.
+
+| Ca kiểm | Kết quả |
+|---|---|
+| Login HTTPS và cookie | Chromium lưu `Secure`, `HttpOnly`, `SameSite=Strict`, path `/api/v1/auth`. Cookie vắng mặt ở route ngoài auth và browser storage rỗng. |
+| Reload và hai tab | Cả hai tab mở scoreboard đồng thời, gọi refresh qua Web Locks, đều nhận 200 và render trang có phiên. |
+| Refresh tạm lỗi | Giả lập một phản hồi 503 ở trình duyệt. Trang giữ nguyên, hiện Thử lại. Bấm thử lại gửi request thật và phục hồi với 200. |
+| Logout, refresh 401 và đổi người dùng | Logout 204, cookie bị xóa, mở lại scoreboard nhận 401 rồi về login. Login tài khoản student trên cùng tab, vào route admin bị đưa về dashboard của student. |
+| Vite qua HTTP | Login, reload khôi phục phiên và logout đều qua. Cookie có các cờ dự kiến của HTTP. |
+| Migration và Redis thật | `python3 scripts/verify_c2_redis_restart.py --contract cookie` thoát 0. Sau Redis restart, cookie đã xoay và cookie đã logout cùng trả 401. Refresh đồng thời trả 200/401/401. |
+
+Preflight trên Ubuntu: 95 backend (90,38% coverage), 71 orchestrator và 21
+frontend. Ruff, ESLint, typecheck, frontend build đều qua. OpenAPI/types sinh
+lại khớp từng byte với archive đầu vào. Sau khi PR chuyển base sang main,
+chạy lại browser và script trên bản ghép mới.
