@@ -1,0 +1,29 @@
+name: Desktop image
+
+on:
+  pull_request:
+    paths:
+      - 'images/desktop/**'
+      - 'scripts/check_desktop_image.sh'
+      - '.github/workflows/desktop-image.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'images/desktop/**'
+      - 'scripts/check_desktop_image.sh'
+      - '.github/workflows/desktop-image.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Desktop image smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          bash -n images/desktop/entrypoint.sh
+          bash -n scripts/check_desktop_image.sh
+      - run: docker build -t cyberrange/desktop:ci images/desktop
+      - run: bash scripts/check_desktop_image.sh cyberrange/desktop:ci
