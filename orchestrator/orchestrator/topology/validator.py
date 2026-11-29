@@ -9,7 +9,9 @@ from __future__ import annotations
 import ipaddress
 from collections import Counter
 from collections.abc import Callable
+from pathlib import Path
 
+from .resources import effective_memory
 from .schema import NodeKind, Topology
 
 Rule = Callable[[Topology], list[str]]
@@ -141,11 +143,64 @@ def _rule_vm_nodes(t: Topology) -> list[str]:
     return errs
 
 
-# TODO(LAB): bổ sung các rule sau (mỗi rule 1 hàm + test):
-#   - _rule_router_has_two_ifaces: router nên có >= 2 interface (cảnh báo, không lỗi)
-#   - _rule_routes_reachable: route.via phải nằm trong subnet của 1 interface của node
-#   - _rule_resource_budget: tổng memory của mọi node <= 2.5g (mục tiêu benchmark RAM)
-#   - _rule_file_src_exists: FileMount.src tồn tại (cần base_dir -> truyền qua context)
+MAX_MEMORY = 2560 * 1024**2
+
+
+def _rule_routes_reachable(topo: Topology) -> list[str]:
+    errors: list[str] = []
+    for node in topo.nodes:
+        interfaces = [ipaddress.ip_interface(i.ip) for i in node.interfaces if i.ip]
+        for index, route in enumerate(node.routes):
+            where = f"{node.name}.routes[{index}]"
+            try:
+                destination = ipaddress.ip_network(
+                    "0.0.0.0/0" if route.dst == "default" else route.dst, strict=False
+                )
+            except ValueError:
+                errors.append(f"{where}.dst: CIDR không hợp lệ")
+                continue
+            hop = ipaddress.ip_address(route.via)
+            if destination.version != 4 or hop.version != 4:
+                errors.append(f"{where}: route tĩnh hiện chỉ hỗ trợ IPv4")
+            elif any(hop == iface.ip for iface in interfaces) or not any(
+                hop in iface.network for iface in interfaces
+            ):
+                errors.append(f"{where}.via: {hop} phải nằm trên mạng trực tiếp và khác IP node")
+    return errors
+
+
+def _rule_resource_budget(topo: Topology) -> list[str]:
+    limits = [effective_memory(node, topo.resources_for(node)) for node in topo.nodes]
+    errors = [] if sum(limits) <= MAX_MEMORY else ["Tổng giới hạn RAM vượt 2560 MiB"]
+    if any(limit < 6 * 1024**2 for limit in limits):
+        errors.append("Giới hạn RAM Docker phải từ 6 MiB mỗi node")
+    return errors
+
+
+def _rule_router_interfaces(topo: Topology) -> list[str]:
+    return [
+        f"{node.name}: router phải có ít nhất 2 interface"
+        for node in topo.nodes
+        if node.kind == NodeKind.ROUTER and len(node.interfaces) < 2
+    ]
+
+
+def validate_assets(topo: Topology, base_dir: Path) -> list[str]:
+    errors: list[str] = []
+    root = base_dir.resolve()
+    for node in topo.nodes:
+        for mount in node.files:
+            source = Path(mount.src)
+            try:
+                path = (root / source).resolve()
+                valid = not source.is_absolute() and path.is_relative_to(root) and path.is_file()
+            except (OSError, ValueError, RuntimeError):
+                valid = False
+            if not valid:
+                errors.append(f"{node.name}.files: {mount.src} không có trong bundle")
+    return errors
+
+
 RULES: list[Rule] = [
     _rule_unique_names,
     _rule_interface_refs,
@@ -154,6 +209,9 @@ RULES: list[Rule] = [
     _rule_challenge_shape,
     _rule_ids,
     _rule_vm_nodes,
+    _rule_routes_reachable,
+    _rule_router_interfaces,
+    _rule_resource_budget,
 ]
 
 

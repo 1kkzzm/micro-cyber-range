@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.models.enums import SandboxStatus
+from app.models.enums import JobStatus, SandboxStatus
 
 from .common import ORMModel
 
@@ -26,14 +26,38 @@ class SandboxNodeOut(ORMModel):
 class SandboxOut(ORMModel):
     id: uuid.UUID
     scenario_id: uuid.UUID
+    scenario_version: int = 1
     owner_id: uuid.UUID
     status: SandboxStatus
     provision_seconds: float | None
     error_message: str | None
+    cleanup_blocked: bool = False
     created_at: datetime
     started_at: datetime | None
     expires_at: datetime | None
     nodes: list[SandboxNodeOut] = []
+
+
+class SandboxAccepted(SandboxOut):
+    job_id: uuid.UUID
+    status_url: str
+
+
+class SandboxOperationAccepted(BaseModel):
+    job_id: uuid.UUID
+    status: JobStatus
+    status_url: str
+
+
+class SandboxOperationOut(ORMModel):
+    id: uuid.UUID
+    sandbox_id: uuid.UUID
+    action: str
+    node: str | None
+    status: JobStatus
+    error_message: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 SandboxAction = Literal["start", "stop", "reset"]
@@ -60,5 +84,6 @@ class GraphEdge(BaseModel):
 
 class TopologyGraph(BaseModel):
     sandbox_id: uuid.UUID | None = None
+    layout_key: str | None = None
     nodes: list[GraphNode]
     edges: list[GraphEdge]

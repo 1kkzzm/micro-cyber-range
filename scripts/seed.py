@@ -1,10 +1,86 @@
-"""Seed dữ liệu demo (setup.sh gọi trong container api).
+"""Opt-in demo seed for the routing lab."""
 
-TODO(LAB):
-  1. Tạo instructor `teacher` và 4 student `sv01..sv04` (mật khẩu in ra màn hình)
-  2. Import tất cả /srv/topologies/scenario-*/topology.yaml thành Scenario (published)
-  3. Assign cả 2 scenario cho mọi student
-  Phải idempotent (chạy lại không lỗi, không nhân bản dữ liệu).
-"""
+from __future__ import annotations
 
-raise SystemExit("seed.py chưa được hiện thực (TODO(LAB))")
+import asyncio
+import secrets
+
+from sqlalchemy import select
+
+from app.core.config import settings
+from app.core.security import hash_password
+from app.db.session import AsyncSessionLocal
+from app.models import Assignment, Scenario, User, UserRole
+from app.services.scenario_service import create_scenario
+
+FIXTURES = (
+    ("example-3-node-ping", "examples/3-node-ping.yaml"),
+    ("ospf-routing", "examples/ospf-routing/topology.yaml"),
+)
+
+
+async def seed() -> None:
+    credentials: list[tuple[str, str]] = []
+    async with AsyncSessionLocal() as db:
+        accounts = {}
+        for username, role in (
+            ("teacher", UserRole.INSTRUCTOR),
+            *((f"sv{i:02}", UserRole.STUDENT) for i in range(1, 5)),
+        ):
+            account = await db.scalar(select(User).where(User.username == username))
+            if account and (account.role != role or not account.is_active):
+                raise RuntimeError(
+                    f"Existing demo username has incompatible role/status: {username}"
+                )
+            if account is None:
+                password = secrets.token_urlsafe(18)
+                account = User(
+                    username=username,
+                    email=f"{username}@demo.invalid",
+                    password_hash=hash_password(password),
+                    role=role,
+                )
+                db.add(account)
+                credentials.append((username, password))
+            accounts[username] = account
+        await db.flush()
+        teacher = accounts.pop("teacher")
+        for slug, relative_path in FIXTURES:
+            source = settings.topologies_dir / relative_path
+            topology_yaml = source.read_text(encoding="utf-8")
+            scenario = await db.scalar(select(Scenario).where(Scenario.slug == slug))
+            if scenario is None:
+                scenario = await create_scenario(
+                    db,
+                    topology_yaml=topology_yaml,
+                    author_id=teacher.id,
+                    is_published=True,
+                    assets_dir=str(source.parent.relative_to(settings.topologies_dir)),
+                    base_dir=source.parent,
+                    commit=False,
+                )
+            elif scenario.topology_yaml != topology_yaml or scenario.author_id != teacher.id:
+                raise RuntimeError(f"Existing scenario {slug} does not match the demo fixture")
+            for student in accounts.values():
+                assigned = await db.scalar(
+                    select(Assignment.id).where(
+                        Assignment.scenario_id == scenario.id, Assignment.student_id == student.id
+                    )
+                )
+                if assigned is None:
+                    db.add(
+                        Assignment(
+                            scenario_id=scenario.id, student_id=student.id, assigned_by=teacher.id
+                        )
+                    )
+        await db.commit()
+    if credentials:
+        print("New demo credentials (shown once):")
+        for username, password in credentials:
+            print(f"{username}: {password}")
+    else:
+        print("Demo accounts already exist; passwords left unchanged.")
+
+
+if __name__ == "__main__":
+    asyncio.run(seed())

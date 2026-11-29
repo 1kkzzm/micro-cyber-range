@@ -21,6 +21,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import errno
+import hashlib
 import ipaddress
 import logging
 import os
@@ -263,7 +264,11 @@ class LinuxBridgeDriver(NetworkDriver):
                         ) from exc
                     raise
                 # 5. Cấu hình bên trong netns container.
-                self._configure_in_netns(container_pid, tmp_name, container_ifname, ip_cidr)
+                # Keep peer ARP entries valid after a node gets a new namespace.
+                suffix = hashlib.blake2s(host_ifname.encode(), digest_size=5).digest()
+                self._configure_in_netns(
+                    container_pid, tmp_name, container_ifname, ip_cidr, "02:" + suffix.hex(":")
+                )
             except Exception:
                 # 6. Không để rác: xóa đầu host -> kernel tự xóa đầu peer (dù ở netns nào).
                 log.exception("attach %s thất bại -> dọn veth", host_ifname)
@@ -276,12 +281,17 @@ class LinuxBridgeDriver(NetworkDriver):
                 raise
 
     def _configure_in_netns(
-        self, container_pid: int, tmp_name: str, container_ifname: str, ip_cidr: str | None
+        self,
+        container_pid: int,
+        tmp_name: str,
+        container_ifname: str,
+        ip_cidr: str | None,
+        mac: str,
     ) -> None:
         with self._ns(container_pid) as ns:
             idx = self._require(ns, tmp_name)
             # Đổi tên chỉ làm được khi link DOWN -> peer vừa chuyển netns luôn đang DOWN.
-            ns.link("set", index=idx, ifname=container_ifname)
+            ns.link("set", index=idx, ifname=container_ifname, address=mac)
             if ip_cidr:
                 iface = ipaddress.ip_interface(ip_cidr)
                 ns.addr("add", index=idx, address=str(iface.ip), prefixlen=iface.network.prefixlen)

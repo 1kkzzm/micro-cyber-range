@@ -739,6 +739,19 @@
                   "$ref": "#/components/schemas/ScenarioOut"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Strong scenario entity tag",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "422": {
@@ -774,6 +787,19 @@
         "responses": {
           "201": {
             "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "Strong scenario entity tag",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -830,7 +856,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScenarioOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ScenarioOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScenarioPublic"
+                    }
+                  ],
+                  "title": "Response Get Scenario Api V1 Scenarios  Scenario Id  Get"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Strong scenario entity tag",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -853,6 +895,7 @@
         ],
         "summary": "Update Scenario",
         "operationId": "update_scenario_api_v1_scenarios__scenario_id__put",
+        "deprecated": true,
         "security": [
           {
             "OAuth2PasswordBearer": []
@@ -868,6 +911,27 @@
               "format": "uuid",
               "title": "Scenario Id"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ETag theo phiên bản từ GET scenario; cần cho sửa và xóa",
+              "title": "If-Match"
+            },
+            "description": "ETag theo phiên bản từ GET scenario; cần cho sửa và xóa"
           }
         ],
         "requestBody": {
@@ -890,6 +954,109 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "If-Match không hợp lệ"
+          },
+          "412": {
+            "description": "ETag không khớp phiên bản hiện tại"
+          },
+          "428": {
+            "description": "Cần If-Match với ETag của phiên bản"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "scenarios"
+        ],
+        "summary": "Update Scenario",
+        "operationId": "update_scenario_api_v1_scenarios__scenario_id__patch",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scenario Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ETag theo phiên bản từ GET scenario; cần cho sửa và xóa",
+              "title": "If-Match"
+            },
+            "description": "ETag theo phiên bản từ GET scenario; cần cho sửa và xóa"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioOut"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Strong scenario entity tag",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "If-Match không hợp lệ"
+          },
+          "412": {
+            "description": "ETag không khớp phiên bản hiện tại"
+          },
+          "428": {
+            "description": "Cần If-Match với ETag của phiên bản"
           },
           "422": {
             "description": "Validation Error",
@@ -924,11 +1091,41 @@
               "format": "uuid",
               "title": "Scenario Id"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ETag theo phiên bản từ GET scenario; cần cho sửa và xóa",
+              "title": "If-Match"
+            },
+            "description": "ETag theo phiên bản từ GET scenario; cần cho sửa và xóa"
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "If-Match không hợp lệ"
+          },
+          "412": {
+            "description": "ETag không khớp phiên bản hiện tại"
+          },
+          "428": {
+            "description": "Cần If-Match với ETag của phiên bản"
           },
           "422": {
             "description": "Validation Error",
@@ -1098,6 +1295,78 @@
         }
       }
     },
+    "/api/v1/assignments/students": {
+      "get": {
+        "tags": [
+          "assignments"
+        ],
+        "summary": "Eligible Students",
+        "operationId": "eligible_students_api_v1_assignments_students_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AssignmentStudent_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assignments/{assignment_id}": {
       "delete": {
         "tags": [
@@ -1167,7 +1436,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SandboxOut"
+                  "$ref": "#/components/schemas/SandboxAccepted"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "URL tra cứu trạng thái job",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -1244,6 +1521,22 @@
                 }
               ],
               "title": "Scenario Id"
+            }
+          },
+          {
+            "name": "cleanup_blocked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cleanup Blocked"
             }
           },
           {
@@ -1345,7 +1638,7 @@
         "tags": [
           "sandboxes"
         ],
-        "summary": "Destroy sandbox",
+        "summary": "Destroy Sandbox",
         "operationId": "destroy_sandbox_api_v1_sandboxes__sandbox_id__delete",
         "security": [
           {
@@ -1370,7 +1663,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JobAccepted"
+                  "$ref": "#/components/schemas/SandboxOperationAccepted"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "URL tra cứu trạng thái job",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -1436,12 +1737,70 @@
         }
       }
     },
+    "/api/v1/sandboxes/{sandbox_id}/operations/{job_id}": {
+      "get": {
+        "tags": [
+          "sandboxes"
+        ],
+        "summary": "Get Sandbox Operation",
+        "operationId": "get_sandbox_operation_api_v1_sandboxes__sandbox_id__operations__job_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sandbox_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sandbox Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxOperationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sandboxes/{sandbox_id}/actions/{action}": {
       "post": {
         "tags": [
           "sandboxes"
         ],
-        "summary": "start | stop | reset sandbox",
+        "summary": "Sandbox Action",
         "operationId": "sandbox_action_api_v1_sandboxes__sandbox_id__actions__action__post",
         "security": [
           {
@@ -1480,7 +1839,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JobAccepted"
+                  "$ref": "#/components/schemas/SandboxOperationAccepted"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "URL tra cứu trạng thái job",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -1503,7 +1870,7 @@
         "tags": [
           "sandboxes"
         ],
-        "summary": "start | stop | restart 1 node",
+        "summary": "Node Action",
         "operationId": "node_action_api_v1_sandboxes__sandbox_id__nodes__node__actions__action__post",
         "security": [
           {
@@ -1551,7 +1918,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JobAccepted"
+                  "$ref": "#/components/schemas/SandboxOperationAccepted"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "URL tra cứu trạng thái job",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -2372,6 +2747,8 @@
               "format": "uuid"
             },
             "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
             "title": "Student Ids"
           },
           "due_at": {
@@ -2438,6 +2815,30 @@
           "created_at"
         ],
         "title": "AssignmentOut"
+      },
+      "AssignmentStudent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "full_name"
+        ],
+        "title": "AssignmentStudent"
       },
       "AttackCatalogItem": {
         "properties": {
@@ -3159,6 +3560,37 @@
         ],
         "title": "LoginRequest"
       },
+      "Page_AssignmentStudent_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentStudent"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[AssignmentStudent]"
+      },
       "Page_IdsAlertOut_": {
         "properties": {
           "items": {
@@ -3283,6 +3715,121 @@
         ],
         "title": "Page[UserOut]"
       },
+      "SandboxAccepted": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scenario Id"
+          },
+          "scenario_version": {
+            "type": "integer",
+            "title": "Scenario Version",
+            "default": 1
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SandboxStatus"
+          },
+          "provision_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provision Seconds"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "cleanup_blocked": {
+            "type": "boolean",
+            "title": "Cleanup Blocked",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxNodeOut"
+            },
+            "type": "array",
+            "title": "Nodes",
+            "default": []
+          },
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id"
+          },
+          "status_url": {
+            "type": "string",
+            "title": "Status Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "scenario_id",
+          "owner_id",
+          "status",
+          "provision_seconds",
+          "error_message",
+          "created_at",
+          "started_at",
+          "expires_at",
+          "job_id",
+          "status_url"
+        ],
+        "title": "SandboxAccepted"
+      },
       "SandboxCreate": {
         "properties": {
           "scenario_id": {
@@ -3337,6 +3884,94 @@
         ],
         "title": "SandboxNodeOut"
       },
+      "SandboxOperationAccepted": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "status_url": {
+            "type": "string",
+            "title": "Status Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "status_url"
+        ],
+        "title": "SandboxOperationAccepted"
+      },
+      "SandboxOperationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "sandbox_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sandbox Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "node": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sandbox_id",
+          "action",
+          "node",
+          "status",
+          "error_message",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SandboxOperationOut"
+      },
       "SandboxOut": {
         "properties": {
           "id": {
@@ -3348,6 +3983,11 @@
             "type": "string",
             "format": "uuid",
             "title": "Scenario Id"
+          },
+          "scenario_version": {
+            "type": "integer",
+            "title": "Scenario Version",
+            "default": 1
           },
           "owner_id": {
             "type": "string",
@@ -3378,6 +4018,11 @@
               }
             ],
             "title": "Error Message"
+          },
+          "cleanup_blocked": {
+            "type": "boolean",
+            "title": "Cleanup Blocked",
+            "default": false
           },
           "created_at": {
             "type": "string",
@@ -3451,6 +4096,7 @@
         "properties": {
           "topology_yaml": {
             "type": "string",
+            "maxLength": 5242880,
             "title": "Topology Yaml",
             "description": "Nội dung file topology (YAML)"
           },
@@ -3502,9 +4148,68 @@
             "type": "string",
             "title": "Description"
           },
+          "challenges": {
+            "items": {
+              "$ref": "#/components/schemas/ChallengeOut"
+            },
+            "type": "array",
+            "title": "Challenges",
+            "default": []
+          },
           "topology_yaml": {
             "type": "string",
             "title": "Topology Yaml"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "difficulty",
+          "version",
+          "is_published",
+          "created_at",
+          "description",
+          "topology_yaml"
+        ],
+        "title": "ScenarioOut"
+      },
+      "ScenarioPublic": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "difficulty": {
+            "type": "string",
+            "title": "Difficulty"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "is_published": {
+            "type": "boolean",
+            "title": "Is Published"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
           },
           "challenges": {
             "items": {
@@ -3524,10 +4229,9 @@
           "version",
           "is_published",
           "created_at",
-          "description",
-          "topology_yaml"
+          "description"
         ],
-        "title": "ScenarioOut"
+        "title": "ScenarioPublic"
       },
       "ScenarioSummary": {
         "properties": {
@@ -3579,7 +4283,8 @@
           "topology_yaml": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 5242880
               },
               {
                 "type": "null"
@@ -3659,6 +4364,14 @@
             "type": "integer",
             "title": "Active Sandboxes"
           },
+          "reserved_sandboxes": {
+            "type": "integer",
+            "title": "Reserved Sandboxes"
+          },
+          "blocked_sandbox_cleanups": {
+            "type": "integer",
+            "title": "Blocked Sandbox Cleanups"
+          },
           "containers": {
             "anyOf": [
               {
@@ -3723,6 +4436,8 @@
           "mem_available_mb",
           "load_avg",
           "active_sandboxes",
+          "reserved_sandboxes",
+          "blocked_sandbox_cleanups",
           "containers",
           "containers_running",
           "bridges",
@@ -3745,6 +4460,17 @@
               }
             ],
             "title": "Sandbox Id"
+          },
+          "layout_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Key"
           },
           "nodes": {
             "items": {
@@ -3974,6 +4700,14 @@
             },
             "type": "array",
             "title": "Errors",
+            "default": []
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
             "default": []
           },
           "node_count": {

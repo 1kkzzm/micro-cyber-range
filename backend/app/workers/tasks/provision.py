@@ -1,52 +1,275 @@
-"""Task vòng đời sandbox — cầu nối giữa DB (backend) và Orchestrator (library)."""
+"""Apply durable lifecycle requests and publish committed state."""
 
 from __future__ import annotations
 
-from app.services import event_bus
+import logging
+from datetime import UTC, timedelta
+from uuid import UUID
+
+from sqlalchemy import and_, or_, select
+
+from app.core.config import settings
+from app.db.base import utcnow
+from app.db.session import sync_session
+from app.models import LabOperation, Sandbox, SandboxStatus, Scenario
+from app.services import event_bus, lab_operations, routing_policy, scenario_bundle
+from app.services.sandbox_service import dispatch, transition
 from app.workers.celery_app import celery_app
+from app.workers.runtime_locks import runtime_lock
+from orchestrator.engine import Orchestrator
+from orchestrator.network import get_driver
+from orchestrator.state import SandboxState
+from orchestrator.topology import parse_topology
+
+log = logging.getLogger(__name__)
+S = SandboxStatus
+MAX_ATTEMPTS = 3
+TEARDOWN_RETRY_DELAY = timedelta(seconds=5)
+RECOVER_AFTER = timedelta(seconds=150)
 
 
-def _emit(sandbox_id: str):
-    """Callback truyền vào Orchestrator.provision(on_event=...)."""
+def build_engine() -> Orchestrator:
+    return Orchestrator(network=get_driver(settings.network_driver))
 
-    def _cb(event: dict) -> None:
+
+def _publish(sandbox_id: str, event: dict) -> None:
+    try:
         event_bus.publish_sync(event_bus.sandbox_channel(sandbox_id), event)
-
-    return _cb
-
-
-@celery_app.task(bind=True, max_retries=0, soft_time_limit=120)
-def provision_sandbox(self, sandbox_id: str) -> dict:
-    # TODO(LAB) [Step 3/4]:
-    #   with sync_session() as db:
-    #     sb = db.get(Sandbox, UUID(sandbox_id)); transition -> PROVISIONING; commit
-    #     topo = parse_topology(sb.scenario.topology_yaml)
-    #     base_dir = settings.topologies_dir / (sb.scenario.assets_dir or sb.scenario.slug)
-    #     flags = {c.key: generate_flag(sandbox_id, c.key) for c in topo.challenges if c.type=="flag"}
-    #   state = Orchestrator(network=get_driver(settings.network_driver)).provision(
-    #             sandbox_id, topo, base_dir=base_dir, flags=flags, on_event=_emit(sandbox_id))
-    #   with sync_session() as db:
-    #     sb.runtime_state = state.to_dict(); sb.provision_seconds = state.provision_seconds
-    #     cập nhật SandboxNode.status/container_name; status=RUNNING; started_at=now
-    #   Orchestrator.provision đã khởi động các profile autostart sau khi thiết lập mirror.
-    #   except: status=ERROR, error_message=str(exc); publish provision.failed
-    raise NotImplementedError
+    except Exception:
+        log.warning("Lab event %s was not delivered for %s", event["type"], sandbox_id)
 
 
-@celery_app.task(bind=True, max_retries=2, default_retry_delay=5)
-def teardown_sandbox(self, sandbox_id: str, final_status: str = "destroyed") -> None:
-    # TODO(LAB): Orchestrator().teardown(sandbox_id, state_from_db)
-    #   -> status=final_status, destroyed_at=now; publish {"type": "sandbox.destroyed"}
-    raise NotImplementedError
+def _progress(sandbox_id: str):
+    def emit(event: dict) -> None:
+        if event["type"] == "provision.step":
+            _publish(sandbox_id, event)
+
+    return emit
 
 
-@celery_app.task(bind=True)
-def reset_sandbox(self, sandbox_id: str) -> None:
-    # TODO(LAB): teardown rồi provision lại (flag giữ nguyên vì HMAC theo sandbox_id)
-    raise NotImplementedError
+def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed: bool):
+    sid = str(sb.id)
+    action = op.action
+    if action == "destroy" and op.node is None:
+        if sb.needs_cleanup or sb.runtime_state:
+            engine.teardown(sid)
+        return None
+
+    base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
+    topo = parse_topology(scenario.topology_yaml, base_dir=base_dir)
+    if not routing_policy.supports_runtime(topo):
+        raise ValueError("Unsupported routing lab topology")
+    if op.node is None and action in {"provision", "reset"}:
+        if resumed or action == "reset":
+            engine.teardown(sid)
+        state = engine.provision(sid, topo, base_dir=base_dir, on_event=_progress(sid))
+        for router in topo.nodes:
+            if not router.files:
+                continue
+            container = engine.runtime.get(state.nodes[router.name].container_id)
+            result = engine.runtime.exec(container, ["/usr/bin/vtysh", "-b"], timeout=10)
+            if result.exit_code != 0:
+                raise RuntimeError(f"{router.name}: could not load integrated FRR config")
+        return state
+    if resumed and op.node is not None and action == "restart":
+        # A lost result cannot tell us whether it is safe to restart again.
+        raise RuntimeError("Node restart was interrupted")
+    state = SandboxState.from_dict(sb.runtime_state)
+    names = [op.node] if op.node is not None else [node.name for node in topo.nodes]
+    for name in names:
+        engine.node_action(sid, name, action, topology=topo, state=state)
+    return state
 
 
-@celery_app.task
-def node_action(sandbox_id: str, node: str, action: str) -> None:
-    # TODO(LAB) [Step 5]: Orchestrator().node_action(...) + publish node.status
-    raise NotImplementedError
+def _claim(job_id: UUID, sandbox_id: UUID):
+    with sync_session() as db:
+        sb = db.scalar(select(Sandbox).where(Sandbox.id == sandbox_id).with_for_update())
+        op = db.get(LabOperation, job_id)
+        if sb is None or op is None or op.status not in lab_operations.BUSY:
+            return None
+        now = utcnow()
+        if op.retry_at is not None:
+            if not lab_operations.is_expired(op.retry_at):
+                return None
+        elif op.status == "running":
+            updated = op.updated_at
+            if updated.tzinfo is None:
+                updated = updated.replace(tzinfo=UTC)
+            if updated > now - RECOVER_AFTER:
+                return None
+        known_action = op.action in lab_operations.OPERATION_TRANSITIONS or op.action == "provision"
+        if op.node is not None:
+            expected = S.RUNNING
+        elif op.action == "provision":
+            expected = S.PROVISIONING if op.status == "running" else S.PENDING
+        else:
+            expected = lab_operations.OPERATION_TRANSITIONS[op.action][1] if known_action else None
+        if (not known_action and op.node is None) or sb.status != expected:
+            op.status = "cancelled"
+            op.updated_at = utcnow()
+            op.retry_at = None
+            return None
+        resumed = op.status == "running"
+        if op.action == "provision" and not resumed:
+            transition(sb, S.PROVISIONING)
+        op.status = "running"
+        op.retry_at = None
+        exhausted = op.attempts >= MAX_ATTEMPTS
+        if not exhausted:
+            op.attempts += 1
+        op.updated_at = now
+        # A failed provision that already cleaned up must never teardown an old prefix.
+        if op.action != "destroy":
+            sb.needs_cleanup = True
+        scenario = db.get(Scenario, sb.scenario_id)
+        return sb, scenario, op, resumed, exhausted
+
+
+def _complete(sandbox_id: UUID, job_id: UUID, state: SandboxState | None) -> list[dict]:
+    events: list[dict] = []
+    with sync_session() as db:
+        sb = db.get(Sandbox, sandbox_id)
+        op = db.get(LabOperation, job_id)
+        action = op.action
+        if op.node is None and action == "destroy":
+            transition(sb, S.DESTROYED)
+            sb.destroyed_at = utcnow()
+            sb.runtime_state = None
+            sb.needs_cleanup = False
+            sb.cleanup_blocked = False
+            for node in sb.nodes:
+                node.container_name = None
+                node.status = "stopped"
+            events.append({"type": "sandbox.destroyed"})
+        else:
+            sb.runtime_state = state.to_dict()
+            for node in sb.nodes:
+                if op.node is not None and node.name != op.node:
+                    continue
+                result = state.nodes[node.name]
+                node.status, node.container_name = result.status, result.container_name
+                events.append({"type": "node.status", "node": node.name, "status": node.status})
+            if op.node is None and action == "stop":
+                transition(sb, S.STOPPED)
+            elif op.node is None:
+                transition(sb, S.RUNNING)
+                if sb.started_at is None:
+                    sb.started_at = utcnow()
+                    sb.expires_at = sb.started_at + timedelta(minutes=settings.sandbox_ttl_minutes)
+                if action in {"provision", "reset"}:
+                    sb.cleanup_blocked = False
+                    sb.provision_seconds = state.provision_seconds
+                events.append({"type": "provision.done", "seconds": sb.provision_seconds or 0})
+        sb.error_message = None
+        op.status = "succeeded"
+        op.updated_at = utcnow()
+    return events
+
+
+def _fail(sandbox_id: UUID, job_id: UUID, *, cleaned: bool) -> dict | None:
+    with sync_session() as db:
+        sb = db.get(Sandbox, sandbox_id)
+        op = db.get(LabOperation, job_id)
+        op.updated_at = utcnow()
+        teardown = op.node is None and op.action == "destroy"
+        if teardown and op.attempts < MAX_ATTEMPTS:
+            op.retry_at = op.updated_at + TEARDOWN_RETRY_DELAY
+            return None
+        op.status = "failed"
+        op.retry_at = None
+        op.error_message = f"Không thể hoàn tất thao tác {op.action}. Mã xử lý: {job_id}"
+        sb.error_message = op.error_message
+        if op.node is not None:
+            for node in sb.nodes:
+                if node.name == op.node:
+                    node.status = "error"
+            return {"type": "node.status", "node": op.node, "status": "error"}
+        transition(sb, S.ERROR)
+        if teardown:
+            sb.cleanup_blocked = True
+            log.error("Operator cleanup required: sandbox=%s job=%s", sandbox_id, job_id)
+        if cleaned:
+            sb.needs_cleanup = False
+            sb.cleanup_blocked = False
+            sb.runtime_state = None
+        for node in sb.nodes:
+            node.status = "error"
+            if cleaned:
+                node.container_name = None
+        return {"type": "provision.failed"}
+
+
+@celery_app.task(ignore_result=True, soft_time_limit=120, time_limit=140)
+def execute_lab_job(job_id: str) -> None:
+    uid = UUID(job_id)
+    with sync_session() as db:
+        found = db.get(LabOperation, uid)
+        if found is None or found.status not in lab_operations.BUSY:
+            return
+        sandbox_id = found.sandbox_id
+    with runtime_lock(sandbox_id) as acquired:
+        if not acquired:
+            return
+        claimed = _claim(uid, sandbox_id)
+        if claimed is None:
+            return
+        sb, scenario, op, resumed, exhausted = claimed
+        engine = None
+        sid = str(sandbox_id)
+        try:
+            if exhausted:
+                raise RuntimeError("Lifecycle retry budget exhausted")
+            no_runtime = op.action == "destroy" and not (sb.needs_cleanup or sb.runtime_state)
+            if not no_runtime:
+                engine = build_engine()
+            state = _perform(engine, sb, scenario, op, resumed)
+        except Exception:
+            log.exception("Lifecycle operation %s failed", job_id)
+            cleaned = False
+            if engine is not None and op.node is None and op.action in {"provision", "reset"}:
+                try:
+                    engine.teardown(sid)
+                    cleaned = True
+                except Exception:
+                    log.exception("Lifecycle cleanup for %s failed", job_id)
+            event = _fail(sandbox_id, uid, cleaned=cleaned)
+            if event is not None:
+                _publish(sid, event)
+            return
+        for event in _complete(sandbox_id, uid, state):
+            _publish(sid, event)
+
+
+@celery_app.task(ignore_result=True)
+def recover_lab_jobs() -> int:
+    now = utcnow()
+    cutoff = now - RECOVER_AFTER
+    with sync_session() as db:
+        jobs = db.scalars(
+            select(LabOperation.id)
+            .where(
+                or_(
+                    LabOperation.status == "queued",
+                    and_(
+                        LabOperation.status == "running",
+                        or_(
+                            LabOperation.retry_at <= now,
+                            and_(
+                                LabOperation.retry_at.is_(None), LabOperation.updated_at <= cutoff
+                            ),
+                        ),
+                    ),
+                )
+            )
+            .order_by(LabOperation.updated_at)
+            .limit(32)
+        ).all()
+    sent = 0
+    for job in jobs:
+        try:
+            dispatch(str(job))
+        except Exception:
+            log.warning("Cannot redispatch lab jobs: broker unavailable")
+            break
+        sent += 1
+    return sent
