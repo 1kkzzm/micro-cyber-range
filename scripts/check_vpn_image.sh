@@ -68,6 +68,41 @@ for table in filter nat; do
   iptables -w 2 -t "$table" -A CR_VPN_SMOKE -j RETURN
   iptables -w 2 -t "$table" -C CR_VPN_SMOKE -j RETURN
 done
+
+# Exercise the image command before any tunnel traffic can flow.
+ip link add wg0 type wireguard
+ip link add lab0 type veth peer name fixture0
+ip address add 192.0.2.1/24 dev lab0
+ip link set lab0 up
+if configure-vpn-firewall lab0 192.0.2.999; then
+  echo 'Invalid peer unexpectedly accepted' >&2
+  exit 1
+fi
+if iptables -S CR_VPN_FORWARD 2>/dev/null; then
+  echo 'Invalid peer changed the filter table' >&2
+  exit 1
+fi
+configure-vpn-firewall lab0 198.51.100.2
+configure-vpn-firewall lab0 198.51.100.3
+iptables -C INPUT -i wg0 -j DROP
+iptables -C FORWARD -i wg0 -j CR_VPN_FORWARD
+iptables -C FORWARD -o wg0 -j CR_VPN_FORWARD
+iptables -C CR_VPN_FORWARD -i wg0 -o lab0 -s 198.51.100.3/32 -d 192.0.2.0/24 -j ACCEPT
+iptables -C CR_VPN_FORWARD -j DROP
+iptables -t nat -C CR_VPN_SNAT -o lab0 -s 198.51.100.3/32 -d 192.0.2.0/24 -j MASQUERADE
+test "$(iptables -S FORWARD | grep -c 'CR_VPN_FORWARD')" = 2
+test "$(iptables -S CR_VPN_FORWARD | grep -c '^-A')" = 3
+test "$(iptables -t nat -S POSTROUTING | grep -c 'CR_VPN_SNAT')" = 1
+test "$(iptables -t nat -S CR_VPN_SNAT | grep -c '^-A')" = 1
+iptables -t nat -C CR_VPN_SMOKE -j RETURN
+iptables -C CR_VPN_SMOKE -j RETURN
+ip link set wg0 up
+if configure-vpn-firewall lab0 198.51.100.4; then
+  echo 'Firewall unexpectedly accepted a live wg0' >&2
+  exit 1
+fi
+iptables -C CR_VPN_FORWARD -i wg0 -o lab0 -s 198.51.100.3/32 -d 192.0.2.0/24 -j ACCEPT
+test "$(cat /proc/sys/net/ipv4/ip_forward)" = 0
 CONTAINER
 
 docker exec "$container" test ! -e /run/vpn-smoke.key
@@ -76,6 +111,7 @@ if ip link show dev "$link" >/dev/null 2>&1; then
   exit 1
 fi
 printf '%s\n' 'PASS: read-only isolated node configures WireGuard and private filter/NAT chains with NET_ADMIN only'
+printf '%s\n' 'PASS: VPN firewall replaces peer policy without duplicating rules'
 
 docker stop -t 5 "$container" >/dev/null
 docker rm "$container" >/dev/null
