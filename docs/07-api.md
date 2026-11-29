@@ -42,17 +42,18 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | GET/PATCH/DELETE | `/users/{id}` | admin (GET: chính mình) | chi tiết / sửa / vô hiệu hóa | ✅ |
 | POST | `/scenarios/validate` | staff | validate YAML → lỗi chi tiết | ✅ |
 | POST | `/scenarios/preview` | staff | YAML → graph (chưa lưu) | ✅ |
-| GET/POST | `/scenarios` | any / staff | list theo quyền / tạo từ YAML | 🔧 LAB |
-| POST | `/scenarios/import` | staff | upload `.yaml`/`.zip` | 🔧 LAB |
-| GET/PUT/DELETE | `/scenarios/{id}` | any / staff | | 🔧 LAB |
-| GET | `/scenarios/{id}/graph` | any | graph tĩnh | 🔧 LAB |
-| GET/POST | `/assignments` | any / staff | | 🔧 LAB |
-| DELETE | `/assignments/{id}` | staff | | 🔧 LAB |
-| GET/POST | `/sandboxes` | any | list / tạo (202) | 🔧 LAB |
-| GET/DELETE | `/sandboxes/{id}` | owner, staff | chi tiết / destroy (202) | 🔧 LAB |
-| GET | `/sandboxes/{id}/topology` | owner, staff | graph + trạng thái node | 🔧 LAB |
-| POST | `/sandboxes/{id}/actions/{start\|stop\|reset}` | owner, staff | 202 | 🔧 LAB |
-| POST | `/sandboxes/{id}/nodes/{node}/actions/{start\|stop\|restart}` | owner, staff | 202 | 🔧 LAB |
+| GET/POST | `/scenarios` | any / staff | list theo quyền / tạo từ YAML | ✅ LAB |
+| POST | `/scenarios/import` | staff | upload `.yaml`/`.zip` | ✅ LAB |
+| GET/PUT/DELETE | `/scenarios/{id}` | any / staff | | ✅ LAB |
+| GET | `/scenarios/{id}/graph` | any | graph tĩnh | ✅ LAB |
+| GET/POST | `/assignments` | any / staff | | ✅ LAB |
+| GET | `/assignments/students` | staff | Roster sinh viên đang hoạt động (có tìm kiếm, phân trang) | ✅ LAB |
+| DELETE | `/assignments/{id}` | staff | | ✅ LAB |
+| GET/POST | `/sandboxes` | any | list / tạo (202) | ✅ LAB |
+| GET/DELETE | `/sandboxes/{id}` | owner, staff | chi tiết / destroy (202) | ✅ LAB |
+| GET | `/sandboxes/{id}/topology` | owner, staff | graph + trạng thái node | ✅ LAB |
+| POST | `/sandboxes/{id}/actions/{start\|stop\|reset}` | owner, staff | 202 | ✅ LAB |
+| POST | `/sandboxes/{id}/nodes/{node}/actions/{start\|stop\|restart}` | owner, staff | 202 | ✅ LAB |
 | GET | `/sandboxes/{id}/attacks` | staff | catalog | 🔧 SEC |
 | POST | `/sandboxes/{id}/attacks/{key}/run` | staff | 202 AttackRun | 🔧 SEC |
 | GET | `/sandboxes/{id}/attack-runs` | staff | lịch sử | 🔧 SEC |

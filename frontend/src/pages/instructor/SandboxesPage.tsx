@@ -1,43 +1,75 @@
+import { useState } from "react";
 import { Link } from "react-router";
-import { useSandboxAction, useSandboxes } from "../../api/hooks";
+import { useAssignmentStudents, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../../api/hooks";
 import type { Sandbox } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 
-/**
- * Instructor Control Panel (Spec 3.4 #6): create/start/stop/reset/destroy/grade mọi sandbox.
- * TODO(LAB) [Step 5]: lọc theo scenario/sinh viên, cột điểm, tạo sandbox hàng loạt cho lớp.
- */
 export default function SandboxesPage() {
-  const q = useSandboxes();
+  const [scenario, setScenario] = useState("");
+  const [owner, setOwner] = useState("");
+  const [search, setSearch] = useState("");
+  const filters = new URLSearchParams();
+  if (scenario) filters.set("scenario_id", scenario);
+  if (owner) filters.set("owner_id", owner);
+  const sandboxes = useSandboxes(filters.toString());
+  const scenarios = useScenarios();
+  const students = useAssignmentStudents(search);
+  const create = useCreateSandbox();
+  const names = new Map(students.data?.items.map((student) => [student.id, student.username]));
+
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Sandboxes</h1>
-      <ApiErrorBox error={q.error} />
-      <div className="card">
+      <ApiErrorBox error={sandboxes.error ?? scenarios.error ?? students.error ?? create.error} />
+      <div className="card flex flex-wrap items-end gap-3">
+        <label>Scenario <select className="input" value={scenario} onChange={(e) => setScenario(e.target.value)}>
+          <option value="">Tất cả</option>
+          {scenarios.data?.items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select></label>
+        <label>Tìm tài khoản <input className="input" value={search} onChange={(e) => {
+          setSearch(e.target.value);
+          setOwner("");
+        }} /></label>
+        <label>Sinh viên <select className="input" value={owner} onChange={(e) => setOwner(e.target.value)}>
+          <option value="">Tất cả</option>
+          {students.data?.items.map((student) => <option key={student.id} value={student.id}>{student.username}</option>)}
+        </select></label>
+        <button className="btn-primary" disabled={!owner || !scenario || create.isPending}
+          onClick={() => create.mutate({ scenario_id: scenario, owner_id: owner })}>Tạo cho sinh viên</button>
+        {create.data && <Link className="text-cyan-400" to={`/labs/${create.data.id}`}>Mở sandbox vừa tạo</Link>}
+      </div>
+      <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-slate-400">
             <tr><th className="py-2">ID</th><th>Owner</th><th>Status</th><th>Provision</th><th /></tr>
           </thead>
-          <tbody>{q.data?.items.map((s) => <Row key={s.id} s={s} />)}</tbody>
+          <tbody>{sandboxes.data?.items.map((s) => (
+            <Row key={s.id} s={s} owner={names.get(s.owner_id) ?? s.owner_id.slice(0, 8)} />
+          ))}</tbody>
         </table>
+        {sandboxes.data?.total === 0 && <p>Chưa có sandbox.</p>}
       </div>
     </div>
   );
 }
 
-function Row({ s }: { s: Sandbox }) {
+function Row({ s, owner }: { s: Sandbox; owner: string }) {
   const act = useSandboxAction(s.id);
+  const busy = act.isPending || ["provisioning", "stopping", "resetting", "destroying"].includes(s.status);
   return (
     <tr className="border-t border-slate-800">
       <td className="py-2 font-mono"><Link className="text-cyan-400" to={`/labs/${s.id}`}>{s.id.slice(0, 8)}</Link></td>
-      <td className="font-mono text-xs">{s.owner_id.slice(0, 8)}</td>
+      <td>{owner}</td>
       <td>{s.status}</td>
-      <td>{s.provision_seconds ? `${s.provision_seconds}s` : "—"}</td>
+      <td>{s.provision_seconds != null ? `${s.provision_seconds}s` : "—"}</td>
       <td className="space-x-1 text-right">
-        {(["start", "stop", "reset"] as const).map((a) => (
-          <button key={a} className="btn-ghost py-1" onClick={() => act.mutate(a)}>{a}</button>
-        ))}
-        <button className="btn-danger py-1" onClick={() => act.mutate("destroy")}>destroy</button>
+        <button className="btn-ghost py-1" disabled={busy || s.status !== "stopped"} onClick={() => act.mutate("start")}>Start</button>
+        <button className="btn-ghost py-1" disabled={busy || s.status !== "running"} onClick={() => act.mutate("stop")}>Stop</button>
+        <button className="btn-ghost py-1" disabled={busy || !["running", "stopped", "error"].includes(s.status)}
+          onClick={() => { if (window.confirm("Dựng lại cấu hình ban đầu của sandbox?")) act.mutate("reset"); }}>Reset</button>
+        <button className="btn-danger py-1" disabled={busy || s.status === "destroyed"}
+          onClick={() => { if (window.confirm("Đóng sandbox?")) act.mutate("destroy"); }}>Destroy</button>
+        <ApiErrorBox error={act.error} />
       </td>
     </tr>
   );

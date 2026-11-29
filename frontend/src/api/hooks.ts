@@ -6,10 +6,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { api } from "./client";
 import type {
+  Assignment,
+  AssignmentStudent,
   ChallengeStatus,
   IdsAlert,
   Leaderboard,
   Sandbox,
+  Scenario,
   ScenarioSummary,
   SubmitResult,
   TopologyGraph,
@@ -46,11 +49,41 @@ export const useUsers = () =>
 export const useScenarios = () =>
   useQuery({ queryKey: qk.scenarios, queryFn: () => api<Page<ScenarioSummary>>("/scenarios") });
 
-export const useSandboxes = () =>
-  useQuery({ queryKey: qk.sandboxes, queryFn: () => api<Page<Sandbox>>("/sandboxes") });
+export const useScenario = (id?: string) =>
+  useQuery({
+    queryKey: [...qk.scenarios, id],
+    queryFn: () => api<Scenario>(`/scenarios/${id}`),
+    enabled: Boolean(id),
+  });
+
+export const useAssignments = (scenario?: string) =>
+  useQuery({
+    queryKey: ["assignments", scenario],
+    queryFn: () => api<Assignment[]>(`/assignments${scenario ? `?scenario_id=${scenario}` : ""}`),
+  });
+
+export const useAssignmentStudents = (q: string) =>
+  useQuery({
+    queryKey: ["assignment-students", q],
+    queryFn: () => api<Page<AssignmentStudent>>(`/assignments/students?q=${encodeURIComponent(q)}`),
+  });
+
+const transientStatuses = ["pending", "provisioning", "stopping", "resetting", "destroying"];
+export const useSandboxes = (filters = "") =>
+  useQuery({
+    queryKey: [...qk.sandboxes, filters],
+    queryFn: () => api<Page<Sandbox>>(`/sandboxes${filters ? `?${filters}` : ""}`),
+    refetchInterval: (query) => query.state.data?.items.some(
+      (sandbox) => transientStatuses.includes(sandbox.status),
+    ) ? 2000 : false,
+  });
 
 export const useSandbox = (id: string) =>
-  useQuery({ queryKey: qk.sandbox(id), queryFn: () => api<Sandbox>(`/sandboxes/${id}`) });
+  useQuery({
+    queryKey: qk.sandbox(id),
+    queryFn: () => api<Sandbox>(`/sandboxes/${id}`),
+    refetchInterval: (query) => transientStatuses.includes(query.state.data?.status ?? "") ? 2000 : false,
+  });
 
 export function useTopology(id: string) {
   const qc = useQueryClient();
@@ -82,7 +115,11 @@ export const useScoreboard = (scenarioId?: string) =>
 export function useCreateSandbox() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (scenario_id: string) => api<Sandbox>("/sandboxes", { method: "POST", body: { scenario_id } }),
+    mutationFn: (value: string | { scenario_id: string; owner_id?: string }) =>
+      api<Sandbox>("/sandboxes", {
+        method: "POST",
+        body: typeof value === "string" ? { scenario_id: value } : value,
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.sandboxes }),
   });
 }
@@ -94,7 +131,10 @@ export function useSandboxAction(id: string) {
       action === "destroy"
         ? api(`/sandboxes/${id}`, { method: "DELETE" })
         : api(`/sandboxes/${id}/actions/${action}`, { method: "POST" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.sandbox(id) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.sandbox(id) });
+      void qc.invalidateQueries({ queryKey: qk.sandboxes });
+    },
   });
 }
 

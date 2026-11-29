@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import CurrentUser, DbSession, todo
-from app.models import SandboxStatus
+from app.api.deps import CurrentUser, DbSession
+from app.models import SandboxStatus, Scenario, User, UserRole
 from app.schemas.common import JobAccepted, Page
 from app.schemas.sandbox import (
     NodeAction,
@@ -14,6 +14,8 @@ from app.schemas.sandbox import (
     SandboxOut,
     TopologyGraph,
 )
+from app.services import graph_service, sandbox_service
+from orchestrator.topology import parse_topology
 
 router = APIRouter(prefix="/sandboxes", tags=["sandboxes"])
 
@@ -25,8 +27,18 @@ router = APIRouter(prefix="/sandboxes", tags=["sandboxes"])
     summary="Tạo sandbox (provision bất đồng bộ qua Celery)",
 )
 async def create_sandbox(body: SandboxCreate, db: DbSession, user: CurrentUser):
-    # -> sandbox_service.create_sandbox(...)
-    todo("Step 4", "LAB", "tạo sandbox + enqueue provision")
+    if body.owner_id not in (None, user.id) and user.role == UserRole.STUDENT:
+        raise HTTPException(403, "Chỉ có thể tạo sandbox của mình")
+    owner = user if body.owner_id in (None, user.id) else await db.get(User, body.owner_id)
+    if (
+        owner is None
+        or not owner.is_active
+        or (owner.id != user.id and owner.role != UserRole.STUDENT)
+    ):
+        raise HTTPException(422, "Tài khoản nhận sandbox không hợp lệ")
+    return await sandbox_service.create_sandbox(
+        db, scenario_id=body.scenario_id, owner=owner, requested_by=user
+    )
 
 
 @router.get("", response_model=Page[SandboxOut])
@@ -39,13 +51,20 @@ async def list_sandboxes(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    # Student: chỉ của mình. Instructor/Admin: tất cả, lọc được theo owner/scenario.
-    todo("Step 4", "LAB", "list sandboxes")
+    return await sandbox_service.list_sandboxes(
+        db,
+        user,
+        status_=status_,
+        owner_id=owner_id,
+        scenario_id=scenario_id,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/{sandbox_id}", response_model=SandboxOut)
 async def get_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 4", "LAB", "chi tiết sandbox")
+    return await sandbox_service.get_sandbox_for_user(db, sandbox_id, user, load_nodes=True)
 
 
 @router.get(
@@ -54,9 +73,16 @@ async def get_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
     summary="Graph + trạng thái node hiện tại (Cytoscape)",
 )
 async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    # parse scenario.topology_yaml -> graph_service.topology_to_graph(topo, {node: status},
-    #   hide_restricted = user là student)
-    todo("Step 5", "LAB", "graph sandbox")
+    sandbox = await sandbox_service.get_sandbox_for_user(db, sandbox_id, user, load_nodes=True)
+    scenario = await db.get(Scenario, sandbox.scenario_id)
+    graph = graph_service.topology_to_graph(
+        parse_topology(scenario.topology_yaml),
+        {node.name: node.status for node in sandbox.nodes},
+        hide_restricted=user.role == UserRole.STUDENT,
+    )
+    graph.sandbox_id = sandbox.id
+    graph.layout_key = f"{scenario.id}:{sandbox.scenario_version}"
+    return graph
 
 
 @router.post(
@@ -68,7 +94,7 @@ async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUs
 async def sandbox_action(
     sandbox_id: uuid.UUID, action: SandboxAction, db: DbSession, user: CurrentUser
 ):
-    todo("Step 4", "LAB", "điều khiển sandbox qua state machine + Celery")
+    return JobAccepted(job_id=await sandbox_service.enqueue_action(db, sandbox_id, user, action))
 
 
 @router.delete(
@@ -78,7 +104,7 @@ async def sandbox_action(
     summary="Destroy sandbox",
 )
 async def destroy_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 4", "LAB", "destroy sandbox -> teardown_sandbox.delay")
+    return JobAccepted(job_id=await sandbox_service.enqueue_action(db, sandbox_id, user, "destroy"))
 
 
 @router.post(
@@ -90,4 +116,6 @@ async def destroy_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUse
 async def node_action(
     sandbox_id: uuid.UUID, node: str, action: NodeAction, db: DbSession, user: CurrentUser
 ):
-    todo("Step 5", "LAB", "điều khiển node -> node_action.delay")
+    return JobAccepted(
+        job_id=await sandbox_service.enqueue_action(db, sandbox_id, user, action, node=node)
+    )

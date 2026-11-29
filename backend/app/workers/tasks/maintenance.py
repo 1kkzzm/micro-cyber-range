@@ -5,8 +5,41 @@ from app.workers.celery_app import celery_app
 
 @celery_app.task
 def expire_sandboxes() -> int:
-    # TODO(BE): sandbox RUNNING/STOPPED có expires_at < now -> DESTROYING -> teardown_sandbox.delay
-    raise NotImplementedError
+    import logging
+
+    from sqlalchemy import select
+
+    from app.db.base import utcnow
+    from app.db.session import sync_session
+    from app.models import Sandbox, SandboxStatus
+    from app.services import lab_operations
+    from app.services.sandbox_service import dispatch, transition
+
+    with sync_session() as db:
+        expired = db.scalars(
+            select(Sandbox)
+            .where(
+                Sandbox.status.in_({SandboxStatus.RUNNING, SandboxStatus.STOPPED}),
+                Sandbox.expires_at <= utcnow(),
+            )
+            .order_by(Sandbox.expires_at)
+            .limit(64)
+            .with_for_update(skip_locked=True)
+        ).all()
+        ids = []
+        for sb in expired:
+            if db.scalar(lab_operations.pending_for(sb.id)) is not None:
+                continue
+            transition(sb, SandboxStatus.DESTROYING)
+            operation = lab_operations.new_operation(sb, "destroy")
+            db.add(operation)
+            ids.append(str(operation.id))
+    for job in ids:
+        try:
+            dispatch(job)
+        except Exception:
+            logging.getLogger(__name__).warning("Expiry job %s will be redispatched", job)
+    return len(ids)
 
 
 @celery_app.task
@@ -21,18 +54,18 @@ def cleanup_orphans(prune_storage: bool = False) -> dict:
 
     from app.core.config import settings
     from app.db.session import sync_session
-    from app.models.enums import ACTIVE_SANDBOX_STATUSES
     from app.models.sandbox import Sandbox
+    from app.services.lab_operations import reserves_runtime
+    from app.workers.runtime_locks import runtime_lock
     from orchestrator.engine import Orchestrator
     from orchestrator.network import get_driver
 
-    with sync_session() as db:
-        active = db.scalars(
-            select(Sandbox.id).where(Sandbox.status.in_(list(ACTIVE_SANDBOX_STATUSES)))
-        ).all()
-    removed = Orchestrator(network=get_driver(settings.network_driver)).cleanup_orphans(
-        keep={str(sid) for sid in active}
-    )
+    with runtime_lock():
+        with sync_session() as db:
+            active = db.scalars(select(Sandbox.id).where(reserves_runtime())).all()
+        removed = Orchestrator(network=get_driver(settings.network_driver)).cleanup_orphans(
+            keep={str(sid) for sid in active}
+        )
     result: dict = {kind: len(names) for kind, names in removed.items()}
     if prune_storage:
         result["storage"] = _prune_storage()

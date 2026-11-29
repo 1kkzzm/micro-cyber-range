@@ -1,9 +1,12 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { yaml } from "@codemirror/lang-yaml";
 import CodeMirror from "@uiw/react-codemirror";
 import { CheckCircle2, Eye, Save, XCircle } from "lucide-react";
 import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
-import { usePreviewYaml, useValidateYaml } from "../../api/hooks";
+import { qk, usePreviewYaml, useScenario, useValidateYaml } from "../../api/hooks";
+import type { Scenario } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 import TopologyGraph from "../../components/topology/TopologyGraph";
 
@@ -27,27 +30,35 @@ nodes:
       - { name: eth1, network: lan1, ip: 10.0.1.20/24 }
 `;
 
-/**
- * Editor YAML cho instructor: Validate + Preview graph đã chạy được với backend hiện tại
- * (POST /scenarios/validate, /scenarios/preview). Lưu (POST /scenarios) chờ LAB Step 4.
- */
 export default function ScenarioEditorPage() {
-  const [text, setText] = useState(TEMPLATE);
+  const { scenarioId } = useParams();
+  const query = useScenario(scenarioId);
+  if (scenarioId && !query.data) {
+    return query.isPending ? <p>Đang tải YAML…</p> : <ApiErrorBox error={query.error} />;
+  }
+  return <Editor key={scenarioId ?? "new"} scenario={query.data} />;
+}
+
+function Editor({ scenario }: { scenario?: Scenario }) {
+  const [text, setText] = useState(scenario?.topology_yaml ?? TEMPLATE);
+  const navigate = useNavigate();
+  const queries = useQueryClient();
   const validate = useValidateYaml();
   const preview = usePreviewYaml();
-  const [saveErr, setSaveErr] = useState<unknown>(null);
-
-  const save = async () => {
-    setSaveErr(null);
-    try {
-      await api("/scenarios", { method: "POST", body: { topology_yaml: text, is_published: false } });
-    } catch (e) {
-      setSaveErr(e);
-    }
-  };
+  const save = useMutation({
+    mutationFn: () => scenario
+      ? api(`/scenarios/${scenario.id}`, {
+          method: "PUT", body: { topology_yaml: text, version: scenario.version },
+        })
+      : api("/scenarios", { method: "POST", body: { topology_yaml: text } }),
+    onSuccess: () => {
+      void queries.invalidateQueries({ queryKey: qk.scenarios });
+      void navigate("/instructor/scenarios");
+    },
+  });
 
   return (
-    <div className="grid h-full grid-cols-2 gap-4">
+    <div className="grid h-full gap-4 lg:grid-cols-2">
       <div className="flex min-h-0 flex-col gap-2">
         <div className="flex gap-2">
           <button className="btn-ghost" onClick={() => validate.mutate(text)}>
@@ -56,7 +67,7 @@ export default function ScenarioEditorPage() {
           <button className="btn-ghost" onClick={() => preview.mutate(text)}>
             <Eye size={14} /> Preview
           </button>
-          <button className="btn-primary" onClick={save}>
+          <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>
             <Save size={14} /> Lưu
           </button>
         </div>
@@ -78,7 +89,8 @@ export default function ScenarioEditorPage() {
               ))}
             </ul>
           ))}
-        <ApiErrorBox error={validate.error ?? preview.error ?? saveErr} />
+        {validate.data?.warnings?.map((warning) => <p className="text-amber-300" key={warning}>{warning}</p>)}
+        <ApiErrorBox error={validate.error ?? preview.error ?? save.error} />
         {preview.data && <TopologyGraph graph={preview.data} height={600} />}
       </div>
     </div>

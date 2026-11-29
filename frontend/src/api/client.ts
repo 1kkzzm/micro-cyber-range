@@ -93,7 +93,9 @@ export async function api<T>(
   const token = useAuth.getState().accessToken;
   if (token) headers.Authorization = `Bearer ${token}`;
   let payload: BodyInit | undefined;
-  if (typeof body === "string") {
+  if (body instanceof FormData) {
+    payload = body;
+  } else if (typeof body === "string") {
     headers["Content-Type"] = "text/plain";
     payload = body;
   } else if (body !== undefined) {

@@ -9,15 +9,18 @@ interface Props {
   statusOverrides?: Record<string, string>;
   onSelectNode?: (id: string | null) => void;
   height?: number;
+  layoutKey?: string;
 }
 
-/**
- * Topology visualizer (Step 5) dùng Cytoscape.js.
- * - Mô hình bipartite: thiết bị <-> segment (network).
- * - Layout `cose` (force-directed); kéo thả node tự do.
- * TODO(LAB): lưu vị trí node đã kéo (localStorage theo scenario) và nút "Auto layout".
- */
-export default function TopologyGraph({ graph, statusOverrides, onSelectNode, height = 520 }: Props) {
+const autoLayout = { name: "cose", animate: false, padding: 30, nodeRepulsion: () => 9000 };
+
+export default function TopologyGraph({
+  graph, statusOverrides, onSelectNode, height = 520, layoutKey,
+}: Props) {
+  const structure = JSON.stringify(toElements(
+    graph.nodes.map((node) => ({ ...node, status: "unknown" })),
+    graph.edges,
+  ));
   const container = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const selectRef = useRef(onSelectNode);
@@ -30,7 +33,7 @@ export default function TopologyGraph({ graph, statusOverrides, onSelectNode, he
     if (!container.current) return;
     const instance = cytoscape({
       container: container.current,
-      elements: toElements(graph.nodes, graph.edges),
+      elements: JSON.parse(structure) as ReturnType<typeof toElements>,
       wheelSensitivity: 0.2,
       style: [
         {
@@ -68,31 +71,70 @@ export default function TopologyGraph({ graph, statusOverrides, onSelectNode, he
           },
         },
       ],
-      layout: { name: "cose", animate: false, padding: 30, nodeRepulsion: () => 9000 },
+      layout: autoLayout,
     });
     instance.on("tap", "node", (e) => {
       const id = e.target.id() as string;
       selectRef.current?.(id.startsWith("net:") ? null : id);
     });
     instance.on("tap", (e) => e.target === instance && selectRef.current?.(null));
-    cy.current = instance;
-    return () => instance.destroy();
-  }, [graph]);
-
-  // Patch màu viền theo status (< 1s, không re-layout)
-  useEffect(() => {
-    if (!cy.current || !statusOverrides) return;
-    for (const [id, status] of Object.entries(statusOverrides)) {
-      cy.current.$id(id).data({ status, border: STATUS_COLOR[status] ?? STATUS_COLOR.unknown });
+    if (layoutKey) {
+      const key = `cyberrange:layout:${layoutKey}`;
+      try {
+        const saved = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, { x: number; y: number }>;
+        instance.batch(() => {
+          instance.nodes().forEach((node) => {
+            const pos = saved?.[node.id()];
+            if (Number.isFinite(pos?.x) && Number.isFinite(pos?.y)) node.position(pos);
+          });
+        });
+        if (Object.keys(saved ?? {}).length) instance.fit(undefined, 30);
+      } catch { /* Layout remains usable without browser storage. */ }
+      instance.on("dragfree", "node", () => {
+        try {
+          const positions = instance.nodes().map((node) => [node.id(), node.position()] as const);
+          localStorage.setItem(key, JSON.stringify(Object.fromEntries(positions)));
+        } catch { /* Browser storage may be unavailable. */ }
+      });
     }
-  }, [statusOverrides]);
+    cy.current = instance;
+    return () => {
+      cy.current = null;
+      instance.destroy();
+    };
+  }, [structure, layoutKey]);
+
+  useEffect(() => {
+    const instance = cy.current;
+    if (!instance) return;
+    instance.batch(() => {
+      for (const node of graph.nodes) {
+        const status = statusOverrides?.[node.id] ?? node.status ?? "unknown";
+        instance.$id(node.id).data({ status, border: STATUS_COLOR[status] ?? STATUS_COLOR.unknown });
+      }
+    });
+  }, [graph.nodes, statusOverrides, structure, layoutKey]);
+
+  const resetLayout = () => {
+    try {
+      if (layoutKey) localStorage.removeItem(`cyberrange:layout:${layoutKey}`);
+    } catch { /* Layout reset still works. */ }
+    cy.current?.layout(autoLayout).run();
+  };
 
   return (
-    <div
-      ref={container}
-      data-testid="topology-graph"
-      className="w-full rounded-lg border border-slate-800 bg-slate-950"
-      style={{ height }}
-    />
+    <div className="relative">
+      <button type="button" className="btn-ghost absolute right-2 top-2 z-10" onClick={resetLayout}>
+        Auto layout
+      </button>
+      <div ref={container} data-testid="topology-graph"
+        className="w-full rounded-lg border border-slate-800 bg-slate-950" style={{ height }} />
+      <div className="flex gap-4 px-2 py-1 text-xs text-slate-400">
+        <span className="text-green-400">● Đang chạy</span>
+        <span className="text-amber-300">● Chờ</span>
+        <span>● Đã dừng</span>
+        <span className="text-rose-300">● Lỗi</span>
+      </div>
+    </div>
   );
 }

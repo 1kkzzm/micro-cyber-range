@@ -311,6 +311,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assignments/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Eligible Students */
+        get: operations["eligible_students_api_v1_assignments_students_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assignments/{assignment_id}": {
         parameters: {
             query?: never;
@@ -422,7 +439,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh mục attack định nghĩa trong scenario */
+        /**
+         * Danh mục attack định nghĩa trong scenario
+         * @description D5: đọc topo.attacks — chỉ giảng viên/admin thấy catalog (học viên không tự chạy attack).
+         */
         get: operations["attack_catalog_api_v1_sandboxes__sandbox_id__attacks_get"];
         put?: never;
         post?: never;
@@ -441,8 +461,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Kích hoạt attack (Red Team) */
+        /**
+         * Kích hoạt attack (Red Team)
+         * @description D5: tạo AttackRun(QUEUED) -> run_attack.delay(run_id). Chỉ instructor/admin.
+         */
         post: operations["run_attack_api_v1_sandboxes__sandbox_id__attacks__attack_key__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{sandbox_id}/campaign/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chạy chiến dịch tấn công theo lịch (D15, on-demand)
+         * @description D15: enqueue 1 campaign (mọi attack trong topology, theo thứ tự YAML).
+         *
+         *     Campaign tự động theo lịch Beat thì do ``CR_CAMPAIGN_ENABLED`` quyết định;
+         *     endpoint này là cách giảng viên kích hoạt thủ công cho 1 sandbox.
+         */
+        post: operations["run_campaign_now_api_v1_sandboxes__sandbox_id__campaign_run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -692,6 +738,18 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** AssignmentStudent */
+        AssignmentStudent: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Username */
+            username: string;
+            /** Full Name */
+            full_name: string;
         };
         /** AttackCatalogItem */
         AttackCatalogItem: {
@@ -999,6 +1057,17 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** Page[AssignmentStudent] */
+        Page_AssignmentStudent_: {
+            /** Items */
+            items: components["schemas"]["AssignmentStudent"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** Page[IdsAlertOut] */
         Page_IdsAlertOut_: {
             /** Items */
@@ -1077,6 +1146,11 @@ export interface components {
              */
             scenario_id: string;
             /**
+             * Scenario Version
+             * @default 1
+             */
+            scenario_version: number;
+            /**
              * Owner Id
              * Format: uuid
              */
@@ -1144,8 +1218,38 @@ export interface components {
             created_at: string;
             /** Description */
             description: string;
+            /**
+             * Challenges
+             * @default []
+             */
+            challenges: components["schemas"]["ChallengeOut"][];
             /** Topology Yaml */
             topology_yaml: string;
+        };
+        /** ScenarioPublic */
+        ScenarioPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+            /** Difficulty */
+            difficulty: string;
+            /** Version */
+            version: number;
+            /** Is Published */
+            is_published: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
             /**
              * Challenges
              * @default []
@@ -1179,6 +1283,8 @@ export interface components {
         ScenarioUpdate: {
             /** Topology Yaml */
             topology_yaml?: string | null;
+            /** Version */
+            version?: number | null;
             /** Is Published */
             is_published?: boolean | null;
         };
@@ -1232,6 +1338,8 @@ export interface components {
         TopologyGraph: {
             /** Sandbox Id */
             sandbox_id?: string | null;
+            /** Layout Key */
+            layout_key?: string | null;
             /** Nodes */
             nodes: components["schemas"]["GraphNode"][];
             /** Edges */
@@ -1317,6 +1425,11 @@ export interface components {
              * @default []
              */
             errors: string[];
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
             /** Node Count */
             node_count?: number | null;
             /** Network Count */
@@ -1893,7 +2006,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScenarioOut"];
+                    "application/json": components["schemas"]["ScenarioOut"] | components["schemas"]["ScenarioPublic"];
                 };
             };
             /** @description Validation Error */
@@ -2053,6 +2166,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssignmentOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    eligible_students_api_v1_assignments_students_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AssignmentStudent_"];
                 };
             };
             /** @description Validation Error */
@@ -2375,6 +2521,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttackRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_campaign_now_api_v1_sandboxes__sandbox_id__campaign_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandbox_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
                 };
             };
             /** @description Validation Error */

@@ -70,3 +70,9 @@ class AssignmentOut(ORMModel):
     student_id: uuid.UUID
     due_at: datetime | None
     created_at: datetime
+
+
+class AssignmentStudent(ORMModel):
+    id: uuid.UUID
+    username: str
+    full_name: str

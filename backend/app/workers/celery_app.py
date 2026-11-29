@@ -55,6 +55,11 @@ celery_app.conf.update(
             "task": "app.workers.tasks.maintenance.ingest_ids_alerts",
             "schedule": 5.0,
         },
+        "recover-lab-jobs": {
+            "task": "app.workers.tasks.provision.recover_lab_jobs",
+            "schedule": 10.0,
+            "options": {"queue": "scoring", "expires": 9.0},
+        },
         "expire-sandboxes": {
             "task": "app.workers.tasks.maintenance.expire_sandboxes",
             "schedule": 60.0,

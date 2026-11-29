@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, HTTPException, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, HTTPException, Query, Response, status
+from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, DbSession, StaffUser
 from app.models import Assignment, User, UserRole
-from app.schemas.scenario import AssignmentCreate, AssignmentOut
+from app.schemas.common import Page
+from app.schemas.scenario import AssignmentCreate, AssignmentOut, AssignmentStudent
 from app.services import scenario_service
 
 router = APIRouter(prefix="/assignments", tags=["assignments"])
@@ -61,6 +62,22 @@ async def list_assignments(db: DbSession, user: CurrentUser, scenario_id: uuid.U
     if scenario_id is not None:
         stmt = stmt.where(Assignment.scenario_id == scenario_id)
     return (await db.scalars(stmt.order_by(Assignment.created_at.desc(), Assignment.id))).all()
+
+
+@router.get("/students", response_model=Page[AssignmentStudent])
+async def eligible_students(
+    db: DbSession,
+    _: StaffUser,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    stmt = select(User).where(User.role == UserRole.STUDENT, User.is_active.is_(True))
+    if q.strip():
+        stmt = stmt.where(User.username.icontains(q.strip(), autoescape=True))
+    total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
+    students = await db.scalars(stmt.order_by(User.username, User.id).limit(limit).offset(offset))
+    return {"items": students.all(), "total": total, "limit": limit, "offset": offset}
 
 
 @router.delete("/{assignment_id}", status_code=status.HTTP_204_NO_CONTENT)

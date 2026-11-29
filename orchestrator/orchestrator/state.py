@@ -36,3 +36,14 @@ class SandboxState:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict | None) -> SandboxState:
+        if not data:
+            raise ValueError("Missing runtime snapshot")
+        return cls(
+            sandbox_id=data["sandbox_id"],
+            nodes={name: NodeState(**node) for name, node in data["nodes"].items()},
+            networks={name: NetworkState(**net) for name, net in data["networks"].items()},
+            provision_seconds=data.get("provision_seconds"),
+        )

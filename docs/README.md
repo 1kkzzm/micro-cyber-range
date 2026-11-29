@@ -16,6 +16,7 @@
 | 10 | [Quy trình làm việc](10-dev-workflow.md) | tất cả | Setup dev, git, review, how-to, quy định AI |
 | 11 | [Triển khai](11-deployment.md) | A | setup.sh, vận hành, sự cố |
 | 12 | [Scenarios](12-scenarios.md) | B, D | 2 bài lab + lời giải dàn ý |
+| — | [Role B: Routing & Lab Orchestration](role-b-lab.md) | B | Thiết kế, vòng đời và smoke routing |
 | — | [Role D lab độc lập](role-d-lab.md) · [Kế hoạch Role D](role-d-plan.md) | D | Môi trường thử và lộ trình phần D |
 | — | [ADR](adr/) | tất cả | Các quyết định kiến trúc |
 | — | [C2: Thu hồi refresh token bền vững](adr/0008-durable-refresh-revocation.md) | C, B | Giải thích lỗi Redis restart, DB transaction, migration và kiểm chứng |

@@ -24,6 +24,7 @@ from pathlib import Path
 from . import naming
 from .exceptions import ProvisionError, TeardownError
 from .network import NetworkDriver, driver_name_from_env, firewall, get_driver
+from .network.docker_net import DockerNetworkDriver
 from .runtime import DockerRuntime
 from .state import NetworkState, NodeState, SandboxState
 from .topology.schema import Node, NodeKind, Topology
@@ -143,14 +144,48 @@ class Orchestrator:
         if errors:
             raise TeardownError(f"Teardown {sandbox_id} chưa sạch: " + "; ".join(errors))
 
-    def node_action(self, sandbox_id: str, node: str, action: str) -> None:
-        """start | stop | restart một node.
-
-        LƯU Ý: restart container -> netns MỚI -> mất hết veth! Phải re-attach
-        interface sau khi start lại (gọi lại _wire_interfaces cho riêng node đó).
-        """
-        # TODO(LAB) [Step 5 - Node Control Panel]
-        raise NotImplementedError
+    def node_action(
+        self,
+        sandbox_id: str,
+        node: str,
+        action: str,
+        *,
+        topology: Topology,
+        state: SandboxState,
+    ) -> None:
+        """Preserve the container filesystem and rewire its new network namespace."""
+        if state.sandbox_id != sandbox_id or action not in {"start", "stop", "restart"}:
+            raise ValueError("Invalid node operation")
+        spec = topology.node(node)
+        position = next(i for i, item in enumerate(topology.nodes) if item.name == node)
+        current = state.nodes[node]
+        container = self.runtime.get(current.container_id)
+        if container.labels.get(naming.LABEL_SANDBOX) != sandbox_id:
+            raise ProvisionError("Container ownership does not match sandbox")
+        container.reload()
+        running = bool(container.attrs["State"].get("Running"))
+        if action in {"stop", "restart"} and running:
+            container.stop(timeout=5)
+        if action == "stop":
+            current.status, current.pid = "stopped", None
+            return
+        if action == "start" and running and current.status == "running":
+            return
+        if not running or action == "restart":
+            container.start()
+        pid = self.runtime.wait_pid(container)
+        current.pid = pid
+        try:
+            if not isinstance(self.net, DockerNetworkDriver):
+                for host_if in current.interfaces.values():
+                    self.net.delete_link(host_if)
+                current.interfaces = self._wire_node(sandbox_id, position, spec, state)
+            self._apply_node_routes(spec, current)
+        except Exception:
+            container.stop(timeout=5)
+            current.status, current.pid = "error", None
+            raise
+        current.status = "running"
 
     def cleanup_orphans(self, keep: Iterable[str] = ()) -> dict[str, list[str]]:
         """Dọn mọi tài nguyên cyberrange KHÔNG thuộc các sandbox trong `keep`.
@@ -247,37 +282,37 @@ class Orchestrator:
             return None
         return state.networks[network].bridge
 
+    def _wire_node(self, sid: str, i: int, node: Node, state: SandboxState) -> dict[str, str]:
+        ns = state.nodes[node.name]
+        pid = ns.pid
+        if not pid:
+            raise ProvisionError(f"Node {node.name} chưa có PID")
+        wired: dict[str, str] = {}
+        for j, iface in enumerate(node.interfaces):
+            host_if = naming.veth_host_name(sid, i, j)
+            self.net.attach(
+                bridge=self._bridge_for(node, iface.network, state),
+                container_pid=pid,
+                host_ifname=host_if,
+                container_ifname=iface.name,
+                # Node VM: ethN của container chỉ là dây L2 nối sang tap của QEMU; IP được
+                # cấu hình BÊN TRONG guest (images/vm/entrypoint.sh, qua CR_VM_NET).
+                ip_cidr=None if node.kind == NodeKind.VM else iface.ip,
+                container=ns.container_id,
+            )
+            wired[iface.name] = host_if
+        return wired
+
     def _wire_interfaces(
         self, sid: str, topo: Topology, state: SandboxState, on_event: EventCallback
     ) -> None:
         """Mỗi interface = 1 veth pair. Song song theo node, tuần tự trong 1 node."""
 
-        def _wire(i: int, node: Node) -> dict[str, str]:
-            ns = state.nodes[node.name]
-            pid = ns.pid
-            if not pid:
-                raise ProvisionError(f"Node {node.name} chưa có PID")
-            wired: dict[str, str] = {}
-            for j, iface in enumerate(node.interfaces):
-                host_if = naming.veth_host_name(sid, i, j)
-                self.net.attach(
-                    bridge=self._bridge_for(node, iface.network, state),
-                    container_pid=pid,
-                    host_ifname=host_if,
-                    container_ifname=iface.name,
-                    # Node VM: ethN của container chỉ là dây L2 nối sang tap của QEMU; IP được
-                    # cấu hình BÊN TRONG guest (images/vm/entrypoint.sh, qua CR_VM_NET).
-                    ip_cidr=None if node.kind == NodeKind.VM else iface.ip,
-                    container=ns.container_id,
-                )
-                wired[iface.name] = host_if
-            return wired
-
         jobs = [(i, n) for i, n in enumerate(topo.nodes) if n.interfaces]
         if not jobs:
             return
         with ThreadPoolExecutor(max_workers=max(1, min(self.max_workers, len(jobs)))) as pool:
-            futures = {n.name: pool.submit(_wire, i, n) for i, n in jobs}
+            futures = {n.name: pool.submit(self._wire_node, sid, i, n, state) for i, n in jobs}
             results = {name: fut.result() for name, fut in futures.items()}
 
         # Cập nhật state theo thứ tự YAML (deterministic).
@@ -290,13 +325,18 @@ class Orchestrator:
 
     def _apply_routes(self, topo: Topology, state: SandboxState) -> None:
         for node in topo.nodes:
-            if node.kind == NodeKind.VM:
-                continue  # route của VM nằm trong guest (seed NoCloud), không phải netns container
-            ns = state.nodes[node.name]
-            for r in node.routes:
-                self.net.add_route(
-                    container_pid=ns.pid, dst=r.dst, via=r.via, container=ns.container_id
-                )
+            self._apply_node_routes(node, state.nodes[node.name])
+
+    def _apply_node_routes(self, node: Node, runtime: NodeState) -> None:
+        if node.kind == NodeKind.VM:
+            return  # NoCloud sets routes inside the guest.
+        for route in node.routes:
+            self.net.add_route(
+                container_pid=runtime.pid,
+                dst=route.dst,
+                via=route.via,
+                container=runtime.container_id,
+            )
 
     def _copy_files_and_flags(
         self, topo: Topology, state: SandboxState, base_dir: Path, flags: dict[str, str]

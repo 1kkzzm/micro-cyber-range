@@ -117,6 +117,7 @@ async def create_scenario(
     is_published: bool,
     assets_dir: str | None = None,
     base_dir: Path | None = None,
+    commit: bool = True,
 ) -> Scenario:
     topo = await run_in_threadpool(parse_for_storage, topology_yaml, base_dir)
     scenario = Scenario(
@@ -138,7 +139,10 @@ async def create_scenario(
         target_id=str(scenario.id),
     )
     try:
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
     except IntegrityError as exc:
         await db.rollback()
         raise HTTPException(409, "Slug scenario đã tồn tại") from exc
