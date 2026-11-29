@@ -208,7 +208,7 @@ async def test_challenges_show_latest_result_from_requested_sandbox(client, stud
     assert row["last_detail"] == "latest"
 
 
-@pytest.mark.parametrize("code", [-1, 124, 125, 126, 127, 137])
+@pytest.mark.parametrize("code", [-1, 124, 125, 126, 127, 129, 130, 134, 137, 139, 143])
 def test_failed_probe_cannot_award_defensive_points(code):
     plan = plan_check(
         CheckSpec.model_validate(

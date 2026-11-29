@@ -77,7 +77,11 @@ def plan_check(spec: CheckSpec) -> CheckPlan:
 
 
 def evaluate(plan: CheckPlan, exit_code: int, output: str) -> bool:
-    if exit_code in {-1, 124, 125, 126, 127, 137}:
+    # Lenh loi/timeout/bi kill khong duoc tinh la dat. Chu y: `timeout` cua
+    # BusyBox (image host/router) tra 143 (SIGTERM) khi het gio, khac voi GNU
+    # timeout (image attacker) tra 124. Moi exit code >= 128 deu la chet vi
+    # signal (128 + so signal: 137 SIGKILL, 143 SIGTERM...).
+    if exit_code == -1 or exit_code >= 128 or exit_code in {124, 125, 126, 127}:
         return False
     if plan.expect_exit is not None and exit_code != plan.expect_exit:
         return False
