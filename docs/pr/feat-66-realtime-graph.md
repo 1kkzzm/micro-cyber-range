@@ -1,0 +1,50 @@
+# C9 · Graph realtime và tiến độ provision trong LabPage
+
+Refs #66. Nền PR C8 #117 tại `67862d3`. Phần này làm trên giao diện LabPage
+và hợp đồng REST/WS đã có. Endpoint topology phía backend vẫn là stub
+501 ở nền hiện tại.
+
+## Luồng xử lý
+
+1. Khi vào lab, React Query gọi API topology, dùng khóa cache theo sandbox.
+   LabPage dùng cùng trạng thái node cho graph, badge NodePanel và terminal.
+2. `node.status` cập nhật màn hình ngay khi callback nhận event. Trong lúc
+   lấy snapshot, state giữ giá trị cuối nhận được cho từng node. Khi REST
+   trả về, lấy cấu trúc và trạng thái từ snapshot rồi phủ trạng thái đã đệm
+   của các node có mặt. Lượt này có tối đa 500 node được đệm. Nhiều event
+   lặp của cùng một node chỉ chiếm một mục.
+3. Khi WebSocket mở lần đầu hoặc kết nối lại, LabPage đánh dấu lượt lấy
+   snapshot và gọi `refetchSnapshot`. Hook hủy query đang treo cho đúng
+   khóa trước khi gọi lại. React Query có thể dùng chung request đang chạy
+   nếu cache chưa có data. Hủy lượt cũ giúp kết quả trả muộn không đi vào
+   cache của lượt mới.
+4. Snapshot có `sandbox_id` khác bị bỏ qua cả khi đối chiếu trạng thái lẫn
+   khi dựng graph. Khi đổi sandbox, LabWorkspace được mount lại với key
+   mới và socket của workspace cũ được dọn theo luồng C8.
+5. Các event `provision.step`, `provision.done`, `provision.failed` và
+   `sandbox.destroyed` cập nhật banner. Các event khác vẫn nằm trong log,
+   giới hạn 100 dòng.
+
+## Phụ thuộc trước nghiệm thu
+
+| Phần | Cần thống nhất và kiểm trên bản ghép |
+|---|---|
+| C4 và B8/B9 [#50](https://github.com/1kkzzm/micro-cyber-range/issues/50), [#51](https://github.com/1kkzzm/micro-cyber-range/issues/51) | Transport `open` xảy ra trước khi server vào subscribe Redis. Cần tín hiệu subscribe sẵn sàng hoặc cơ chế lấy bù tương đương để xử lý khoảng trống này. Worker phải phát sự kiện trạng thái đã lưu với quy tắc thứ tự rõ ràng. |
+| B7/B10 [#49](https://github.com/1kkzzm/micro-cyber-range/issues/49), [#52](https://github.com/1kkzzm/micro-cyber-range/issues/52) | Topology của lab thật và state khi reset/destroy. Chốt revision chung cho snapshot và event hoặc cơ chế nhất quán cùng mục tiêu. Hiện fixture áp event theo thứ tự nhận và không suy thứ tự từ `ts` trên các đồng hồ khác nhau. |
+| B12/B13 [#54](https://github.com/1kkzzm/micro-cyber-range/issues/54), [#55](https://github.com/1kkzzm/micro-cyber-range/issues/55) | Ghép graph vào LabPage của B12 và tiến độ vào Dashboard của B13. Chạy trên sandbox worker cấp phát. |
+
+Đo p95 cần cùng mốc thời gian đáng tin cậy từ lúc phát đến lần graph render
+có đổi màu. Bản này bỏ số ms cũ vì phép trừ `Date.now() - ts` ở callback
+nhận WS chưa đo render và có thể lệch giữa đồng hồ browser/server. Kết quả
+fixture chỉ kiểm logic UI và vòng đời query.
+
+## Kiểm thử
+
+`realtimeGraph.test.tsx` dùng WebSocket, snapshot và graph giả để kiểm REST
+trả muộn, reconnect, đổi sandbox, hiển thị tiến độ, badge và đệm trạng thái.
+Ca ghép React Query thật với REST giả xác nhận request cũ trả muộn không
+ghi đè cache sau khi mở lại WS. Không cần backend B7/B10 để chạy các test này.
+
+Preflight Ubuntu 24.04.5 đạt 159 backend (90,41% coverage), 71 orchestrator
+và 40 frontend (10 test C9 fixture). Ruff, ESLint, typecheck và frontend
+build qua. OpenAPI và types sinh lại khớp từng byte với archive.

@@ -20,7 +20,12 @@ vi.mock("../api/client", async (importOriginal) => {
 });
 
 vi.mock("../api/hooks", () => ({
-  useTopology: () => ({ data: MOCK_GRAPH, isError: false, error: null }),
+  useTopology: () => ({
+    data: MOCK_GRAPH,
+    isError: false,
+    error: null,
+    refetchSnapshot: vi.fn().mockResolvedValue(undefined),
+  }),
   useChallenges: () => ({ data: [], isError: false, error: null }),
   useSubmitFlag: () => ({ mutate: vi.fn(), data: undefined, error: null }),
   useNodeAction: () => ({ mutate: vi.fn(), error: null }),
