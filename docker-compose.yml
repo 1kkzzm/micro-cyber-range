@@ -69,6 +69,7 @@ services:
       CR_DATABASE_URL: postgresql+psycopg://cyberrange:${POSTGRES_PASSWORD}@postgres:5432/cyberrange
       CR_REDIS_URL: redis://redis:6379/0
       DOCKER_HOST: tcp://docker-proxy:2375
+    networks: [default, desktop-control]
     volumes: ["./topologies:/srv/topologies:ro"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -117,12 +118,24 @@ services:
     depends_on: [api]
     mem_limit: 32m
 
-  # (Tùy chọn) GUI qua VNC cho node kind=desktop. Bật: docker compose --profile gui up -d
+  # Bật desktop bằng docker compose --profile gui up -d. Backend giữ kết nối guacd nội bộ.
   guacd:
-    image: guacamole/guacd:1.5.5
+    image: guacamole/guacd:1.6.0
     profiles: ["gui"]
     restart: unless-stopped
+    networks: [desktop-control]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 4822"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+networks:
+  desktop-control:
+    internal: true
 
 volumes:
   pgdata:
