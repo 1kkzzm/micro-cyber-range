@@ -59,3 +59,39 @@ tải file cho owner. Nghiệm thu trên lab thật cần hai sandbox trùng IP 
 kiểm thu hồi interface/socket theo phương án đã chốt với A/B.
 [Issue C14](https://github.com/1kkzzm/micro-cyber-range/issues/93)
 · [WireGuard và network namespace](https://www.wireguard.com/netns/)
+
+## Tạo file cấu hình client cho phiên thử
+
+`crange vpn-config` soạn file cho một peer đã được cấu hình trên VPN node.
+Địa chỉ peer, subnet và endpoint phải lấy từ cùng phiên VPN. Subnet cấp
+cho client trùng với route mà firewall của node VPN dùng để giới hạn đích.
+
+```bash
+uv run crange vpn-config sandbox.conf \
+  --private-key-file ./client.key --server-key-file ./server.pub \
+  --peer-ipv4 198.51.100.2 --lab-subnet 192.0.2.0/24 \
+  --endpoint-host vpn.example.test --endpoint-port 51820
+```
+
+Ví dụ dùng các giá trị minh họa. Khi triển khai, hostname của endpoint phải
+phân giải tới địa chỉ bên ngoài subnet lab. Giữ file khóa và cấu hình trong
+thư mục riêng. Trên Ubuntu, CLI chỉ xuất file sau khi ghi xong vào tệp tạm
+cùng filesystem. File có quyền `0600`. Nếu đường dẫn đích đã có file hoặc
+symlink, lệnh trả lỗi và giữ nguyên đường dẫn đó. Nội dung khóa chỉ được
+đưa vào file cấu hình.
+
+- `Address` dùng một IPv4 /32 của peer. Địa chỉ này nằm ngoài subnet lab.
+- `AllowedIPs` dùng đúng một subnet IPv4 của lab, với độ dài prefix cụ thể.
+  `wg-quick` cài route cho subnet đó. Cấu hình tạo ra chỉ gồm các trường
+  cần cho WireGuard, không sinh lệnh shell, DNS hoặc route mặc định.
+- `Endpoint` lấy hostname hoặc IPv4 và cổng UDP. `PersistentKeepalive`
+  25 giây duy trì ánh xạ NAT cho máy khách khi ít gửi gói.
+  [Tài liệu WireGuard](https://git.zx2c4.com/wireguard-tools/about/src/man/wg.8)
+  · [Tài liệu wg-quick](https://git.zx2c4.com/wireguard-tools/about/src/man/wg-quick.8)
+
+Trên Ubuntu 24.04.5 LTS, thử với ba network namespace riêng cho client, node
+VPN và node lab. `wg-quick up` đọc file do CLI tạo, chỉ thêm route lab và
+ping tới node qua WireGuard sau khi bắt tay. `wg-quick down` dọn route.
+Bảng định tuyến của VM giữ nguyên, namespace và khóa thử được dọn sau lượt chạy.
+Worker B8 vẫn cần cấp dữ liệu của phiên đang chạy, và API cần xác thực owner
+trước khi trả file cùng thiết lập chống cache.

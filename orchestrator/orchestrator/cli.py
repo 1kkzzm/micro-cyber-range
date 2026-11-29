@@ -11,8 +11,11 @@ có ping". Demo bằng:
 
 from __future__ import annotations
 
+import os
+import re
 import uuid
 from pathlib import Path
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 import typer
 from rich.console import Console
@@ -111,6 +114,55 @@ def exec_cmd(sandbox_id: str, node: str, cmd: list[str]) -> None:
     res = rt.exec(container, cmd)
     console.print(res.output, end="", markup=False, highlight=False)
     raise typer.Exit(res.exit_code)
+
+
+@app.command("vpn-config")
+def vpn_config(
+    output: Path,
+    private_key_file: Path = typer.Option(..., help="File khóa riêng của peer"),
+    server_key_file: Path = typer.Option(..., help="File khóa công khai của VPN node"),
+    peer_ipv4: str = typer.Option(...),
+    lab_subnet: str = typer.Option(...),
+    endpoint_host: str = typer.Option(...),
+    endpoint_port: int = typer.Option(...),
+) -> None:
+    """Tạo file cấu hình WireGuard để thử với peer đã được cấp trong lab."""
+    from .wireguard import render_client_config
+
+    if not re.fullmatch(r"[A-Za-z0-9_=+.-]{1,15}\.conf", output.name):
+        raise typer.BadParameter(
+            "Dùng tên interface tối đa 15 ký tự và đuôi .conf", param_hint="output"
+        )
+    try:
+        private_key = private_key_file.read_text(encoding="ascii").removesuffix("\n")
+        server_key = server_key_file.read_text(encoding="ascii").removesuffix("\n")
+    except (OSError, UnicodeError):
+        typer.echo("Không đọc được file khóa WireGuard.", err=True)
+        raise typer.Exit(1) from None
+    try:
+        config = render_client_config(
+            client_private_key=private_key,
+            server_public_key=server_key,
+            peer_ipv4=peer_ipv4,
+            lab_subnet=lab_subnet,
+            endpoint_host=endpoint_host,
+            endpoint_port=endpoint_port,
+        )
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from None
+
+    try:
+        with TemporaryDirectory(dir=output.parent) as directory:
+            with NamedTemporaryFile("w", encoding="ascii", dir=directory, delete=False) as file:
+                file.write(config)
+            os.link(file.name, output)
+    except FileExistsError:
+        typer.echo("File cấu hình đã tồn tại.", err=True)
+        raise typer.Exit(1) from None
+    except OSError:
+        typer.echo("Không ghi được file cấu hình WireGuard.", err=True)
+        raise typer.Exit(1) from None
 
 
 @app.command()
