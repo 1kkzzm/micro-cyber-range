@@ -1575,6 +1575,7 @@
           "attacks & traffic"
         ],
         "summary": "Danh mục attack định nghĩa trong scenario",
+        "description": "D5: đọc topo.attacks — chỉ giảng viên/admin thấy catalog (học viên không tự chạy attack).",
         "operationId": "attack_catalog_api_v1_sandboxes__sandbox_id__attacks_get",
         "security": [
           {
@@ -1627,6 +1628,7 @@
           "attacks & traffic"
         ],
         "summary": "Kích hoạt attack (Red Team)",
+        "description": "D5: tạo AttackRun(QUEUED) -> run_attack.delay(run_id). Chỉ instructor/admin.",
         "operationId": "run_attack_api_v1_sandboxes__sandbox_id__attacks__attack_key__run_post",
         "security": [
           {
@@ -1671,6 +1673,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AttackRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{sandbox_id}/campaign/run": {
+      "post": {
+        "tags": [
+          "attacks & traffic"
+        ],
+        "summary": "Chạy chiến dịch tấn công theo lịch (D15, on-demand)",
+        "description": "D15: enqueue 1 campaign (mọi attack trong topology, theo thứ tự YAML).\n\nCampaign tự động theo lịch Beat thì do ``CR_CAMPAIGN_ENABLED`` quyết định;\nendpoint này là cách giảng viên kích hoạt thủ công cho 1 sandbox.",
+        "operationId": "run_campaign_now_api_v1_sandboxes__sandbox_id__campaign_run_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sandbox_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sandbox Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
                 }
               }
             }

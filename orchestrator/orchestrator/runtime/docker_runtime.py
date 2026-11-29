@@ -10,12 +10,14 @@ Mọi container node đều:
 
 from __future__ import annotations
 
+import codecs
 import io
 import json
 import logging
 import os
 import tarfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -310,6 +312,44 @@ class DockerRuntime:
         out = res.output or b""
         exit_code = res.exit_code if res.exit_code is not None else -1
         return ExecResult(exit_code=exit_code, output=out.decode(errors="replace"))
+
+    def exec_stream(
+        self,
+        container,
+        cmd: list[str],
+        *,
+        timeout: int,
+        on_output: Callable[[str], None],
+        max_output_chars: int = 65536,
+    ) -> ExecResult:
+        """Stream decoded output as it arrives, retaining only a bounded transcript.
+
+        Docker's high-level streaming exec does not return an exit code. Inspect
+        the exec after the stream closes; never infer success from output.
+        """
+        api = self.client.api
+        exec_id = api.exec_create(container.id, ["timeout", str(timeout), *cmd])["Id"]
+        stream = api.exec_start(exec_id, stream=True)
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        retained: list[str] = []
+        remaining = max_output_chars
+
+        def emit(text: str) -> None:
+            nonlocal remaining
+            if text and remaining > 0:
+                part = text[:remaining]
+                retained.append(part)
+                remaining -= len(part)
+                on_output(part)
+
+        try:
+            for chunk in stream:
+                emit(decoder.decode(chunk))
+            emit(decoder.decode(b"", final=True))
+        finally:
+            stream.close()
+        code = api.exec_inspect(exec_id).get("ExitCode")
+        return ExecResult(exit_code=code if code is not None else -1, output="".join(retained))
 
     def list_managed(self, sandbox_id: str | None = None) -> list:
         """Mọi container có label cyberrange.managed=true (lọc theo sandbox nếu có)."""

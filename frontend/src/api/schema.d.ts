@@ -422,7 +422,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh mục attack định nghĩa trong scenario */
+        /**
+         * Danh mục attack định nghĩa trong scenario
+         * @description D5: đọc topo.attacks — chỉ giảng viên/admin thấy catalog (học viên không tự chạy attack).
+         */
         get: operations["attack_catalog_api_v1_sandboxes__sandbox_id__attacks_get"];
         put?: never;
         post?: never;
@@ -441,8 +444,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Kích hoạt attack (Red Team) */
+        /**
+         * Kích hoạt attack (Red Team)
+         * @description D5: tạo AttackRun(QUEUED) -> run_attack.delay(run_id). Chỉ instructor/admin.
+         */
         post: operations["run_attack_api_v1_sandboxes__sandbox_id__attacks__attack_key__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{sandbox_id}/campaign/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chạy chiến dịch tấn công theo lịch (D15, on-demand)
+         * @description D15: enqueue 1 campaign (mọi attack trong topology, theo thứ tự YAML).
+         *
+         *     Campaign tự động theo lịch Beat thì do ``CR_CAMPAIGN_ENABLED`` quyết định;
+         *     endpoint này là cách giảng viên kích hoạt thủ công cho 1 sandbox.
+         */
+        post: operations["run_campaign_now_api_v1_sandboxes__sandbox_id__campaign_run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2375,6 +2404,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttackRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_campaign_now_api_v1_sandboxes__sandbox_id__campaign_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandbox_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
                 };
             };
             /** @description Validation Error */

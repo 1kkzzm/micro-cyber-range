@@ -328,7 +328,8 @@ class Orchestrator:
                 if challenge.key not in flags:
                     raise ProvisionError(f"Thiếu flag cho challenge {challenge.key}")
                 injection = challenge.flag.inject
-                write(injection.node, injection.path, flags[challenge.key].encode(), 0o640)
+                # The supplied webapp and SSH labs read flags as non-root users.
+                write(injection.node, injection.path, flags[challenge.key].encode(), 0o644)
 
     def _post_exec(self, topo: Topology, state: SandboxState) -> None:
         """Chạy node.exec SAU khi đã có interface (vd: FRR phải thấy eth1..N mới chạy OSPF).

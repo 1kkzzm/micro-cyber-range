@@ -206,3 +206,19 @@ async def test_challenges_show_latest_result_from_requested_sandbox(client, stud
     assert response.status_code == 200
     (row,) = response.json()
     assert row["last_detail"] == "latest"
+
+
+@pytest.mark.parametrize("code", [-1, 124, 125, 126, 127, 137])
+def test_failed_probe_cannot_award_defensive_points(code):
+    plan = plan_check(
+        CheckSpec.model_validate(
+            {
+                "kind": "attack_blocked",
+                "node": "pc",
+                "command": "fixture",
+                "expect_exit_code": None,
+                "expect_regex": "blocked",
+            }
+        )
+    )
+    assert not evaluate(plan, code, "blocked")

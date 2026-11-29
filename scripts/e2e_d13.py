@@ -28,10 +28,10 @@ from __future__ import annotations
 
 import argparse
 import os
-from pathlib import Path
 import sys
 import time
 import uuid
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
@@ -60,21 +60,29 @@ def run_check(rt: DockerRuntime, sid: str, spec: dict, label: str) -> bool:
     plan = plan_check(CheckSpec.model_validate(spec))
     res = rt.exec(rt.get_node(sid, plan.node), plan.command, timeout=10)
     ok = evaluate(plan, res.exit_code, res.output)
-    log(f"{'PASS' if ok else 'FAIL'} {label}: exit={res.exit_code} out={res.output.strip()[:120]!r}")
+    log(
+        f"{'PASS' if ok else 'FAIL'} {label}: exit={res.exit_code} out={res.output.strip()[:120]!r}"
+    )
     return ok
 
 
-def exec_node(rt: DockerRuntime, sid: str, node: str, cmd, label: str, expect: int | None = None) -> str:
+def exec_node(
+    rt: DockerRuntime, sid: str, node: str, cmd, label: str, expect: int | None = None
+) -> str:
     res = rt.exec(rt.get_node(sid, node), cmd, timeout=30)
     ok = expect is None or res.exit_code == expect
-    log(f"{'PASS' if ok else 'FAIL'} {label}: exit={res.exit_code} out={res.output.strip()[:200]!r}")
+    log(
+        f"{'PASS' if ok else 'FAIL'} {label}: exit={res.exit_code} out={res.output.strip()[:200]!r}"
+    )
     return res.output
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--driver", default=os.environ.get("CR_NETWORK_DRIVER", "docker"))
-    ap.add_argument("--topo-dir", default=TOPO_DIR, help="Thu muc topology (mac dinh scenario 02 trong repo)")
+    ap.add_argument(
+        "--topo-dir", default=TOPO_DIR, help="Thu muc topology (mac dinh scenario 02 trong repo)"
+    )
     ap.add_argument("--keep", action="store_true", help="Không teardown sau khi chạy")
     args = ap.parse_args()
 
@@ -92,7 +100,10 @@ def main() -> int:
             state = orch.provision(sid, topo, base_dir=Path(args.topo_dir), flags=flags)
         except Exception as exc:  # noqa: BLE001 - thử driver bridge nếu macvlan lỗi
             log(f"provision bằng driver {args.driver} lỗi: {exc}")
-            if args.driver == "docker" and os.environ.get("CR_DOCKER_NET_DRIVER", "macvlan") == "macvlan":
+            if (
+                args.driver == "docker"
+                and os.environ.get("CR_DOCKER_NET_DRIVER", "macvlan") == "macvlan"
+            ):
                 log("thử lại với CR_DOCKER_NET_DRIVER=bridge")
                 os.environ["CR_DOCKER_NET_DRIVER"] = "bridge"
                 orch = Orchestrator(network=get_driver("docker"))
@@ -128,7 +139,9 @@ def main() -> int:
         exec_node(rt, sid, "r3", vtysh, "r3: cau hinh OSPF", expect=0)
         neighbors = 0
         for _ in range(12):
-            out = exec_node(rt, sid, "r3", ["vtysh", "-c", "show ip ospf neighbor"], "r3: show ospf neighbor")
+            out = exec_node(
+                rt, sid, "r3", ["vtysh", "-c", "show ip ospf neighbor"], "r3: show ospf neighbor"
+            )
             neighbors = out.count("Full")
             if neighbors >= 2:
                 break
@@ -138,45 +151,109 @@ def main() -> int:
             failures.append("r3 chưa đủ 2 OSPF neighbor Full")
 
         # 3. h1 ping được srv1.
-        if not run_check(rt, sid, {"kind": "ping", "from": H1, "target": SRV1_IP}, "ospf-converged: ping h1->srv1"):
+        if not run_check(
+            rt,
+            sid,
+            {"kind": "ping", "from": H1, "target": SRV1_IP},
+            "ospf-converged: ping h1->srv1",
+        ):
             failures.append("h1 không ping được srv1 sau khi cấu hình OSPF")
 
         # 4. Trước firewall: attacker vẫn SSH được vào srv1 -> check phải FAIL.
         before = run_check(
-            rt, sid,
+            rt,
+            sid,
             {"kind": "port_closed", "from": "attacker", "target": SRV1_IP, "port": 22},
             "block-attacker-ssh TRƯỚC firewall (kỳ vọng FAIL)",
         )
         if before:
-            failures.append("trước firewall mà check block-attacker-ssh đã PASS (cổng 22 phải đang mở)")
+            failures.append(
+                "trước firewall mà check block-attacker-ssh đã PASS (cổng 22 phải đang mở)"
+            )
 
         # 5. Áp nftables trên r3: chặn attacker -> srv1:22, còn lại accept.
-        exec_node(rt, sid, "r3", ["nft", "add", "table", "inet", "filter"], "r3: nft add table", expect=0)
         exec_node(
-            rt, sid, "r3",
-            ["nft", "add", "chain", "inet", "filter", "forward", "{ type filter hook forward priority 0; policy accept; }"],
-            "r3: nft add chain forward", expect=0,
+            rt, sid, "r3", ["nft", "add", "table", "inet", "filter"], "r3: nft add table", expect=0
         )
         exec_node(
-            rt, sid, "r3",
-            ["nft", "add", "rule", "inet", "filter", "forward", "ip", "saddr", ATTACKER_IP, "ip", "daddr", SRV1_IP, "tcp", "dport", "22", "drop"],
-            "r3: nft drop attacker->srv1:22", expect=0,
+            rt,
+            sid,
+            "r3",
+            [
+                "nft",
+                "add",
+                "chain",
+                "inet",
+                "filter",
+                "forward",
+                "{ type filter hook forward priority 0; policy accept; }",
+            ],
+            "r3: nft add chain forward",
+            expect=0,
+        )
+        exec_node(
+            rt,
+            sid,
+            "r3",
+            [
+                "nft",
+                "add",
+                "rule",
+                "inet",
+                "filter",
+                "forward",
+                "ip",
+                "saddr",
+                ATTACKER_IP,
+                "ip",
+                "daddr",
+                SRV1_IP,
+                "tcp",
+                "dport",
+                "22",
+                "drop",
+            ],
+            "r3: nft drop attacker->srv1:22",
+            expect=0,
         )
 
         # 6. Sau firewall: attacker bị chặn, h1 vẫn vào được, ping vẫn được.
-        if not run_check(rt, sid, {"kind": "port_closed", "from": "attacker", "target": SRV1_IP, "port": 22}, "block-attacker-ssh SAU firewall"):
+        if not run_check(
+            rt,
+            sid,
+            {"kind": "port_closed", "from": "attacker", "target": SRV1_IP, "port": 22},
+            "block-attacker-ssh SAU firewall",
+        ):
             failures.append("sau firewall, attacker vẫn SSH được vào srv1:22")
-        if not run_check(rt, sid, {"kind": "port_open", "from": H1, "target": SRV1_IP, "port": 22}, "hidden check: h1->srv1:22 vẫn mở"):
+        if not run_check(
+            rt,
+            sid,
+            {"kind": "port_open", "from": H1, "target": SRV1_IP, "port": 22},
+            "hidden check: h1->srv1:22 vẫn mở",
+        ):
             failures.append("sau firewall, h1 bị chặn oan (hidden check port_open FAIL)")
-        if not run_check(rt, sid, {"kind": "ping", "from": H1, "target": SRV1_IP}, "legit: ping h1->srv1 sau firewall"):
+        if not run_check(
+            rt,
+            sid,
+            {"kind": "ping", "from": H1, "target": SRV1_IP},
+            "legit: ping h1->srv1 sau firewall",
+        ):
             failures.append("sau firewall, h1 không ping được srv1")
 
         # 7. Attack thật: hydra từ attacker (firewall chỉ chặn 22, hydra sẽ bị
         #    chặn — chứng minh firewall có tác dụng ở tầng attack; chạy hydra
         #    TRƯỚC khi áp firewall mới thấy được credential yếu, nên ở đây chỉ
         #    kiểm tra script chạy và thoát, không yêu cầu tìm được password).
-        out = exec_node(rt, sid, "attacker", ["/opt/attacks/hydra_ssh.sh", "--target", SRV1_IP, "--user", "ops"], "attacker: hydra ssh")
-        log(f"hydra output (đã bị firewall chặn 22 nên không tìm được pass là đúng): {out.strip()[:200]!r}")
+        out = exec_node(
+            rt,
+            sid,
+            "attacker",
+            ["/opt/attacks/hydra_ssh.sh", "--target", SRV1_IP, "--user", "ops"],
+            "attacker: hydra ssh",
+        )
+        log(
+            f"hydra output (đã bị firewall chặn 22 nên không tìm được pass là đúng): {out.strip()[:200]!r}"
+        )
     finally:
         if not args.keep:
             log("teardown sandbox...")

@@ -21,8 +21,9 @@ from __future__ import annotations
 
 import logging
 import uuid
+from contextlib import suppress
 
-from docker.errors import DockerException
+from celery import chain
 from kombu.exceptions import OperationalError
 from sqlalchemy import select
 
@@ -33,6 +34,7 @@ from app.models import AttackRun, JobStatus, Sandbox, SandboxStatus, Scenario
 from app.services import event_bus
 from app.services.traffic_service import control_traffic
 from app.workers.celery_app import celery_app
+from orchestrator.naming import LABEL_MANAGED, LABEL_SANDBOX
 from orchestrator.runtime import DockerRuntime
 from orchestrator.topology import parse_topology
 
@@ -51,6 +53,16 @@ def build_attack_command(script: str, args: dict[str, str | int]) -> list[str]:
     for k, v in args.items():
         cmd += [f"--{k}", str(v)]
     return cmd
+
+
+def resolve_attack_args(defaults: dict, overrides: dict) -> dict:
+    """Keep network destination and command shape tied to the imported scenario."""
+    if set(overrides) - set(defaults):
+        raise ValueError("Tham số không thuộc attack đã khai báo")
+    for key in ("target", "url"):
+        if key in overrides and overrides[key] != defaults.get(key):
+            raise ValueError("Không được thay đổi đích của attack")
+    return {**defaults, **overrides}
 
 
 def _publish(sandbox_id: str, event: dict) -> None:
@@ -73,11 +85,9 @@ def run_attack(self, attack_run_id: str) -> None:
     """D5: thực thi 1 AttackRun đã tạo sẵn (QUEUED) trên node attacker của sandbox."""
     with sync_session() as db:
         run = db.scalar(
-            select(AttackRun)
-            .where(AttackRun.id == uuid.UUID(attack_run_id))
-            .with_for_update()
+            select(AttackRun).where(AttackRun.id == uuid.UUID(attack_run_id)).with_for_update()
         )
-        if run is None or run.status != JobStatus.QUEUED:
+        if run is None or run.kind != "attack" or run.status != JobStatus.QUEUED:
             return
         sandbox = db.get(Sandbox, run.sandbox_id)
         if sandbox is None:
@@ -99,9 +109,9 @@ def run_attack(self, attack_run_id: str) -> None:
         # args: YAML trước, args_override của giảng viên (nếu có) ghi đè sau.
         args: dict[str, str | int] = dict(atk.args)
         override = run.params.get("args_override") if isinstance(run.params, dict) else None
-        if isinstance(override, dict):
-            args.update({k: v for k, v in override.items() if isinstance(v, (str, int))})
         try:
+            if isinstance(override, dict):
+                args = resolve_attack_args(args, override)
             cmd = build_attack_command(atk.script, args)
         except ValueError as exc:
             _finish(run, JobStatus.FAILED, 1, str(exc))
@@ -112,31 +122,74 @@ def run_attack(self, attack_run_id: str) -> None:
         db.commit()
         sid = str(sandbox.id)
         _publish(sid, {"type": "attack.started", "attack": run.attack_key, "run_id": str(run.id)})
-        runtime = DockerRuntime()
-        try:
-            container = runtime.get_node(sid, atk.source)
-            result = runtime.exec(container, cmd, timeout=atk.timeout_seconds)
-        except (DockerException, ValueError, OSError) as exc:
-            _finish(run, JobStatus.FAILED, 1, str(exc)[:1000])
-            _publish(
-                sid,
-                {"type": "attack.finished", "attack": run.attack_key, "run_id": str(run.id), "status": "failed"},
-            )
-            return
-        finally:
-            runtime.client.close()
+        runtime = None
+        buffered = ""
+        lines_sent = 0
 
-        output = result.output or ""
-        for line in output.splitlines()[:MAX_OUTPUT_LINES]:
-            _publish(sid, {"type": "attack.output", "attack": run.attack_key, "run_id": str(run.id), "line": line})
-        if len(output.splitlines()) > MAX_OUTPUT_LINES:
-            _publish(sid, {"type": "attack.output", "attack": run.attack_key, "run_id": str(run.id), "line": "... (output đã cắt)"})
-        _finish(
-            run,
-            JobStatus.SUCCEEDED if result.exit_code == 0 else JobStatus.FAILED,
-            result.exit_code,
-            output,
-        )
+        def send_line(line: str) -> None:
+            nonlocal lines_sent
+            if lines_sent < MAX_OUTPUT_LINES:
+                _publish(
+                    sid,
+                    {
+                        "type": "attack.output",
+                        "attack": run.attack_key,
+                        "run_id": str(run.id),
+                        "line": line,
+                    },
+                )
+            elif lines_sent == MAX_OUTPUT_LINES:
+                _publish(
+                    sid,
+                    {
+                        "type": "attack.output",
+                        "attack": run.attack_key,
+                        "run_id": str(run.id),
+                        "line": "... (output đã cắt)",
+                    },
+                )
+            lines_sent += 1
+
+        def on_output(chunk: str) -> None:
+            nonlocal buffered
+            buffered += chunk
+            while "\n" in buffered:
+                line, buffered = buffered.split("\n", 1)
+                send_line(line.rstrip("\r"))
+
+        try:
+            runtime = DockerRuntime()
+            container = runtime.get_node(sid, atk.source)
+            # Verify the runtime object belongs to this sandbox, not merely its
+            # shortened container name.
+            if (
+                container.labels.get(LABEL_SANDBOX) != sid
+                or container.labels.get(LABEL_MANAGED) != "true"
+            ):
+                raise ValueError("Node không thuộc sandbox")
+            result = runtime.exec_stream(
+                container,
+                cmd,
+                timeout=atk.timeout_seconds,
+                on_output=on_output,
+                max_output_chars=MAX_OUTPUT_CHARS,
+            )
+            if buffered:
+                send_line(buffered)
+            _finish(
+                run,
+                JobStatus.SUCCEEDED if result.exit_code == 0 else JobStatus.FAILED,
+                result.exit_code,
+                result.output,
+            )
+        except Exception as exc:  # noqa: BLE001 - persist all execution failures
+            logger.exception("Attack run %s failed", run.id)
+            _finish(run, JobStatus.FAILED, 1, str(exc)[:1000])
+        finally:
+            if runtime is not None:
+                with suppress(Exception):
+                    runtime.client.close()
+        db.commit()
         _publish(
             sid,
             {
@@ -144,7 +197,7 @@ def run_attack(self, attack_run_id: str) -> None:
                 "attack": run.attack_key,
                 "run_id": str(run.id),
                 "status": run.status.value,
-                "exit_code": result.exit_code,
+                "exit_code": run.exit_code,
             },
         )
 
@@ -159,8 +212,21 @@ def run_campaign(sandbox_id: str, attack_keys: list[str] | None = None) -> list[
     """
     queued: list[tuple[str, str]] = []
     with sync_session() as db:
-        sandbox = db.get(Sandbox, uuid.UUID(sandbox_id))
+        sandbox = db.scalar(
+            select(Sandbox).where(Sandbox.id == uuid.UUID(sandbox_id)).with_for_update()
+        )
         if sandbox is None or sandbox.status != SandboxStatus.RUNNING:
+            return []
+        active = db.scalar(
+            select(AttackRun.id)
+            .where(
+                AttackRun.sandbox_id == sandbox.id,
+                AttackRun.kind == "attack",
+                AttackRun.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
+            )
+            .limit(1)
+        )
+        if active is not None:
             return []
         scenario = db.get(Scenario, sandbox.scenario_id)
         try:
@@ -182,19 +248,22 @@ def run_campaign(sandbox_id: str, attack_keys: list[str] | None = None) -> list[
             db.add(run)
             db.flush()
             queued.append((str(run.id), run.celery_task_id))
-        _publish(
-            sandbox_id,
-            {"type": "campaign.started", "attacks": [a.key for a in attacks]},
-        )
-    for run_id, task_id in queued:
-        try:
-            run_attack.apply_async(args=[run_id], task_id=task_id)
-        except OperationalError:
-            logger.exception("Campaign: không enqueue được run %s", run_id)
-            with sync_session() as db:
+    if not queued:
+        return []
+    try:
+        # Immutable signatures prevent previous task results becoming arguments.
+        chain(
+            *(run_attack.si(run_id).set(task_id=task_id) for run_id, task_id in queued)
+        ).apply_async()
+    except OperationalError:
+        logger.exception("Campaign: không enqueue được sandbox %s", sandbox_id)
+        with sync_session() as db:
+            for run_id, _ in queued:
                 run = db.get(AttackRun, uuid.UUID(run_id))
                 if run is not None and run.status == JobStatus.QUEUED:
                     _finish(run, JobStatus.FAILED, 1, "Không gửi được yêu cầu tới worker")
+    else:
+        _publish(sandbox_id, {"type": "campaign.started", "attacks": [a.key for a in attacks]})
     return [run_id for run_id, _ in queued]
 
 

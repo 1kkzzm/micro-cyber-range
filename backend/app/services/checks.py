@@ -77,6 +77,8 @@ def plan_check(spec: CheckSpec) -> CheckPlan:
 
 
 def evaluate(plan: CheckPlan, exit_code: int, output: str) -> bool:
+    if exit_code in {-1, 124, 125, 126, 127, 137}:
+        return False
     if plan.expect_exit is not None and exit_code != plan.expect_exit:
         return False
     if plan.expect_regex is not None and not re.search(plan.expect_regex, output.strip()):

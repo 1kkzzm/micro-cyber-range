@@ -90,6 +90,23 @@ async def test_ready_ok(client: AsyncClient, monkeypatch):
     assert r.json() == {"status": "ready", "db": "ok", "redis": "ok", "docker": "ok"}
 
 
+async def test_scoring_readiness_checks_redis_without_docker(client: AsyncClient, monkeypatch):
+    monkeypatch.setattr(health.settings, "readiness_requires_docker", False)
+
+    def unexpected_docker_ping():
+        raise AssertionError("scoring has no Docker endpoint")
+
+    monkeypatch.setattr(health, "docker_ping", unexpected_docker_ping)
+    ready = await client.get("/api/v1/health/ready")
+    assert ready.status_code == 200
+    assert ready.json() == {"status": "ready", "db": "ok", "redis": "ok", "docker": "not_required"}
+
+    monkeypatch.setattr(event_bus, "get_async_redis", lambda: _BrokenRedis())
+    unavailable = await client.get("/api/v1/health/ready")
+    assert unavailable.status_code == 503
+    assert unavailable.json()["redis"] == "error"
+
+
 async def test_ready_503_when_docker_down(client: AsyncClient, monkeypatch):
     def broken() -> bool:
         raise ConnectionRefusedError("docker-proxy down")
