@@ -82,10 +82,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Đổi refresh token lấy cặp mới
-         * @description Mỗi refresh token chỉ dùng được một lần (rotation); dùng lại thì 401.
+         * Đổi refresh cookie lấy access token mới
+         * @description Đọc refresh token từ cookie; mỗi token dùng được một lần (rotation), dùng lại thì 401.
          */
         post: operations["refresh_api_v1_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đăng xuất: thu hồi refresh cookie
+         * @description Đánh dấu refresh token hiện tại là đã dùng rồi xóa cookie. Luôn trả 204.
+         *
+         *     Access token vẫn hợp lệ tới khi hết hạn (tối đa 30 phút); SPA xóa nó khỏi memory.
+         */
+        post: operations["logout_api_v1_auth_logout_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -618,6 +640,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccessToken
+         * @description Access token trả trong body. Refresh token KHÔNG nằm ở đây mà ở cookie HttpOnly
+         *     `cr_refresh` (Path=/api/v1/auth), để JavaScript (và XSS) không đọc được.
+         */
+        AccessToken: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+            /** Expires In */
+            expires_in: number;
+        };
         /** AssignmentCreate */
         AssignmentCreate: {
             /**
@@ -1000,11 +1038,6 @@ export interface components {
             /** Offset */
             offset: number;
         };
-        /** RefreshRequest */
-        RefreshRequest: {
-            /** Refresh Token */
-            refresh_token: string;
-        };
         /** SandboxCreate */
         SandboxCreate: {
             /**
@@ -1190,18 +1223,6 @@ export interface components {
             /** Snapshot Age S */
             snapshot_age_s: number | null;
         };
-        /** TokenPair */
-        TokenPair: {
-            /** Access Token */
-            access_token: string;
-            /** Refresh Token */
-            refresh_token: string;
-            /**
-             * Token Type
-             * @default bearer
-             */
-            token_type: string;
-        };
         /** TopologyGraph */
         TopologyGraph: {
             /** Sandbox Id */
@@ -1378,7 +1399,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenPair"];
+                    "application/json": components["schemas"]["AccessToken"];
                 };
             };
             /** @description Validation Error */
@@ -1411,7 +1432,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenPair"];
+                    "application/json": components["schemas"]["AccessToken"];
                 };
             };
             /** @description Validation Error */
@@ -1430,13 +1451,11 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshRequest"];
+            cookie?: {
+                cr_refresh?: string | null;
             };
         };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -1444,8 +1463,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenPair"];
+                    "application/json": components["schemas"]["AccessToken"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                cr_refresh?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -32,9 +32,10 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | Method | Path | Role | Mô tả | Trạng thái |
 |---|---|---|---|---|
 | GET | `/health`, `/health/ready` | public | liveness / readiness (DB, Redis, Docker; lỗi → 503) | ✅ |
-| POST | `/auth/login` | public | JSON login → TokenPair | ✅ |
-| POST | `/auth/token` | public | form login (Swagger) | ✅ |
-| POST | `/auth/refresh` | public | đổi refresh → cặp token mới; mỗi refresh token dùng 1 lần (dùng lại → 401, Redis lỗi → 503) | ✅ |
+| POST | `/auth/login` | public | JSON login → `AccessToken {access_token, token_type, expires_in}`; refresh token đặt vào cookie `cr_refresh` (HttpOnly, SameSite=Strict, Path=`/api/v1/auth`, Secure khi HTTPS) | ✅ |
+| POST | `/auth/token` | public | form login (Swagger) → `AccessToken` + cookie như `/login` | ✅ |
+| POST | `/auth/refresh` | cookie | đọc cookie `cr_refresh` (không nhận token trong body) → `AccessToken` mới + cookie mới; mỗi refresh token dùng 1 lần (dùng lại/thiếu cookie → 401, Redis lỗi → 503) | ✅ |
+| POST | `/auth/logout` | cookie | thu hồi refresh token trong cookie và xóa cookie; luôn 204 | ✅ |
 | GET | `/auth/me` | any | user hiện tại | ✅ |
 | POST | `/auth/ws-ticket` | any | vé mở WS (Redis `SET NX EX`, dùng 1 lần bằng `GETDEL`) | ✅ |
 | GET/POST | `/users` | admin | list (lọc role, q) / tạo | ✅ |

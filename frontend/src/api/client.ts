@@ -1,5 +1,5 @@
 import { useAuth } from "../store/auth";
-import type { TokenPair } from "./types";
+import type { AccessToken } from "./types";
 
 export const API_BASE = "/api/v1";
 
@@ -12,28 +12,77 @@ export class ApiError extends Error {
   }
 }
 
-let refreshing: Promise<boolean> | null = null;
+/**
+ * Kết quả làm mới phiên:
+ * - ok: có access token mới;
+ * - unauthorized: refresh cookie không còn hợp lệ (401) -> phiên đã bị xóa, cần đăng nhập lại;
+ * - unavailable: lỗi mạng hoặc server tạm lỗi (503...) -> giữ phiên, cho người dùng thử lại.
+ */
+export type RefreshResult = "ok" | "unauthorized" | "unavailable";
 
-async function tryRefresh(): Promise<boolean> {
-  const { refreshToken, setTokens, logout } = useAuth.getState();
-  if (!refreshToken) return false;
-  const r = await fetch(`${API_BASE}/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token: refreshToken }),
-  });
-  if (!r.ok) {
-    logout();
-    return false;
+const REFRESH_LOCK = "cr-refresh";
+let refreshing: Promise<RefreshResult> | null = null;
+
+async function doRefresh(): Promise<RefreshResult> {
+  let res: Response;
+  try {
+    // Cookie cr_refresh (HttpOnly, Path=/api/v1/auth) được trình duyệt tự gửi kèm.
+    res = await fetch(`${API_BASE}/auth/refresh`, { method: "POST", credentials: "same-origin" });
+  } catch {
+    return "unavailable";
   }
-  const t: TokenPair = await r.json();
-  setTokens(t.access_token, t.refresh_token);
-  return true;
+  if (res.status === 401 || res.status === 403) {
+    useAuth.getState().clear();
+    return "unauthorized";
+  }
+  if (!res.ok) return "unavailable";
+  let t: Partial<AccessToken> | null;
+  try {
+    t = (await res.json()) as Partial<AccessToken> | null;
+  } catch {
+    // Proxy/server có thể trả 200 kèm HTML hoặc body rỗng; tránh reject làm RequireRole kẹt.
+    return "unavailable";
+  }
+  if (!t || typeof t.access_token !== "string" || !t.access_token) return "unavailable";
+  useAuth.getState().setAccessToken(t.access_token);
+  return "ok";
+}
+
+/** Web Locks API: chỉ một tab refresh tại một thời điểm (trình duyệt không hỗ trợ thì bỏ qua). */
+async function withTabLock(fn: () => Promise<RefreshResult>): Promise<RefreshResult> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  return locks ? await locks.request(REFRESH_LOCK, fn) : fn();
 }
 
 /**
- * fetch wrapper: gắn Bearer token, tự refresh 1 lần khi 401, ném ApiError khi lỗi.
+ * Đổi refresh cookie lấy access token mới.
+ *
+ * Trong một tab: mọi lời gọi đồng thời dùng chung một request. Giữa các tab: refresh token chỉ
+ * dùng được một lần (server rotation) và cookie dùng chung giữa các tab, nên hai tab refresh
+ * cùng lúc thì tab chậm hơn sẽ bị 401 và văng ra. Khóa `cr-refresh` bắt tab sau chờ tab trước
+ * xong rồi mới gửi, lúc đó trình duyệt đã có cookie mới.
+ */
+export function refreshSession(): Promise<RefreshResult> {
+  refreshing ??= withTabLock(doRefresh).finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+/** Đăng xuất: server thu hồi refresh cookie; dù lỗi mạng vẫn xóa phiên phía client. */
+export async function logout(): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "same-origin" });
+  } catch {
+    /* mất mạng: cookie hết hạn sau 7 ngày hoặc bị thu hồi ở lần đăng nhập sau */
+  }
+  useAuth.getState().clear();
+}
+
+/**
+ * fetch wrapper: gắn Bearer token, gặp 401 thì refresh một lần rồi gọi lại, ném ApiError khi lỗi.
  * `body` là object -> JSON; string -> text/plain (dùng cho YAML).
+ * `retry: false` cho request không được kích hoạt refresh (vd. đăng nhập sai mật khẩu cũng 401).
  */
 export async function api<T>(
   path: string,
@@ -52,10 +101,19 @@ export async function api<T>(
     payload = JSON.stringify(body);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { method, headers, body: payload });
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers,
+    body: payload,
+    credentials: "same-origin",
+  });
   if (res.status === 401 && retry) {
-    refreshing ??= tryRefresh().finally(() => (refreshing = null));
-    if (await refreshing) return api<T>(path, { ...opts, retry: false });
+    const result = await refreshSession();
+    if (result === "ok") return api<T>(path, { ...opts, retry: false });
+    if (result === "unavailable") {
+      throw new ApiError(503, "Không làm mới được phiên đăng nhập, thử lại sau");
+    }
+    // unauthorized: phiên đã bị xóa, rơi xuống ném 401 bên dưới
   }
   if (!res.ok) {
     let detail: unknown = res.statusText;

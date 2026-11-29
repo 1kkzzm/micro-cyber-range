@@ -1,30 +1,25 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
 import type { User } from "../api/types";
 
 interface AuthState {
   accessToken: string | null;
-  refreshToken: string | null;
   user: User | null;
-  setTokens: (access: string, refresh: string) => void;
+  setAccessToken: (token: string | null) => void;
   setUser: (u: User | null) => void;
-  logout: () => void;
+  clear: () => void;
 }
 
 /**
- * Lưu token ở localStorage cho đơn giản (đồ án, chạy LAN).
- * TODO(ACCESS) [Step 9]: cân nhắc access token chỉ trong memory + refresh token cookie HttpOnly.
+ * Phiên đăng nhập phía client (docs/08 T13).
+ *
+ * Access token chỉ nằm trong memory: không ghi localStorage, nên script lạ (XSS) không đọc lại
+ * được từ storage và token mất khi tải lại trang. Lúc đó SPA gọi /auth/refresh: refresh token
+ * nằm trong cookie HttpOnly `cr_refresh` mà JavaScript không đọc được, trình duyệt tự gửi kèm.
  */
-export const useAuth = create<AuthState>()(
-  persist(
-    (set) => ({
-      accessToken: null,
-      refreshToken: null,
-      user: null,
-      setTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
-      setUser: (user) => set({ user }),
-      logout: () => set({ accessToken: null, refreshToken: null, user: null }),
-    }),
-    { name: "cr-auth" },
-  ),
-);
+export const useAuth = create<AuthState>()((set) => ({
+  accessToken: null,
+  user: null,
+  setAccessToken: (accessToken) => set({ accessToken }),
+  setUser: (user) => set({ user }),
+  clear: () => set({ accessToken: null, user: null }),
+}));

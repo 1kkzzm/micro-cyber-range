@@ -10,31 +10,39 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
+from app.api.routes.auth import REFRESH_COOKIE
 from app.core.config import settings
 from app.core.security import decode_token
 from app.db.session import AsyncSessionLocal, async_engine
 from app.models import UsedRefreshToken
 from app.services import event_bus, refresh_tokens
-from tests.test_auth_session import _issued_refresh, _login, _refresh
+from tests.test_auth_session import _refresh
 
 
 async def test_used_token_stays_revoked_after_redis_loss_and_db_reconnect(
     client: AsyncClient, admin_headers
 ):
-    old = _issued_refresh(await _login(client, "admin"))
+    old = client.cookies[REFRESH_COOKIE]
     rotated = await _refresh(client, old)
     assert rotated.status_code == 200
-    new = _issued_refresh(rotated)
+    new = rotated.cookies[REFRESH_COOKIE]
     await event_bus.get_async_redis().flushall()
     await async_engine.dispose()  # Mở kết nối DB mới; dữ liệu không nằm trong bộ nhớ process.
     assert (await _refresh(client, old)).status_code == 401
     assert (await _refresh(client, new)).status_code == 200
 
 
+async def test_logout_revocation_survives_redis_loss(client: AsyncClient, admin_headers):
+    old = client.cookies[REFRESH_COOKIE]
+    assert (await client.post("/api/v1/auth/logout")).status_code == 204
+    await event_bus.get_async_redis().flushall()
+    assert (await _refresh(client, old)).status_code == 401
+
+
 async def test_failed_commit_does_not_issue_tokens_or_consume_refresh(
     client: AsyncClient, admin_headers, monkeypatch
 ):
-    token = _issued_refresh(await _login(client, "admin"))
+    token = client.cookies[REFRESH_COOKIE]
 
     async def broken_commit(self):
         raise OperationalError("COMMIT", {}, RuntimeError("database unavailable"))
@@ -45,12 +53,11 @@ async def test_failed_commit_does_not_issue_tokens_or_consume_refresh(
     assert response.status_code == 503
     assert "set-cookie" not in response.headers
     assert "access_token" not in response.json()
-    assert "refresh_token" not in response.json()
     assert (await _refresh(client, token)).status_code == 200
 
 
 async def test_database_lookup_failure_returns_503(client: AsyncClient, admin_headers, monkeypatch):
-    token = _issued_refresh(await _login(client, "admin"))
+    token = client.cookies[REFRESH_COOKIE]
 
     async def broken_get(self, *args, **kwargs):
         raise OperationalError("SELECT", {}, RuntimeError("database unavailable"))
@@ -67,7 +74,7 @@ async def test_database_lookup_failure_returns_503(client: AsyncClient, admin_he
 async def test_legacy_or_wrong_version_refresh_is_rejected(
     client: AsyncClient, admin_headers, version
 ):
-    payload = decode_token(_issued_refresh(await _login(client, "admin")), "refresh")
+    payload = decode_token(client.cookies[REFRESH_COOKIE], "refresh")
     payload.pop("refresh_version")
     if version is not None:
         payload["refresh_version"] = version
@@ -113,3 +120,15 @@ async def test_invalid_payload_never_creates_revocation(payload):
     async with AsyncSessionLocal() as db:
         assert not await refresh_tokens.mark_used(db, payload)
         assert await db.scalar(select(UsedRefreshToken)) is None
+
+
+async def test_logout_clears_cookie_when_database_write_fails(
+    client: AsyncClient, admin_headers, monkeypatch
+):
+    async def broken(db, payload):
+        raise OperationalError("INSERT", {}, RuntimeError("database unavailable"))
+
+    monkeypatch.setattr(refresh_tokens, "mark_used", broken)
+    response = await client.post("/api/v1/auth/logout")
+    assert response.status_code == 204
+    assert "Max-Age=0" in response.headers["set-cookie"]

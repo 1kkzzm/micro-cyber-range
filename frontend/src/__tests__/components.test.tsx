@@ -39,9 +39,16 @@ describe("Leaderboard", () => {
 });
 
 describe("auth store", () => {
-  it("logout xóa token", () => {
-    useAuth.getState().setTokens("a", "r");
-    useAuth.getState().logout();
+  it("clear xóa token và user", () => {
+    useAuth.getState().setAccessToken("a");
+    useAuth.getState().clear();
     expect(useAuth.getState().accessToken).toBeNull();
+    expect(useAuth.getState().user).toBeNull();
+  });
+
+  it("không ghi token vào localStorage", () => {
+    useAuth.getState().setAccessToken("bi-mat");
+    expect(JSON.stringify({ ...localStorage })).not.toContain("bi-mat");
+    useAuth.getState().clear();
   });
 });

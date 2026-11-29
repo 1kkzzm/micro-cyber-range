@@ -11,6 +11,7 @@ from httpx import AsyncClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.api.routes import health
+from app.api.routes.auth import REFRESH_COOKIE
 from app.db.session import AsyncSessionLocal
 from app.services import event_bus, refresh_tokens
 from tests.conftest import PASSWORD
@@ -32,37 +33,42 @@ async def _login(client: AsyncClient, username: str, password: str = PASSWORD):
     )
 
 
+def _cookie(resp) -> str:
+    """Refresh token mà server vừa đặt vào cookie `cr_refresh`."""
+    return resp.cookies[REFRESH_COOKIE]
+
+
 async def _refresh(client: AsyncClient, token: str):
-    return await client.post("/api/v1/auth/refresh", json={"refresh_token": token})
-
-
-def _issued_refresh(response) -> str:
-    return response.json()["refresh_token"]
+    """Gửi đúng `token` trong cookie (bỏ cookie client đang giữ để không gửi nhầm token khác)."""
+    client.cookies.clear()
+    return await client.post(
+        "/api/v1/auth/refresh", headers={"Cookie": f"{REFRESH_COOKIE}={token}"}
+    )
 
 
 # ---- refresh rotation ------------------------------------------------------- #
 
 
 async def test_refresh_token_is_single_use(client: AsyncClient, admin_headers):
-    first = (await _login(client, "admin")).json()["refresh_token"]
+    first = _cookie(await _login(client, "admin"))
     r1 = await _refresh(client, first)
     assert r1.status_code == 200
     r2 = await _refresh(client, first)
     assert r2.status_code == 401
     assert "đã được dùng" in r2.json()["detail"]
     # Token mới nhận được ở lần 1 vẫn dùng được (chuỗi rotation tiếp tục).
-    assert (await _refresh(client, r1.json()["refresh_token"])).status_code == 200
+    assert (await _refresh(client, _cookie(r1))).status_code == 200
 
 
 async def test_concurrent_refresh_only_one_succeeds(client: AsyncClient, admin_headers):
-    token = (await _login(client, "admin")).json()["refresh_token"]
+    token = _cookie(await _login(client, "admin"))
     results = await asyncio.gather(*(_refresh(client, token) for _ in range(3)))
     codes = sorted(r.status_code for r in results)
     assert codes == [200, 401, 401]
 
 
 async def test_refresh_works_when_redis_down(client: AsyncClient, admin_headers, monkeypatch):
-    token = (await _login(client, "admin")).json()["refresh_token"]
+    token = _cookie(await _login(client, "admin"))
     monkeypatch.setattr(event_bus, "get_async_redis", lambda: _BrokenRedis())
     r = await _refresh(client, token)
     assert r.status_code == 200

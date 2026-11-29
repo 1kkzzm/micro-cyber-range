@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   BookOpen,
@@ -10,21 +11,28 @@ import {
   Users,
 } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router";
+import { logout } from "../../api/client";
 import type { Role } from "../../api/types";
 import { useAuth } from "../../store/auth";
 
 const NAV: { to: string; label: string; icon: typeof Network; roles?: Role[] }[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/scoreboard", label: "Scoreboard", icon: Trophy },
-  { to: "/instructor/scenarios", label: "Scenarios", icon: BookOpen, roles: ["instructor", "admin"] },
+  {
+    to: "/instructor/scenarios",
+    label: "Scenarios",
+    icon: BookOpen,
+    roles: ["instructor", "admin"],
+  },
   { to: "/instructor/sandboxes", label: "Sandboxes", icon: Server, roles: ["instructor", "admin"] },
   { to: "/admin/users", label: "Users", icon: Users, roles: ["admin"] },
   { to: "/admin/system", label: "System", icon: Shield, roles: ["admin"] },
 ];
 
 export default function AppLayout() {
-  const { user, logout } = useAuth();
+  const user = useAuth((s) => s.user);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   return (
     <div className="flex h-screen">
       <aside className="flex w-56 flex-col border-r border-slate-800 bg-slate-900/60">
@@ -53,8 +61,10 @@ export default function AppLayout() {
           <div className="text-xs text-slate-500">{user?.role}</div>
           <button
             className="btn-ghost mt-2 w-full justify-center"
-            onClick={() => {
-              logout();
+            onClick={async () => {
+              await logout();
+              // Xóa cache phiên cũ để không lộ dữ liệu nếu người khác đăng nhập lại trên cùng tab.
+              queryClient.clear();
               navigate("/login");
             }}
           >
