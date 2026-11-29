@@ -115,3 +115,24 @@ Preflight trên Ubuntu: 95 backend (90,38% coverage), 71 orchestrator và 21
 frontend. Ruff, ESLint, typecheck, frontend build đều qua. OpenAPI/types sinh
 lại khớp từng byte với archive đầu vào. Sau khi PR chuyển base sang main,
 chạy lại browser và script trên bản ghép mới.
+
+## Thứ tự refresh và logout sau khi ghép vào main
+
+Refresh xoay cookie, còn logout thu hồi cookie đang có khi request được gửi.
+Hai thao tác chạy đồng thời có thể làm logout đến trước khi trình duyệt nhận
+cookie mới. Vì vậy cả hai cùng dùng Web Lock `cr-refresh`. Giữ tên khóa
+đã dùng để các thao tác refresh đi qua cùng hàng đợi với logout.
+
+Trong một tab, logout từ chối refresh mới và chờ lượt đang chạy trước khi
+gửi request. Refresh đến muộn bỏ qua access token khi tab đã bắt đầu logout.
+Nhiều lần gọi logout cùng chờ một promise. Nếu mất mạng, tab vẫn xóa phiên
+trong bộ nhớ. Phạm vi phối hợp giữa các tab cần trình duyệt hỗ trợ Web Locks.
+Các tab khác vẫn dùng access token đã nhận đến khi token hết hạn.
+
+Ubuntu 24.04.5 qua 52 test frontend, gồm ba ca mới cho refresh chồng logout,
+hàng đợi Web Locks và lỗi mạng. ESLint, TypeScript và production build đều
+qua. Chromium dùng hai tab chung cookie qua Nginx/FastAPI trong Compose
+project riêng. Khi lượt refresh đang chờ response, logout đợi khóa. Sau
+khi refresh hoàn tất, logout trả 204 và cookie biến mất. Tab mới nhận 401
+và về login. PostgreSQL có hai dấu vết thu hồi, một của refresh và một
+của logout. Dọn project thử sau khi hoàn tất.
