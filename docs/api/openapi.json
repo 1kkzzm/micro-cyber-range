@@ -830,7 +830,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScenarioOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ScenarioOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScenarioPublic"
+                    }
+                  ],
+                  "title": "Response Get Scenario Api V1 Scenarios  Scenario Id  Get"
                 }
               }
             }
@@ -1575,6 +1583,7 @@
           "attacks & traffic"
         ],
         "summary": "Danh mục attack định nghĩa trong scenario",
+        "description": "D5: đọc topo.attacks — chỉ giảng viên/admin thấy catalog (học viên không tự chạy attack).",
         "operationId": "attack_catalog_api_v1_sandboxes__sandbox_id__attacks_get",
         "security": [
           {
@@ -1627,6 +1636,7 @@
           "attacks & traffic"
         ],
         "summary": "Kích hoạt attack (Red Team)",
+        "description": "D5: tạo AttackRun(QUEUED) -> run_attack.delay(run_id). Chỉ instructor/admin.",
         "operationId": "run_attack_api_v1_sandboxes__sandbox_id__attacks__attack_key__run_post",
         "security": [
           {
@@ -1671,6 +1681,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AttackRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{sandbox_id}/campaign/run": {
+      "post": {
+        "tags": [
+          "attacks & traffic"
+        ],
+        "summary": "Chạy chiến dịch tấn công theo lịch (D15, on-demand)",
+        "description": "D15: enqueue 1 campaign (mọi attack trong topology, theo thứ tự YAML).\n\nCampaign tự động theo lịch Beat thì do ``CR_CAMPAIGN_ENABLED`` quyết định;\nendpoint này là cách giảng viên kích hoạt thủ công cho 1 sandbox.",
+        "operationId": "run_campaign_now_api_v1_sandboxes__sandbox_id__campaign_run_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sandbox_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sandbox Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
                 }
               }
             }
@@ -2321,6 +2380,8 @@
               "format": "uuid"
             },
             "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
             "title": "Student Ids"
           },
           "due_at": {
@@ -3400,6 +3461,7 @@
         "properties": {
           "topology_yaml": {
             "type": "string",
+            "maxLength": 5242880,
             "title": "Topology Yaml",
             "description": "Nội dung file topology (YAML)"
           },
@@ -3451,9 +3513,68 @@
             "type": "string",
             "title": "Description"
           },
+          "challenges": {
+            "items": {
+              "$ref": "#/components/schemas/ChallengeOut"
+            },
+            "type": "array",
+            "title": "Challenges",
+            "default": []
+          },
           "topology_yaml": {
             "type": "string",
             "title": "Topology Yaml"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "difficulty",
+          "version",
+          "is_published",
+          "created_at",
+          "description",
+          "topology_yaml"
+        ],
+        "title": "ScenarioOut"
+      },
+      "ScenarioPublic": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "difficulty": {
+            "type": "string",
+            "title": "Difficulty"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "is_published": {
+            "type": "boolean",
+            "title": "Is Published"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
           },
           "challenges": {
             "items": {
@@ -3473,10 +3594,9 @@
           "version",
           "is_published",
           "created_at",
-          "description",
-          "topology_yaml"
+          "description"
         ],
-        "title": "ScenarioOut"
+        "title": "ScenarioPublic"
       },
       "ScenarioSummary": {
         "properties": {
@@ -3528,13 +3648,26 @@
           "topology_yaml": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 5242880
               },
               {
                 "type": "null"
               }
             ],
             "title": "Topology Yaml"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
           },
           "is_published": {
             "anyOf": [
@@ -3923,6 +4056,14 @@
             },
             "type": "array",
             "title": "Errors",
+            "default": []
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
             "default": []
           },
           "node_count": {

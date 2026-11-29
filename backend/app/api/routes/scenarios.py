@@ -2,19 +2,21 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Body, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Body, File, HTTPException, Query, Response, UploadFile, status
 
-from app.api.deps import CurrentUser, DbSession, StaffUser, todo
+from app.api.deps import CurrentUser, DbSession, StaffUser
+from app.models import UserRole
 from app.schemas.common import Page
 from app.schemas.sandbox import TopologyGraph
 from app.schemas.scenario import (
     ScenarioCreate,
     ScenarioOut,
+    ScenarioPublic,
     ScenarioSummary,
     ScenarioUpdate,
     ValidationResult,
 )
-from app.services import graph_service, scenario_service
+from app.services import graph_service, scenario_bundle, scenario_service
 from orchestrator.exceptions import TopologyValidationError
 from orchestrator.topology import parse_topology
 
@@ -57,40 +59,74 @@ async def list_scenarios(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    # TODO(LAB) [Step 4]: student chỉ thấy scenario đã published VÀ được assign
-    todo("Step 4", "LAB", "list scenarios theo quyền")
+    return await scenario_service.list_scenarios(db, user, limit, offset)
 
 
 @router.post("", response_model=ScenarioOut, status_code=status.HTTP_201_CREATED)
 async def create_scenario(body: ScenarioCreate, db: DbSession, user: StaffUser):
-    # gọi scenario_service.create_scenario(...)
-    todo("Step 4", "LAB", "tạo scenario từ YAML")
+    return await scenario_service.create_scenario(
+        db, topology_yaml=body.topology_yaml, author_id=user.id, is_published=body.is_published
+    )
 
 
 @router.post("/import", response_model=ScenarioOut, status_code=status.HTTP_201_CREATED)
 async def import_scenario(db: DbSession, user: StaffUser, file: UploadFile = File(...)):
-    # TODO(LAB): nhận .yaml hoặc .zip (topology.yaml + configs/). Zip: giải nén an toàn
-    #   (chặn zip-slip, giới hạn 5MB) vào CR_TOPOLOGIES_DIR/<slug>/ rồi set assets_dir.
-    todo("Step 4", "LAB", "import scenario (.yaml/.zip)")
+    data = await file.read(scenario_bundle.MAX_UPLOAD + 1)
+    if len(data) > scenario_bundle.MAX_UPLOAD:
+        raise HTTPException(413, "Bundle vượt giới hạn tải lên")
+    filename = (file.filename or "").lower()
+    if filename.endswith(".zip"):
+        return await scenario_service.import_zip(db, data, user.id)
+    if filename.endswith((".yaml", ".yml")):
+        return await scenario_service.create_scenario(
+            db,
+            topology_yaml=scenario_bundle.decode_yaml(data),
+            author_id=user.id,
+            is_published=False,
+        )
+    raise HTTPException(415, "Chỉ nhận YAML hoặc ZIP")
 
 
-@router.get("/{scenario_id}", response_model=ScenarioOut)
+@router.get("/{scenario_id}", response_model=ScenarioOut | ScenarioPublic)
 async def get_scenario(scenario_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 4", "LAB", "chi tiết scenario (student không thấy topology_yaml đầy đủ?)")
+    scenario = await scenario_service.load_scenario(db, scenario_id, user)
+    if user.role == UserRole.STUDENT:
+        return ScenarioPublic.model_validate(scenario)
+    return ScenarioOut.model_validate(scenario)
 
 
 @router.get("/{scenario_id}/graph", response_model=TopologyGraph)
 async def scenario_graph(scenario_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 5", "LAB", "graph tĩnh của scenario")
+    scenario = await scenario_service.load_scenario(db, scenario_id, user)
+    return graph_service.topology_to_graph(
+        parse_topology(scenario.topology_yaml),
+        hide_restricted=user.role == UserRole.STUDENT,
+    )
 
 
 @router.put("/{scenario_id}", response_model=ScenarioOut)
 async def update_scenario(
-    scenario_id: uuid.UUID, body: ScenarioUpdate, db: DbSession, user: StaffUser
+    scenario_id: uuid.UUID,
+    body: ScenarioUpdate,
+    db: DbSession,
+    user: StaffUser,
 ):
-    todo("Step 4", "LAB", "cập nhật scenario + version")
+    scenario = await scenario_service.load_scenario(db, scenario_id, user, lock=True)
+    return await scenario_service.update_scenario(
+        db,
+        scenario,
+        topology_yaml=body.topology_yaml,
+        is_published=body.is_published,
+        version=body.version,
+    )
 
 
 @router.delete("/{scenario_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_scenario(scenario_id: uuid.UUID, db: DbSession, user: StaffUser):
-    todo("Step 4", "LAB", "xóa scenario (409 nếu còn sandbox active)")
+    scenario = await scenario_service.load_scenario(db, scenario_id, user, lock=True)
+    if await scenario_service.was_used(db, scenario_id):
+        raise HTTPException(409, "Scenario có lịch sử sandbox")
+    await db.delete(scenario)
+    await db.commit()
+    # Imported bundles are immutable; retain assets pending offline retention/GC.
+    return Response(status_code=204)

@@ -21,6 +21,8 @@ from pathlib import Path
 
 from .. import naming
 from ..exceptions import ProvisionError
+from ..topology.resources import effective_memory
+from ..topology.resources import memory_to_bytes as memory_to_bytes
 from ..topology.schema import Node, NodeKind, Resources
 
 log = logging.getLogger(__name__)
@@ -128,13 +130,7 @@ def resolve_apparmor(explicit: str | None = None) -> str | None:
     return APPARMOR_PROFILE if apparmor_loaded(APPARMOR_PROFILE) else None
 
 
-def memory_to_bytes(mem: str) -> int:
-    unit = mem[-1].lower()
-    return int(float(mem[:-1]) * {"k": 1024, "m": 1024**2, "g": 1024**3}[unit])
-
-
 # Node VM (A18): container = QEMU + guest. Phần RAM ngoài guest (QEMU, page table, buffer) ~ 100 MB.
-VM_OVERHEAD = "128m"
 VM_SYSCTLS = {  # netns của container chỉ là "dây nối" ethN <-> tapN: không để nó phát IPv6 ra segment
     "net.ipv6.conf.all.disable_ipv6": "1",
     "net.ipv6.conf.default.disable_ipv6": "1",
@@ -207,15 +203,11 @@ class DockerRuntime:
         if self.apparmor_profile:
             security_opt.append(f"apparmor={self.apparmor_profile}")
         env = {**node.env, **extra_env}
-        mem = memory_to_bytes(resources.memory)
+        mem = effective_memory(node, resources)
         devices: list[str] = []
         sysctls = ROUTER_SYSCTLS if node.kind == NodeKind.ROUTER else {}
         if node.kind == NodeKind.VM:
-            from ..topology.schema import VmSpec
-
             env.update(vm_environment(node, self.vm_kvm))
-            guest = memory_to_bytes((node.vm or VmSpec()).memory)
-            mem = max(mem, guest + memory_to_bytes(VM_OVERHEAD))
             devices = ["/dev/net/tun:/dev/net/tun:rwm"]
             if self.vm_kvm:
                 devices.append("/dev/kvm:/dev/kvm:rwm")

@@ -2,7 +2,6 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
-
 ROOT = Path(__file__).resolve().parents[2]
 TOPOLOGY = (ROOT / "topologies/examples/3-node-ping.yaml").read_text()
 SCENARIOS = "/api/v1/scenarios"
@@ -56,10 +55,13 @@ async def test_stale_update_and_duplicate_slug(client, instructor_headers):
     ).status_code == 409
 
 
-async def test_import_bundle_checks_assets_before_persist(client, instructor_headers, tmp_path, monkeypatch):
+async def test_import_bundle_checks_assets_before_persist(
+    client, instructor_headers, tmp_path, monkeypatch
+):
     monkeypatch.setenv("CR_SCENARIO_BUNDLES_DIR", str(tmp_path))
     source = TOPOLOGY.replace(
-        "kind: router", "kind: router\n    files: [{src: configs/router.conf, dst: /etc/frr/frr.conf}]"
+        "kind: router",
+        "kind: router\n    files: [{src: configs/router.conf, dst: /etc/frr/frr.conf}]",
     )
 
     async def upload(paths):

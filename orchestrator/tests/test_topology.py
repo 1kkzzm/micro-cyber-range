@@ -81,8 +81,11 @@ def test_effective_memory_limit_and_missing_assets(tmp_path):
     with pytest.raises(TopologyValidationError, match="RAM"):
         parse_topology(text.replace("memory: 64m", "memory: 2g"))
     topology_path = tmp_path / "topology.yaml"
-    topology_path.write_text(text.replace(
-        "kind: router", "kind: router\n    files: [{src: configs/router.conf, dst: /etc/frr/frr.conf}]"
-    ))
+    topology_path.write_text(
+        text.replace(
+            "kind: router",
+            "kind: router\n    files: [{src: configs/router.conf, dst: /etc/frr/frr.conf}]",
+        )
+    )
     with pytest.raises(TopologyValidationError, match="configs/router.conf"):
         load_topology(topology_path)

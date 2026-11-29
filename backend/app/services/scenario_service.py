@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 import uuid
+from pathlib import Path
 
+from fastapi import HTTPException
+from sqlalchemy import exists, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+from starlette.concurrency import run_in_threadpool
 
-from app.models import Challenge, Scenario
+from app.models import Assignment, Challenge, Sandbox, Scenario, User, UserRole
 from app.schemas.scenario import ValidationResult
+from app.services import audit, scenario_bundle
 from orchestrator.exceptions import TopologyValidationError
 from orchestrator.topology import parse_topology
 from orchestrator.topology.schema import Topology
+from orchestrator.topology.validator import topology_warnings
 
 
 def validate_yaml(text: str) -> ValidationResult:
@@ -19,7 +29,10 @@ def validate_yaml(text: str) -> ValidationResult:
     except TopologyValidationError as exc:
         return ValidationResult(valid=False, errors=exc.errors)
     return ValidationResult(
-        valid=True, node_count=len(topo.nodes), network_count=len(topo.networks)
+        valid=True,
+        warnings=topology_warnings(topo),
+        node_count=len(topo.nodes),
+        network_count=len(topo.networks),
     )
 
 
@@ -48,20 +61,155 @@ def challenges_from_topology(topo: Topology) -> list[Challenge]:
     return out
 
 
+def visible_scenarios(user: User):
+    stmt = select(Scenario)
+    if user.role == UserRole.STUDENT:
+        stmt = stmt.where(
+            Scenario.is_published.is_(True),
+            exists().where(Assignment.scenario_id == Scenario.id, Assignment.student_id == user.id),
+        )
+    return stmt
+
+
+async def load_scenario(db: AsyncSession, scenario_id: uuid.UUID, user: User, *, lock=False):
+    stmt = visible_scenarios(user).where(Scenario.id == scenario_id)
+    if lock:
+        stmt = stmt.with_for_update()
+    scenario = await db.scalar(stmt.options(selectinload(Scenario.challenges)))
+    if scenario is None:
+        raise HTTPException(404, "Không tìm thấy scenario")
+    return scenario
+
+
+async def list_scenarios(db: AsyncSession, user: User, limit: int, offset: int):
+    stmt = visible_scenarios(user)
+    total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
+    items = (
+        await db.scalars(
+            stmt.order_by(Scenario.created_at.desc(), Scenario.id).limit(limit).offset(offset)
+        )
+    ).all()
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+def parse_for_storage(text: str, base_dir: Path | None = None) -> Topology:
+    try:
+        topo = parse_topology(text)
+        base_dir = base_dir or scenario_bundle.assets_path(None, topo.metadata.name)
+        if any(n.files for n in topo.nodes):
+            topo = parse_topology(text, base_dir=base_dir)
+        return topo
+    except TopologyValidationError as exc:
+        raise HTTPException(422, exc.errors) from exc
+
+
+def _set_metadata(scenario: Scenario, topo: Topology) -> None:
+    scenario.title = topo.metadata.title
+    scenario.description = topo.metadata.description
+    scenario.difficulty = topo.metadata.difficulty
+
+
 async def create_scenario(
-    db: AsyncSession, *, topology_yaml: str, author_id: uuid.UUID, is_published: bool
+    db: AsyncSession,
+    *,
+    topology_yaml: str,
+    author_id: uuid.UUID,
+    is_published: bool,
+    assets_dir: str | None = None,
+    base_dir: Path | None = None,
 ) -> Scenario:
-    # TODO(LAB) [Step 4]:
-    #   1. topo = parse_topology(topology_yaml)  (để TopologyValidationError nổi lên -> 422)
-    #   2. kiểm tra slug (topo.metadata.name) chưa tồn tại -> 409 nếu trùng
-    #   3. Scenario(slug=..., title=..., description=..., difficulty=..., topology_yaml=...,
-    #               author_id=..., is_published=...)
-    #   4. scenario.challenges = challenges_from_topology(topo)
-    #   5. db.add + commit + refresh (selectinload challenges) -> return
-    raise NotImplementedError
+    topo = await run_in_threadpool(parse_for_storage, topology_yaml, base_dir)
+    scenario = Scenario(
+        id=uuid.uuid4(),
+        slug=topo.metadata.name,
+        topology_yaml=topology_yaml,
+        author_id=author_id,
+        is_published=is_published,
+        assets_dir=assets_dir,
+        challenges=challenges_from_topology(topo),
+    )
+    _set_metadata(scenario, topo)
+    db.add(scenario)
+    audit.record(
+        db,
+        action="scenario.create",
+        user_id=author_id,
+        target_type="scenario",
+        target_id=str(scenario.id),
+    )
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(409, "Slug scenario đã tồn tại") from exc
+    return scenario
 
 
-async def update_scenario(db: AsyncSession, scenario: Scenario, topology_yaml: str) -> Scenario:
-    # TODO(LAB) [Step 4]: KHÔNG cho sửa khi có sandbox đang chạy của scenario này;
-    #   tăng version, thay toàn bộ challenges (giữ id nếu trùng key để không mất Award).
-    raise NotImplementedError
+async def import_zip(db: AsyncSession, data: bytes, author_id: uuid.UUID) -> Scenario:
+    root = scenario_bundle.bundle_root()
+    token = uuid.uuid4().hex
+    await run_in_threadpool(root.mkdir, parents=True, exist_ok=True)
+    staging = Path(await run_in_threadpool(tempfile.mkdtemp, prefix=".stage-", dir=root))
+    destination = root / token
+    try:
+        yaml_text = await run_in_threadpool(scenario_bundle.unpack, data, staging)
+        await run_in_threadpool(parse_for_storage, yaml_text, staging)
+        await run_in_threadpool(staging.rename, destination)
+        return await create_scenario(
+            db,
+            topology_yaml=yaml_text,
+            author_id=author_id,
+            is_published=False,
+            assets_dir=f"upload:{token}",
+            base_dir=destination,
+        )
+    except Exception:
+        await run_in_threadpool(shutil.rmtree, destination, ignore_errors=True)
+        raise
+    finally:
+        await run_in_threadpool(shutil.rmtree, staging, ignore_errors=True)
+
+
+async def was_used(db: AsyncSession, scenario_id: uuid.UUID) -> bool:
+    return bool(await db.scalar(select(exists().where(Sandbox.scenario_id == scenario_id))))
+
+
+async def update_scenario(
+    db: AsyncSession,
+    scenario: Scenario,
+    *,
+    topology_yaml: str | None,
+    is_published: bool | None,
+    version: int | None,
+) -> Scenario:
+    if version is not None and version != scenario.version:
+        raise HTTPException(409, "Scenario đã được cập nhật")
+    original_version = scenario.version
+    if topology_yaml is not None and topology_yaml != scenario.topology_yaml:
+        if await was_used(db, scenario.id):
+            raise HTTPException(409, "Scenario có lịch sử sandbox; hãy tạo bản mới")
+        base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
+        topo = await run_in_threadpool(parse_for_storage, topology_yaml, base_dir)
+        if topo.metadata.name != scenario.slug:
+            raise HTTPException(422, "Không thể thay slug của scenario")
+        old = {row.key: row for row in scenario.challenges}
+        revised = []
+        for incoming in challenges_from_topology(topo):
+            keep = old.get(incoming.key)
+            if keep is not None:
+                for attr in ("title", "description", "points", "type", "spec", "order"):
+                    setattr(keep, attr, getattr(incoming, attr))
+            revised.append(keep or incoming)
+        scenario.challenges = revised
+        scenario.topology_yaml = topology_yaml
+        _set_metadata(scenario, topo)
+        scenario.version += 1
+    if is_published is not None and is_published != scenario.is_published:
+        if is_published:
+            base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
+            await run_in_threadpool(parse_for_storage, scenario.topology_yaml, base_dir)
+        scenario.is_published = is_published
+        if scenario.version == original_version:
+            scenario.version += 1
+    await db.commit()
+    return scenario
