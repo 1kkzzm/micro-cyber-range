@@ -1,9 +1,11 @@
 """Read complete EVE lines in bounded batches and persist alerts before advancing the cursor."""
 
 import json
+import logging
 import uuid
 from datetime import datetime
 
+from redis.exceptions import RedisError
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DataError
 
@@ -60,7 +62,7 @@ def ingest_node(container, sandbox_id, redis):
                     src_port=row.get("src_port"),
                     dest_port=row.get("dest_port"),
                 )
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
                 continue
             event_id = uuid.uuid5(
                 sandbox_id, f"{container.id}:{inode}:{position}:{row['timestamp']}"
@@ -77,7 +79,10 @@ def ingest_node(container, sandbox_id, redis):
                 continue
             if inserted:
                 events.append(values)
-    for event in events:
-        publish_sync(sandbox_channel(str(sandbox_id)), {"type": "ids.alert", **event})
     redis.set(key, f"{inode}:{offset}")
+    for event in events:
+        try:
+            publish_sync(sandbox_channel(str(sandbox_id)), {"type": "ids.alert", **event})
+        except RedisError:
+            logging.getLogger(__name__).exception("Alert committed; notification failed")
     return len(events)

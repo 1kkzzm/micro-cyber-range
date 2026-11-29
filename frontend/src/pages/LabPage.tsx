@@ -85,7 +85,8 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
     markRequested();
     void refetchSnapshot();
     void refreshChallenges();
-  }, [markRequested, refetchSnapshot, refreshChallenges]);
+    void refreshAlerts();
+  }, [markRequested, refetchSnapshot, refreshChallenges, refreshAlerts]);
 
   // Transport mở trước khi server xác nhận subscribe. Lấy lại snapshot khi reconnect.
   useSandboxEvents(sandboxId, onEvent, { onOpen: onWsOpen, onAuthExpired });
@@ -193,7 +194,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
           {alerts.data?.total === 0 && <p>Chưa có cảnh báo.</p>}
           <ul>{alerts.data?.items.map(alert => (
             <li key={alert.id} className="mt-2 text-sm">
-              <strong>{alert.signature}</strong> · mức {alert.severity}
+              <strong>{alert.signature}</strong> · SID {alert.signature_id} · mức {alert.severity}
               <div>{alert.src_ip} → {alert.dest_ip} · {alert.proto}</div>
               <time dateTime={alert.ts}>{new Date(alert.ts).toLocaleString()}</time>
             </li>

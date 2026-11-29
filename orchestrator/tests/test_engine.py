@@ -298,7 +298,7 @@ def test_defensive_assets_flags_and_mirror(tmp_path, monkeypatch, autostart):
     state = engine.provision(SID, topo, base_dir=OSPF_IDS.parent, flags=flags)
     commands = runtime.get(state.nodes["h1"].container_id).execs
     assert sum(isinstance(cmd, list) and "h1-ping-srv" in cmd for cmd in commands) == int(autostart)
-    assert (b"fixture-token", 0o640) in written.values()
+    assert (b"fixture-token", 0o644) in written.values()
     sensor = topo.monitoring.ids
     assert mirrors[0]["target_ifname"] == state.nodes[sensor.node].interfaces["eth1"]
     assert mirrors[0]["source_ifnames"]

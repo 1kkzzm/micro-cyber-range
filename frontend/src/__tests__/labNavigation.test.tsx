@@ -67,6 +67,7 @@ it("refreshes the challenge snapshot on socket open and when grading finishes", 
   expect(id).toBe("active");
   act(() => options?.onOpen?.());
   expect(refreshChallenges).toHaveBeenCalledTimes(1);
+  expect(refreshAlerts).toHaveBeenCalledOnce();
   act(() => receive({ type: "check.result", challenge: "routing", passed: true,
     ts: "2026-11-29T00:00:00Z" }));
   expect(refreshChallenges).toHaveBeenCalledTimes(2);

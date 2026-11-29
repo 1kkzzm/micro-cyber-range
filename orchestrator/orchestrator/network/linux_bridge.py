@@ -79,7 +79,10 @@ def _enter_netns(container_pid: int) -> Iterator[None]:
         target = os.open(_netns_path(container_pid), os.O_RDONLY)
     except (FileNotFoundError, ProcessLookupError) as exc:
         raise NetworkError(
-            f"PID {container_pid} không còn tồn tại: container đã thoát (xem `docker logs`)"
+            f"PID {container_pid} không thấy trong /proc: hoặc container đã thoát, "
+            "hoặc Docker daemon chạy trong VM khác (vd: Docker Desktop trong WSL) "
+            "nên PID của container không thuộc namespace này. Driver linux-bridge "
+            "chỉ dùng được khi Docker chạy native trên cùng máy."
         ) from exc
     try:
         origin = os.open(_THREAD_NETNS, os.O_RDONLY)
@@ -213,6 +216,18 @@ class LinuxBridgeDriver(NetworkDriver):
         container: str | None = None,
     ) -> None:
         # `container` bỏ qua: driver này làm việc qua PID (/proc/<pid>/ns/net).
+        # PID phải nhìn thấy được trong /proc của host này. Docker Desktop chạy
+        # container trong VM riêng nên PID mà Docker báo không thuộc namespace
+        # này — kiểm tra sớm để khỏi tạo veth rồi mới lỗi với thông báo sai.
+        if not Path(f"/proc/{container_pid}").exists():
+            raise NetworkError(
+                f"PID {container_pid} không thấy trong /proc của host này khi gắn "
+                f"{host_ifname}: hoặc container đã thoát, hoặc Docker daemon chạy "
+                "trong VM khác (vd: Docker Desktop trong WSL) nên PID của container "
+                "không thuộc namespace này. Driver linux-bridge chỉ dùng được khi "
+                "Docker chạy native trên cùng máy. Kiểm tra trạng thái thật bằng "
+                "`docker inspect <tên container> --format '{{.State.Status}}'`."
+            )
         # 1. Tên tạm cho đầu peer: phải unique trên host và <= 15 ký tự.
         #    Không đặt thẳng "eth1" vì host có thể đã có eth1 -> xung đột tên.
         tmp_name = "t" + host_ifname[1:]
@@ -240,10 +255,12 @@ class LinuxBridgeDriver(NetworkDriver):
                 try:
                     ipr.link("set", index=p_idx, net_ns_pid=container_pid)
                 except self._nl_error as exc:
-                    if exc.code == errno.ESRCH:  # PID không còn -> container đã thoát
+                    if exc.code == errno.ESRCH:  # PID không thấy trong namespace này
                         raise NetworkError(
-                            f"PID {container_pid} không còn tồn tại khi gắn {host_ifname}: "
-                            "container đã thoát ngay sau khi start (xem `docker logs`)"
+                            f"PID {container_pid} không thấy trong /proc khi gắn {host_ifname}: "
+                            "hoặc container đã thoát, hoặc Docker daemon chạy trong VM khác "
+                            "(vd: Docker Desktop trong WSL). Driver linux-bridge chỉ dùng "
+                            "được khi Docker chạy native trên cùng máy."
                         ) from exc
                     raise
                 # 5. Cấu hình bên trong netns container.

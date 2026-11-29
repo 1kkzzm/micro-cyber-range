@@ -16,6 +16,7 @@ from fastapi import APIRouter, Response, status
 from sqlalchemy import text
 
 from app.api.deps import DbSession
+from app.core.config import settings
 from app.services import event_bus
 
 router = APIRouter(tags=["health"])
@@ -53,13 +54,16 @@ async def health() -> dict:
 @router.get("/health/ready", summary="Readiness probe (DB + Redis + Docker)")
 async def ready(db: DbSession, response: Response) -> dict:
     # Chạy song song: tổng thời gian tối đa ~CHECK_TIMEOUT_SECONDS thay vì cộng dồn.
-    db_state, redis_state, docker_state = await asyncio.gather(
-        _check("db", db.execute(text("SELECT 1"))),
-        _check("redis", event_bus.get_async_redis().ping()),
-        _check("docker", asyncio.to_thread(docker_ping)),
-    )
-    checks = {"db": db_state, "redis": redis_state, "docker": docker_state}
-    all_ok = all(v == "ok" for v in checks.values())
+    probes = {
+        "db": db.execute(text("SELECT 1")),
+        "redis": event_bus.get_async_redis().ping(),
+    }
+    if settings.readiness_requires_docker:
+        probes["docker"] = asyncio.to_thread(docker_ping)
+    states = await asyncio.gather(*(_check(name, probe) for name, probe in probes.items()))
+    checks = dict(zip(probes, states, strict=True))
+    all_ok = all(state == "ok" for state in states)
+    checks.setdefault("docker", "not_required")
     if not all_ok:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return {"status": "ready" if all_ok else "not_ready", **checks}

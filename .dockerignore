@@ -1,0 +1,15 @@
+.git
+.env
+**/.env
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.coverage
+**/coverage.xml
+**/*.db
+**/*.pem
+**/*.key
+frontend/dist
+frontend/coverage
