@@ -1,5 +1,5 @@
 import { Flag, X } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useChallenges, useSubmitFlag, useTopology } from "../api/hooks";
 import type { SandboxEvent } from "../api/types";
@@ -8,6 +8,7 @@ import RemoteDesktop from "../components/desktop/RemoteDesktop";
 import WebTerminal from "../components/terminal/WebTerminal";
 import NodePanel from "../components/topology/NodePanel";
 import TopologyGraph from "../components/topology/TopologyGraph";
+import { type ProvisionState, snapshotMatchesSandbox, useSandboxSync } from "../lib/sandboxSync";
 import { useSandboxEvents } from "../lib/ws";
 import { MOCK_GRAPH } from "../mocks/topology";
 import { useAuth } from "../store/auth";
@@ -41,32 +42,29 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   const user = useAuth((s) => s.user);
   const isStaff = user?.role !== "student";
   const topo = useTopology(sandboxId);
-  const graph = topo.data ?? (import.meta.env.DEV && topo.isError ? MOCK_GRAPH : undefined);
+  const snapshot = topo.data && snapshotMatchesSandbox(topo.data, sandboxId) ? topo.data : undefined;
+  const graph = snapshot ?? (import.meta.env.DEV && topo.isError ? MOCK_GRAPH : undefined);
 
   const [selected, setSelected] = useState<string | null>(null);
   const [consoleTabs, setConsoleTabs] = useState<ConsoleTabs>({
     tabs: [],
     active: null,
   });
-  const [statuses, setStatuses] = useState<Record<string, string>>({});
-  const [log, setLog] = useState<SandboxEvent[]>([]);
-  const [sandboxEnded, setSandboxEnded] = useState(false);
+
+  const { state: sync, markRequested, reconcile, handleEvent } = useSandboxSync(sandboxId);
 
   const onAuthExpired = useCallback(() => {
     void navigate("/login");
   }, [navigate]);
 
   const onEvent = useCallback((e: SandboxEvent) => {
-    if (e.type === "node.status") {
-      setStatuses((s) => ({ ...s, [e.node]: e.status }));
-      if (e.status !== "running") {
-        setConsoleTabs((state) => state.tabs.some((tab) => tab.kind === "vnc" && tab.node === e.node)
-          ? removeConsole(state, e.node)
-          : state);
-      }
+    handleEvent(e);
+    if (e.type === "node.status" && e.status !== "running") {
+      setConsoleTabs((state) => state.tabs.some((tab) => tab.kind === "vnc" && tab.node === e.node)
+        ? removeConsole(state, e.node)
+        : state);
     }
     if (e.type === "sandbox.destroyed") {
-      setSandboxEnded(true);
       setConsoleTabs((state) => {
         const tabs = state.tabs.filter((tab) => tab.kind === "shell");
         const active = tabs.some((tab) => tab.node === state.active)
@@ -75,14 +73,27 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         return { tabs, active };
       });
     }
-    setLog((l) => [e, ...l].slice(0, 100));
-  }, []);
-  useSandboxEvents(sandboxId, onEvent, { onAuthExpired });
+  }, [handleEvent]);
 
-  const selectedNode = useMemo(
-    () => graph?.nodes.find((n) => n.id === selected) ?? null,
-    [graph, selected],
-  );
+  const { refetchSnapshot } = topo;
+
+  const onWsOpen = useCallback(() => {
+    markRequested();
+    void refetchSnapshot();
+  }, [markRequested, refetchSnapshot]);
+
+  // Transport mở trước khi server xác nhận subscribe. Lấy lại snapshot khi reconnect.
+  useSandboxEvents(sandboxId, onEvent, { onOpen: onWsOpen, onAuthExpired });
+
+  useEffect(() => {
+    if (snapshot) reconcile(snapshot);
+  }, [snapshot, topo.dataUpdatedAt, reconcile]);
+
+  const selectedNode = useMemo(() => {
+    const found = graph?.nodes.find((n) => n.id === selected);
+    if (!found) return null;
+    return { ...found, status: sync.statuses[found.id] ?? found.status };
+  }, [graph, selected, sync.statuses]);
 
   const openConsole = (node: string, kind: ConsoleTab["kind"]) => {
     setConsoleTabs((s) => ({
@@ -96,9 +107,10 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)_360px] gap-4">
       <div className="flex min-h-0 flex-col gap-4">
+        <ProvisionBanner provision={sync.provision} destroyed={sync.destroyed} />
         {topo.isError && <ApiErrorBox error={topo.error} />}
         {graph && (
-          <TopologyGraph graph={graph} statusOverrides={statuses} onSelectNode={setSelected} />
+          <TopologyGraph graph={graph} statusOverrides={sync.statuses} onSelectNode={setSelected} />
         )}
 
         {consoles.length > 0 && (
@@ -130,8 +142,8 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             {/* Giữ phiên khi chuyển tab. */}
             {consoles.map(({ node, kind }) => {
               const target = graph?.nodes.find((item) => item.id === node);
-              const canViewDesktop = !sandboxEnded && target?.console === "vnc" && target.accessible
-                && (statuses[node] ?? target.status) === "running";
+              const canViewDesktop = !sync.destroyed && target?.console === "vnc" && target.accessible
+                && (sync.statuses[node] ?? target.status) === "running";
               return (
                 <div key={node} className={node === active ? "min-w-0 flex-1" : "hidden"}>
                   {kind === "shell" ? (
@@ -139,7 +151,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
                       sandboxId={sandboxId}
                       node={node}
                       active={node === active}
-                      nodeStatus={statuses[node]}
+                      nodeStatus={sync.statuses[node]}
                       onAuthExpired={onAuthExpired}
                     />
                   ) : canViewDesktop ? (
@@ -160,8 +172,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             sandboxId={sandboxId}
             node={{
               ...selectedNode,
-              status: statuses[selectedNode.id] ?? selectedNode.status,
-              accessible: selectedNode.accessible && !(sandboxEnded && selectedNode.console === "vnc"),
+              accessible: selectedNode.accessible && !(sync.destroyed && selectedNode.console === "vnc"),
             }}
             onOpenShell={(node) => openConsole(node, "shell")}
             onOpenDesktop={(node) => openConsole(node, "vnc")}
@@ -174,12 +185,51 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         <div className="card">
           <h3 className="mb-2 text-sm font-semibold">Sự kiện</h3>
           <ul className="max-h-48 space-y-1 overflow-auto font-mono text-xs text-slate-400">
-            {log.map((e, i) => (
+            {sync.log.map((e, i) => (
               <li key={i}>{e.type} {"node" in e ? e.node : ""} {"status" in e ? e.status : ""}</li>
             ))}
           </ul>
         </div>
       </aside>
+    </div>
+  );
+}
+
+function ProvisionBanner({
+  provision,
+  destroyed,
+}: {
+  provision: ProvisionState;
+  destroyed: boolean;
+}) {
+  if (!destroyed && provision.phase === "idle") return null;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="card flex items-center justify-between gap-3 py-2 text-sm"
+    >
+      {destroyed ? (
+        <span className="text-rose-400">Sandbox đã bị hủy</span>
+      ) : provision.phase === "running" ? (
+        <>
+          <span className="text-cyan-300">
+            Đang khởi tạo <span className="font-mono">{provision.step ?? "…"}</span>
+          </span>
+          {provision.count !== undefined && (
+            <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
+              {provision.count}
+            </span>
+          )}
+        </>
+      ) : provision.phase === "done" ? (
+        <span className="text-green-400">
+          Khởi tạo hoàn tất{provision.seconds !== undefined ? ` (${provision.seconds}s)` : ""}
+        </span>
+      ) : (
+        <span className="text-rose-400">Khởi tạo sandbox thất bại</span>
+      )}
     </div>
   );
 }
