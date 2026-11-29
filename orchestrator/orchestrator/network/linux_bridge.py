@@ -321,30 +321,31 @@ class LinuxBridgeDriver(NetworkDriver):
     # IDS mirror (tc) — thuộc role D (SEC)
     # ------------------------------------------------------------------ #
     def mirror_to(self, *, source_ifnames: list[str], target_ifname: str) -> None:
+        def tc(source: str, *args: str) -> str:
+            result = subprocess.run(["tc", *args], capture_output=True, text=True)  # noqa: S603,S607
+            if result.returncode:
+                raise NetworkError(f"tc mirror {source}: {result.stderr.strip()}")
+            return result.stdout
+
         for source in source_ifnames:
-            for args in (
-                ["qdisc", "replace", "dev", source, "ingress"],
-                [
-                    "filter",
-                    "replace",
-                    "dev",
-                    source,
-                    "parent",
-                    "ffff:",
-                    "pref",
-                    "1",
-                    "matchall",
-                    "action",
-                    "mirred",
-                    "egress",
-                    "mirror",
-                    "dev",
-                    target_ifname,
-                ],
-            ):
-                result = subprocess.run(["tc", *args], capture_output=True, text=True)  # noqa: S603,S607
-                if result.returncode:
-                    raise NetworkError(f"tc mirror {source}: {result.stderr.strip()}")
+            tc(source, "qdisc", "replace", "dev", source, "ingress")
+            selector = ("dev", source, "parent", "ffff:", "pref", "1", "protocol", "all")
+            # Linux matchall rejects replacing an existing filter, even with a fixed handle.
+            if tc(source, "filter", "show", *selector).strip():
+                tc(source, "filter", "del", *selector, "matchall")
+            tc(
+                source,
+                "filter",
+                "add",
+                *selector,
+                "matchall",
+                "action",
+                "mirred",
+                "egress",
+                "mirror",
+                "dev",
+                target_ifname,
+            )
 
     # ------------------------------------------------------------------ #
     def list_managed(self) -> dict[str, list[str]]:

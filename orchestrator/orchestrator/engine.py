@@ -181,11 +181,16 @@ class Orchestrator:
                     self.net.delete_link(host_if)
                 current.interfaces = self._wire_node(sandbox_id, position, spec, state)
             self._apply_node_routes(spec, current)
+            current.status = "running"
+            ids = topology.monitoring.ids
+            if ids and (
+                ids.node == node or any(i.network in ids.networks for i in spec.interfaces)
+            ):
+                self._setup_ids_mirror(topology, state)
         except Exception:
             container.stop(timeout=5)
             current.status, current.pid = "error", None
             raise
-        current.status = "running"
 
     def cleanup_orphans(self, keep: Iterable[str] = ()) -> dict[str, list[str]]:
         """Dọn mọi tài nguyên cyberrange KHÔNG thuộc các sandbox trong `keep`.
@@ -399,11 +404,14 @@ class Orchestrator:
         if ids is None:
             return
         sensor = state.nodes[ids.node]
+        if sensor.status != "running":
+            return
         if "eth1" not in sensor.interfaces:
             raise ProvisionError("IDS cần interface eth1 để nhận traffic mirror")
         sources = []
         for network in ids.networks:
             for member in state.networks[network].members:
                 node, iface = member.split(":")
-                sources.append(state.nodes[node].interfaces[iface])
+                if state.nodes[node].status == "running":
+                    sources.append(state.nodes[node].interfaces[iface])
         self.net.mirror_to(source_ifnames=sources, target_ifname=sensor.interfaces["eth1"])

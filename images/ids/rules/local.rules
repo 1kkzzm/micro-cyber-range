@@ -32,3 +32,6 @@ alert icmp any any -> $HOME_NET any (msg:"CR - Elevated ICMP echo request rate";
   sid:9000006; rev:2;)
 
 # TODO(SEC): thêm rule cho DNS tunneling / traffic bất thường nếu làm thêm scenario.
+
+# Benign smoke signal for the OSPF and passive monitoring lab.
+alert icmp 10.250.11.10 any -> 10.250.13.10 any (msg:"Routing lab ICMP echo observed"; itype:8; sid:9000010; rev:1;)

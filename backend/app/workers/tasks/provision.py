@@ -57,7 +57,7 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
 
     base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
     topo = parse_topology(scenario.topology_yaml, base_dir=base_dir)
-    if not routing_policy.supports_runtime(topo):
+    if not routing_policy.supports_runtime(topo, network_driver=settings.network_driver):
         raise ValueError("Unsupported routing lab topology")
     if op.node is None and action in {"provision", "reset"}:
         if resumed or action == "reset":
