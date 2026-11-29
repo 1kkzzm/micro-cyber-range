@@ -48,3 +48,25 @@ ghi đè cache sau khi mở lại WS. Không cần backend B7/B10 để chạy c
 Preflight Ubuntu 24.04.5 đạt 159 backend (90,41% coverage), 71 orchestrator
 và 40 frontend (10 test C9 fixture). Ruff, ESLint, typecheck và frontend
 build qua. OpenAPI và types sinh lại khớp từng byte với archive.
+
+### Kiểm định dạng event đầu vào
+
+`useEventStream` dùng chung cho LabPage và Scoreboard. Hook chỉ chuyển frame
+text nếu nội dung phân tích được thành JSON object có `type` là chuỗi không
+rỗng. Frame sai bị bỏ qua. Kết nối tiếp tục nhận event kế tiếp, tránh phải
+lấy vé mới hoặc đợi reconnect khi một message bị lỗi định dạng.
+
+Kiểm tra này áp dụng cho định dạng chung của event. Trường riêng của từng
+`type` vẫn theo hợp đồng publisher, gồm thứ tự và revision cần chốt với B8.
+
+Ubuntu 24.04.5 LTS qua 50 test frontend và 11 test backend nhóm WebSocket
+events/scoreboard, cùng lint, TypeScript và frontend build. Vitest kiểm
+LabPage vẫn đổi trạng thái node và Scoreboard vẫn nạp lại điểm khi nhận
+event hợp lệ sau các frame sai. Trong Chromium qua Nginx/FastAPI, Redis
+fixture phát lần lượt event sai định dạng rồi event provision hợp lệ.
+LabPage vẫn render tiến độ và trạng thái node qua cùng kết nối. Lượt
+browser tổng hợp ban đầu dừng ở phép thử nhập lệnh TTY. Lượt kiểm riêng
+cho realtime dùng lại cùng bản build và xác nhận chỉ có một socket event.
+
+Bản ghép thử với các draft #129, #130 và #131 qua 54 test frontend và 94
+test orchestrator trên cùng VM Ubuntu.

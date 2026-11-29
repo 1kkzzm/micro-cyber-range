@@ -11,6 +11,7 @@ it("refreshes the scoreboard after reconnecting without waiting for another awar
   class Socket {
     onopen?: () => void;
     onclose?: (event: CloseEvent) => void;
+    onmessage?: (event: MessageEvent) => void;
     constructor() { sockets.push(this); }
     close() { this.onclose?.(new CloseEvent("close", { code: 1000 })); }
   }
@@ -25,6 +26,12 @@ it("refreshes the scoreboard after reconnecting without waiting for another awar
     expect(sockets).toHaveLength(2);
     sockets[1].onopen?.();
     expect(refetch).toHaveBeenCalledTimes(2);
+    for (const data of ["null", "[]", '{"type":false}']) {
+      sockets[1].onmessage?.(new MessageEvent("message", { data }));
+    }
+    expect(refetch).toHaveBeenCalledTimes(2);
+    sockets[1].onmessage?.(new MessageEvent("message", { data: '{"type":"score.updated"}' }));
+    expect(refetch).toHaveBeenCalledTimes(3);
   } finally {
     view.unmount();
     vi.unstubAllGlobals();
