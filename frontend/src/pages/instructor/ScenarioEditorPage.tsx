@@ -36,21 +36,23 @@ export default function ScenarioEditorPage() {
   if (scenarioId && !query.data) {
     return query.isPending ? <p>Đang tải YAML…</p> : <ApiErrorBox error={query.error} />;
   }
-  return <Editor key={scenarioId ?? "new"} scenario={query.data} />;
+  return <Editor key={scenarioId ?? "new"} revision={query.data} />;
 }
 
-function Editor({ scenario }: { scenario?: Scenario }) {
-  const [text, setText] = useState(scenario?.topology_yaml ?? TEMPLATE);
+function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } }) {
+  const [base, setBase] = useState(revision);
+  const [text, setText] = useState(base?.scenario.topology_yaml ?? TEMPLATE);
   const navigate = useNavigate();
   const queries = useQueryClient();
   const validate = useValidateYaml();
   const preview = usePreviewYaml();
   const save = useMutation({
-    mutationFn: () => scenario
-      ? api(`/scenarios/${scenario.id}`, {
-          method: "PUT", body: { topology_yaml: text, version: scenario.version },
+    mutationFn: () => base
+      ? api(`/scenarios/${base.scenario.id}`, {
+          method: "PATCH", body: { topology_yaml: text }, ifMatch: base.etag,
         })
       : api("/scenarios", { method: "POST", body: { topology_yaml: text } }),
+    onError: () => { void queries.invalidateQueries({ queryKey: qk.scenarios }); },
     onSuccess: () => {
       void queries.invalidateQueries({ queryKey: qk.scenarios });
       void navigate("/instructor/scenarios");
@@ -67,6 +69,15 @@ function Editor({ scenario }: { scenario?: Scenario }) {
           <button className="btn-ghost" onClick={() => preview.mutate(text)}>
             <Eye size={14} /> Preview
           </button>
+          {base && revision && base.etag !== revision.etag && (
+            <button className="btn-ghost" onClick={() => {
+              if (window.confirm("Tải phiên bản mới và bỏ bản nháp hiện tại?")) {
+                setBase(revision);
+                setText(revision.scenario.topology_yaml);
+                save.reset();
+              }
+            }}>Tải bản mới</button>
+          )}
           <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>
             <Save size={14} /> Lưu
           </button>

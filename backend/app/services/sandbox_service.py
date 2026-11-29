@@ -20,6 +20,7 @@ from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
+from app.db.base import utcnow
 from app.models import Assignment, Sandbox, SandboxNode, SandboxStatus, User, UserRole
 from app.services import audit, lab_operations, routing_policy, scenario_bundle, scenario_service
 from orchestrator.naming import short_id
@@ -158,7 +159,9 @@ async def get_sandbox_for_user(
     return sb
 
 
-async def list_sandboxes(db, user, *, status_, owner_id, scenario_id, limit, offset):
+async def list_sandboxes(
+    db, user, *, status_, owner_id, scenario_id, cleanup_blocked, limit, offset
+):
     stmt = select(Sandbox)
     if user.role == UserRole.STUDENT:
         stmt = stmt.where(Sandbox.owner_id == user.id)
@@ -168,6 +171,8 @@ async def list_sandboxes(db, user, *, status_, owner_id, scenario_id, limit, off
         stmt = stmt.where(Sandbox.scenario_id == scenario_id)
     if status_ is not None:
         stmt = stmt.where(Sandbox.status == status_)
+    if cleanup_blocked is not None:
+        stmt = stmt.where(Sandbox.cleanup_blocked.is_(cleanup_blocked))
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
     items = (
         await db.scalars(
@@ -187,9 +192,10 @@ async def enqueue_action(db, sandbox_id, user, action, *, node=None):
     pending = await db.scalar(lab_operations.pending_for(sb.id))
     if pending is not None:
         if pending.action == action and pending.node == node:
-            return str(pending.id)
+            return pending
         if action == "destroy" and sb.status == S.PENDING and pending.status == "queued":
             pending.status = "cancelled"
+            pending.updated_at = utcnow()
         else:
             raise HTTPException(409, "Sandbox đang xử lý một thao tác")
     if action != "destroy" and lab_operations.is_expired(sb.expires_at):
@@ -223,4 +229,4 @@ async def enqueue_action(db, sandbox_id, user, action, *, node=None):
     )
     await db.commit()
     await request_dispatch(str(op.id))
-    return str(op.id)
+    return op

@@ -184,10 +184,7 @@ async def update_scenario(
     *,
     topology_yaml: str | None,
     is_published: bool | None,
-    version: int | None,
 ) -> Scenario:
-    if version is not None and version != scenario.version:
-        raise HTTPException(409, "Scenario đã được cập nhật")
     original_version = scenario.version
     if topology_yaml is not None and topology_yaml != scenario.topology_yaml:
         if await was_used(db, scenario.id):

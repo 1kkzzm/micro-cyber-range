@@ -23,7 +23,10 @@ async def test_scenario_visibility_lifecycle(client, instructor_headers, student
     assert len(response.json()) == 1
     assignment = response.json()[0]["id"]
     assert (await client.get(SCENARIOS, headers=student)).json()["total"] == 0
-    response = await client.put(url, headers=teacher, json={"is_published": True})
+    etag = (await client.get(url, headers=teacher)).headers["ETag"]
+    response = await client.patch(
+        url, headers={**teacher, "If-Match": etag}, json={"is_published": True}
+    )
     assert response.status_code == 200, response.text
     assert (await client.get(SCENARIOS, headers=student)).json()["total"] == 1
     response = await client.get(url, headers=student)
@@ -33,7 +36,8 @@ async def test_scenario_visibility_lifecycle(client, instructor_headers, student
     assert (await client.get(ASSIGNMENTS, headers=student)).json()[0]["id"] == assignment
     assert (await client.delete(f"{ASSIGNMENTS}/{assignment}", headers=teacher)).status_code == 204
     assert (await client.get(f"{url}/graph", headers=student)).status_code == 404
-    assert (await client.delete(url, headers=teacher)).status_code == 204
+    etag = (await client.get(url, headers=teacher)).headers["ETag"]
+    assert (await client.delete(url, headers={**teacher, "If-Match": etag})).status_code == 204
 
 
 async def test_stale_update_and_duplicate_slug(client, instructor_headers):
@@ -42,17 +46,19 @@ async def test_stale_update_and_duplicate_slug(client, instructor_headers):
     assert created.status_code == 201, created.text
     assert (await client.post(SCENARIOS, headers=instructor_headers, json=body)).status_code == 409
     url = f"{SCENARIOS}/{created.json()['id']}"
-    edited = await client.put(
+    etag = (await client.get(url, headers=instructor_headers)).headers["ETag"]
+    headers = {**instructor_headers, "If-Match": etag}
+    edited = await client.patch(
         url,
-        headers=instructor_headers,
-        json={"topology_yaml": TOPOLOGY.replace("checkpoint v0.5", "v1"), "version": 1},
+        headers=headers,
+        json={"topology_yaml": TOPOLOGY.replace("checkpoint v0.5", "v1")},
     )
     assert edited.status_code == 200, edited.text
     assert edited.json()["version"] == 2
     assert edited.json()["challenges"][0]["id"] == created.json()["challenges"][0]["id"]
     assert (
-        await client.put(url, headers=instructor_headers, json={"version": 1, "is_published": True})
-    ).status_code == 409
+        await client.patch(url, headers=headers, json={"is_published": True})
+    ).status_code == 412
 
 
 async def test_import_bundle_checks_assets_before_persist(

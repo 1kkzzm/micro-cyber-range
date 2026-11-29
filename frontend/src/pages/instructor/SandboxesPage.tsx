@@ -1,14 +1,18 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useAssignmentStudents, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../../api/hooks";
 import type { Sandbox } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import LabOperationStatus from "../../components/topology/LabOperationStatus";
 
 export default function SandboxesPage() {
   const [scenario, setScenario] = useState("");
   const [owner, setOwner] = useState("");
   const [search, setSearch] = useState("");
+  const [view, setView] = useSearchParams();
+  const onlyBlocked = view.get("cleanup_blocked") === "true";
   const filters = new URLSearchParams();
+  if (onlyBlocked) filters.set("cleanup_blocked", "true");
   if (scenario) filters.set("scenario_id", scenario);
   if (owner) filters.set("owner_id", owner);
   const sandboxes = useSandboxes(filters.toString());
@@ -22,6 +26,9 @@ export default function SandboxesPage() {
       <h1 className="text-2xl font-semibold">Sandboxes</h1>
       <ApiErrorBox error={sandboxes.error ?? scenarios.error ?? students.error ?? create.error} />
       <div className="card flex flex-wrap items-end gap-3">
+        <label className="flex gap-2"><input type="checkbox" checked={onlyBlocked}
+          onChange={(event) => setView(event.target.checked ? { cleanup_blocked: "true" } : {})} />
+          Chỉ hiện sandbox cần dọn lại</label>
         <label>Scenario <select className="input" value={scenario} onChange={(e) => setScenario(e.target.value)}>
           <option value="">Tất cả</option>
           {scenarios.data?.items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
@@ -55,12 +62,12 @@ export default function SandboxesPage() {
 
 function Row({ s, owner }: { s: Sandbox; owner: string }) {
   const act = useSandboxAction(s.id);
-  const busy = act.isPending || ["provisioning", "stopping", "resetting", "destroying"].includes(s.status);
+  const busy = act.isPending || act.tracking || ["provisioning", "stopping", "resetting", "destroying"].includes(s.status);
   return (
     <tr className="border-t border-slate-800">
       <td className="py-2 font-mono"><Link className="text-cyan-400" to={`/labs/${s.id}`}>{s.id.slice(0, 8)}</Link></td>
       <td>{owner}</td>
-      <td>{s.status}</td>
+      <td>{s.status}{s.cleanup_blocked && <p className="text-amber-300">Cần dọn lại</p>}</td>
       <td>{s.provision_seconds != null ? `${s.provision_seconds}s` : "—"}</td>
       <td className="space-x-1 text-right">
         <button className="btn-ghost py-1" disabled={busy || s.status !== "stopped"} onClick={() => act.mutate("start")}>Start</button>
@@ -70,6 +77,7 @@ function Row({ s, owner }: { s: Sandbox; owner: string }) {
         <button className="btn-danger py-1" disabled={busy || s.status === "destroyed"}
           onClick={() => { if (window.confirm("Đóng sandbox?")) act.mutate("destroy"); }}>Destroy</button>
         <ApiErrorBox error={act.error} />
+        <LabOperationStatus operation={act.operation} tracking={act.tracking} error={act.trackingError} />
       </td>
     </tr>
   );

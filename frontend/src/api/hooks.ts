@@ -3,8 +3,8 @@
  * Hook nào gọi endpoint backend chưa làm sẽ nhận 501; UI hiển thị thông báo TODO.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
-import { api } from "./client";
+import { useCallback, useEffect } from "react";
+import { api, apiResponse } from "./client";
 import type {
   Assignment,
   AssignmentStudent,
@@ -12,6 +12,9 @@ import type {
   IdsAlert,
   Leaderboard,
   Sandbox,
+  SandboxAccepted,
+  SandboxOperation,
+  SandboxOperationAccepted,
   Scenario,
   ScenarioSummary,
   SubmitResult,
@@ -49,10 +52,17 @@ export const useUsers = () =>
 export const useScenarios = () =>
   useQuery({ queryKey: qk.scenarios, queryFn: () => api<Page<ScenarioSummary>>("/scenarios") });
 
+export async function loadScenarioRevision(id: string) {
+  const { data, headers } = await apiResponse<Scenario>(`/scenarios/${id}`);
+  const etag = headers.get("ETag");
+  if (!etag) throw new Error("Không đọc được ETag của scenario");
+  return { scenario: data, etag };
+}
+
 export const useScenario = (id?: string) =>
   useQuery({
     queryKey: [...qk.scenarios, id],
-    queryFn: () => api<Scenario>(`/scenarios/${id}`),
+    queryFn: () => loadScenarioRevision(id!),
     enabled: Boolean(id),
   });
 
@@ -116,7 +126,7 @@ export function useCreateSandbox() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (value: string | { scenario_id: string; owner_id?: string }) =>
-      api<Sandbox>("/sandboxes", {
+      api<SandboxAccepted>("/sandboxes", {
         method: "POST",
         body: typeof value === "string" ? { scenario_id: value } : value,
       }),
@@ -124,25 +134,46 @@ export function useCreateSandbox() {
   });
 }
 
-export function useSandboxAction(id: string) {
+function useLabAction<T>(
+  sandboxId: string, submit: (input: T) => Promise<SandboxOperationAccepted>,
+) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (action: "start" | "stop" | "reset" | "destroy") =>
-      action === "destroy"
-        ? api(`/sandboxes/${id}`, { method: "DELETE" })
-        : api(`/sandboxes/${id}/actions/${action}`, { method: "POST" }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.sandbox(id) });
-      void qc.invalidateQueries({ queryKey: qk.sandboxes });
-    },
+  const invalidate = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: qk.sandbox(sandboxId) });
+    void qc.invalidateQueries({ queryKey: qk.sandboxes });
+  }, [qc, sandboxId]);
+  const mutation = useMutation({ mutationFn: submit, onSuccess: invalidate });
+  const jobId = mutation.data?.job_id;
+  const query = useQuery({
+    queryKey: ["sandbox-operation", sandboxId, jobId],
+    queryFn: () => api<SandboxOperation>(`/sandboxes/${sandboxId}/operations/${jobId}`),
+    enabled: Boolean(jobId),
+    refetchInterval: ({ state }) =>
+      state.data && !["queued", "running"].includes(state.data.status) ? false : 1500,
+    retry: 1,
   });
+  const operationStatus = query.data?.status;
+  useEffect(() => {
+    if (!operationStatus || ["queued", "running"].includes(operationStatus)) return;
+    invalidate();
+    void qc.invalidateQueries({ queryKey: qk.topology(sandboxId) });
+  }, [invalidate, operationStatus, jobId, qc, sandboxId]);
+  const tracking = Boolean(jobId && (!operationStatus || ["queued", "running"].includes(operationStatus)));
+  return { ...mutation, tracking, operation: query.data, trackingError: query.error };
+}
+
+export function useSandboxAction(id: string) {
+  return useLabAction(id, (action: "start" | "stop" | "reset" | "destroy") =>
+    action === "destroy"
+      ? api<SandboxOperationAccepted>(`/sandboxes/${id}`, { method: "DELETE" })
+      : api<SandboxOperationAccepted>(`/sandboxes/${id}/actions/${action}`, { method: "POST" }),
+  );
 }
 
 export const useNodeAction = (id: string) =>
-  useMutation({
-    mutationFn: ({ node, action }: { node: string; action: "start" | "stop" | "restart" }) =>
-      api(`/sandboxes/${id}/nodes/${node}/actions/${action}`, { method: "POST" }),
-  });
+  useLabAction(id, ({ node, action }: { node: string; action: "start" | "stop" | "restart" }) =>
+    api<SandboxOperationAccepted>(`/sandboxes/${id}/nodes/${encodeURIComponent(node)}/actions/${action}`, { method: "POST" }),
+  );
 
 export function useSubmitFlag(id: string) {
   const qc = useQueryClient();

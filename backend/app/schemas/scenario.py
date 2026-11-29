@@ -17,7 +17,6 @@ class ScenarioCreate(BaseModel):
 
 class ScenarioUpdate(BaseModel):
     topology_yaml: str | None = Field(default=None, max_length=5 * 1024**2)
-    version: int | None = Field(default=None, ge=1)
     is_published: bool | None = None
 
 

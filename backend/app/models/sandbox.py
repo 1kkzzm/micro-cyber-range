@@ -41,6 +41,7 @@ class Sandbox(UUIDPk, Timestamped, Base):
         index=True,
     )
     needs_cleanup: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    cleanup_blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     celery_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Snapshot SandboxState của orchestrator (bridge, veth, container) — dùng cho teardown.
     runtime_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -83,4 +84,6 @@ class LabOperation(UUIDPk, Timestamped, Base):
     node: Mapped[str | None] = mapped_column(String(20), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="queued", index=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

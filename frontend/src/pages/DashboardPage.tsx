@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router";
 import { useAssignments, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../api/hooks";
 import type { Sandbox } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
+import LabOperationStatus from "../components/topology/LabOperationStatus";
 import { useAuth } from "../store/auth";
 
 export default function DashboardPage() {
@@ -68,7 +69,7 @@ function SandboxRow({ sandbox }: { sandbox: Sandbox }) {
         </Link>
         <span className="ml-auto text-sm">{sandbox.status}</span>
         {canClose && (
-          <button className="btn-danger" disabled={action.isPending}
+          <button className="btn-danger" disabled={action.isPending || action.tracking}
             onClick={() => {
               if (window.confirm("Đóng sandbox và xóa trạng thái hiện tại?")) action.mutate("destroy");
             }}>Đóng lab</button>
@@ -76,6 +77,7 @@ function SandboxRow({ sandbox }: { sandbox: Sandbox }) {
       </div>
       {sandbox.error_message && <p className="text-sm text-rose-300">{sandbox.error_message}</p>}
       <ApiErrorBox error={action.error} />
+      <LabOperationStatus operation={action.operation} tracking={action.tracking} error={action.trackingError} />
     </div>
   );
 }

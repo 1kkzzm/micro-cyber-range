@@ -7,7 +7,7 @@ from app.workers.celery_app import celery_app
 def expire_sandboxes() -> int:
     import logging
 
-    from sqlalchemy import select
+    from sqlalchemy import and_, or_, select
 
     from app.db.base import utcnow
     from app.db.session import sync_session
@@ -16,13 +16,25 @@ def expire_sandboxes() -> int:
     from app.services.sandbox_service import dispatch, transition
 
     with sync_session() as db:
+        now = utcnow()
         expired = db.scalars(
             select(Sandbox)
             .where(
-                Sandbox.status.in_({SandboxStatus.RUNNING, SandboxStatus.STOPPED}),
-                Sandbox.expires_at <= utcnow(),
+                or_(
+                    and_(
+                        Sandbox.status.in_({SandboxStatus.RUNNING, SandboxStatus.STOPPED}),
+                        Sandbox.expires_at <= now,
+                    ),
+                    and_(
+                        Sandbox.status == SandboxStatus.ERROR,
+                        Sandbox.needs_cleanup.is_(True),
+                        Sandbox.cleanup_blocked.is_(False),
+                        or_(Sandbox.expires_at.is_(None), Sandbox.expires_at <= now),
+                    ),
+                ),
+                ~lab_operations.pending_for(Sandbox.id).exists(),
             )
-            .order_by(Sandbox.expires_at)
+            .order_by(Sandbox.expires_at, Sandbox.id)
             .limit(64)
             .with_for_update(skip_locked=True)
         ).all()

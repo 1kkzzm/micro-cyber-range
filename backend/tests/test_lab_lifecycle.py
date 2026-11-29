@@ -90,8 +90,10 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
     provision.execute_lab_job.run(sent[-1])
     assert (await client.get(url, headers=student)).json()["status"] == "destroyed"
     assert events.count("sandbox.destroyed") == 1
+    scenario_url = f"{API}/scenarios/{scenario_id}"
+    etag = (await client.get(scenario_url, headers=teacher)).headers["ETag"]
     assert (
-        await client.delete(f"{API}/scenarios/{scenario_id}", headers=teacher)
+        await client.delete(scenario_url, headers={**teacher, "If-Match": etag})
     ).status_code == 409
 
 

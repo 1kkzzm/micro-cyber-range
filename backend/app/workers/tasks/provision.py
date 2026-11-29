@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import UTC, timedelta
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 
 from app.core.config import settings
 from app.db.base import utcnow
@@ -24,6 +24,7 @@ from orchestrator.topology import parse_topology
 log = logging.getLogger(__name__)
 S = SandboxStatus
 MAX_ATTEMPTS = 3
+TEARDOWN_RETRY_DELAY = timedelta(seconds=5)
 RECOVER_AFTER = timedelta(seconds=150)
 
 
@@ -49,12 +50,12 @@ def _progress(sandbox_id: str):
 def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed: bool):
     sid = str(sb.id)
     action = op.action
-    base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
     if action == "destroy" and op.node is None:
         if sb.needs_cleanup or sb.runtime_state:
             engine.teardown(sid)
         return None
 
+    base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
     topo = parse_topology(scenario.topology_yaml, base_dir=base_dir)
     if not routing_policy.supports_runtime(topo):
         raise ValueError("Unsupported routing lab topology")
@@ -86,6 +87,16 @@ def _claim(job_id: UUID, sandbox_id: UUID):
         op = db.get(LabOperation, job_id)
         if sb is None or op is None or op.status not in lab_operations.BUSY:
             return None
+        now = utcnow()
+        if op.retry_at is not None:
+            if not lab_operations.is_expired(op.retry_at):
+                return None
+        elif op.status == "running":
+            updated = op.updated_at
+            if updated.tzinfo is None:
+                updated = updated.replace(tzinfo=UTC)
+            if updated > now - RECOVER_AFTER:
+                return None
         known_action = op.action in lab_operations.OPERATION_TRANSITIONS or op.action == "provision"
         if op.node is not None:
             expected = S.RUNNING
@@ -95,18 +106,23 @@ def _claim(job_id: UUID, sandbox_id: UUID):
             expected = lab_operations.OPERATION_TRANSITIONS[op.action][1] if known_action else None
         if (not known_action and op.node is None) or sb.status != expected:
             op.status = "cancelled"
+            op.updated_at = utcnow()
+            op.retry_at = None
             return None
         resumed = op.status == "running"
         if op.action == "provision" and not resumed:
             transition(sb, S.PROVISIONING)
         op.status = "running"
-        op.attempts += 1
-        op.updated_at = utcnow()
+        op.retry_at = None
+        exhausted = op.attempts >= MAX_ATTEMPTS
+        if not exhausted:
+            op.attempts += 1
+        op.updated_at = now
         # A failed provision that already cleaned up must never teardown an old prefix.
         if op.action != "destroy":
             sb.needs_cleanup = True
         scenario = db.get(Scenario, sb.scenario_id)
-        return sb, scenario, op, resumed
+        return sb, scenario, op, resumed, exhausted
 
 
 def _complete(sandbox_id: UUID, job_id: UUID, state: SandboxState | None) -> list[dict]:
@@ -120,6 +136,7 @@ def _complete(sandbox_id: UUID, job_id: UUID, state: SandboxState | None) -> lis
             sb.destroyed_at = utcnow()
             sb.runtime_state = None
             sb.needs_cleanup = False
+            sb.cleanup_blocked = False
             for node in sb.nodes:
                 node.container_name = None
                 node.status = "stopped"
@@ -140,6 +157,7 @@ def _complete(sandbox_id: UUID, job_id: UUID, state: SandboxState | None) -> lis
                     sb.started_at = utcnow()
                     sb.expires_at = sb.started_at + timedelta(minutes=settings.sandbox_ttl_minutes)
                 if action in {"provision", "reset"}:
+                    sb.cleanup_blocked = False
                     sb.provision_seconds = state.provision_seconds
                 events.append({"type": "provision.done", "seconds": sb.provision_seconds or 0})
         sb.error_message = None
@@ -152,21 +170,27 @@ def _fail(sandbox_id: UUID, job_id: UUID, *, cleaned: bool) -> dict | None:
     with sync_session() as db:
         sb = db.get(Sandbox, sandbox_id)
         op = db.get(LabOperation, job_id)
-        if op.attempts < MAX_ATTEMPTS and op.node is None and op.action == "destroy":
-            # Keep the reservation and let the recovery task retry this operation.
-            op.updated_at = utcnow() - RECOVER_AFTER + timedelta(seconds=5)
+        op.updated_at = utcnow()
+        teardown = op.node is None and op.action == "destroy"
+        if teardown and op.attempts < MAX_ATTEMPTS:
+            op.retry_at = op.updated_at + TEARDOWN_RETRY_DELAY
             return None
         op.status = "failed"
-        op.updated_at = utcnow()
-        sb.error_message = f"Không thể hoàn tất thao tác {op.action}. Mã xử lý: {job_id}"
+        op.retry_at = None
+        op.error_message = f"Không thể hoàn tất thao tác {op.action}. Mã xử lý: {job_id}"
+        sb.error_message = op.error_message
         if op.node is not None:
             for node in sb.nodes:
                 if node.name == op.node:
                     node.status = "error"
             return {"type": "node.status", "node": op.node, "status": "error"}
         transition(sb, S.ERROR)
+        if teardown:
+            sb.cleanup_blocked = True
+            log.error("Operator cleanup required: sandbox=%s job=%s", sandbox_id, job_id)
         if cleaned:
             sb.needs_cleanup = False
+            sb.cleanup_blocked = False
             sb.runtime_state = None
         for node in sb.nodes:
             node.status = "error"
@@ -189,13 +213,15 @@ def execute_lab_job(job_id: str) -> None:
         claimed = _claim(uid, sandbox_id)
         if claimed is None:
             return
-        sb, scenario, op, resumed = claimed
+        sb, scenario, op, resumed, exhausted = claimed
         engine = None
         sid = str(sandbox_id)
         try:
-            if op.attempts > MAX_ATTEMPTS:
+            if exhausted:
                 raise RuntimeError("Lifecycle retry budget exhausted")
-            engine = build_engine()
+            no_runtime = op.action == "destroy" and not (sb.needs_cleanup or sb.runtime_state)
+            if not no_runtime:
+                engine = build_engine()
             state = _perform(engine, sb, scenario, op, resumed)
         except Exception:
             log.exception("Lifecycle operation %s failed", job_id)
@@ -216,14 +242,23 @@ def execute_lab_job(job_id: str) -> None:
 
 @celery_app.task(ignore_result=True)
 def recover_lab_jobs() -> int:
-    cutoff = utcnow() - RECOVER_AFTER
+    now = utcnow()
+    cutoff = now - RECOVER_AFTER
     with sync_session() as db:
         jobs = db.scalars(
             select(LabOperation.id)
             .where(
                 or_(
                     LabOperation.status == "queued",
-                    (LabOperation.status == "running") & (LabOperation.updated_at <= cutoff),
+                    and_(
+                        LabOperation.status == "running",
+                        or_(
+                            LabOperation.retry_at <= now,
+                            and_(
+                                LabOperation.retry_at.is_(None), LabOperation.updated_at <= cutoff
+                            ),
+                        ),
+                    ),
                 )
             )
             .order_by(LabOperation.updated_at)

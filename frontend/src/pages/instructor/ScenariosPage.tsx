@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { api } from "../../api/client";
-import { qk, useAssignments, useAssignmentStudents, useScenarios } from "../../api/hooks";
+import { api, ApiError } from "../../api/client";
+import { loadScenarioRevision, qk, useAssignments, useAssignmentStudents, useScenarios } from "../../api/hooks";
 import type { ScenarioSummary } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 
@@ -13,13 +13,17 @@ export default function ScenariosPage() {
   const [assigning, setAssigning] = useState<ScenarioSummary | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: qk.scenarios });
   const write = useMutation({
-    mutationFn: (action: { scenario: ScenarioSummary; op: "publish" | "delete" }) =>
-      action.op === "delete"
-        ? api(`/scenarios/${action.scenario.id}`, { method: "DELETE" })
-        : api(`/scenarios/${action.scenario.id}`, {
-            method: "PUT",
-            body: { version: action.scenario.version, is_published: !action.scenario.is_published },
-          }),
+    mutationFn: async (action: { scenario: ScenarioSummary; op: "publish" | "delete" }) => {
+      const { etag, scenario } = await loadScenarioRevision(action.scenario.id);
+      if (scenario.version !== action.scenario.version) {
+        throw new ApiError(412, "Scenario đã thay đổi. Kiểm tra lại trạng thái trước khi tiếp tục.");
+      }
+      const path = `/scenarios/${scenario.id}`;
+      return action.op === "delete"
+        ? api(path, { method: "DELETE", ifMatch: etag })
+        : api(path, { method: "PATCH", ifMatch: etag, body: { is_published: !scenario.is_published } });
+    },
+    onError: refresh,
     onSuccess: refresh,
   });
   const upload = useMutation({

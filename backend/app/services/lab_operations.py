@@ -4,6 +4,7 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import or_, select
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.base import utcnow
 from app.models import LabOperation, Sandbox, SandboxStatus
@@ -28,7 +29,7 @@ def reserves_runtime():
     )
 
 
-def pending_for(sandbox_id: uuid.UUID):
+def pending_for(sandbox_id: uuid.UUID | ColumnElement[uuid.UUID]):
     return select(LabOperation).where(
         LabOperation.sandbox_id == sandbox_id, LabOperation.status.in_(BUSY)
     )

@@ -78,6 +78,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["ETag", "Location"],
     )
     app.include_router(api_router, prefix=settings.api_prefix)
     app.include_router(ws_router)

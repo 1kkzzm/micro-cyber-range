@@ -57,6 +57,8 @@ class SystemStats(BaseModel):
     mem_available_mb: int
     load_avg: list[float]  # 1, 5, 15 phút
     active_sandboxes: int
+    reserved_sandboxes: int
+    blocked_sandbox_cleanups: int
     containers: int | None
     containers_running: int | None
     bridges: int | None
