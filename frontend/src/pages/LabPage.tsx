@@ -116,6 +116,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         {topo.isError && <ApiErrorBox error={topo.error} />}
         {graph && (
           <TopologyGraph graph={graph} statusOverrides={sync.statuses} onSelectNode={setSelected}
+            viewportKey={sync.destroyed ? "destroyed" : sync.provision.phase}
             layoutKey={user?.id && graph.layout_key ? `${user.id}:${graph.layout_key}` : undefined} />
         )}
 

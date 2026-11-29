@@ -2,6 +2,8 @@
 
 ## Hợp đồng và quyết định
 
+Bản thiết kế để giảng viên duyệt (B1): [ERD](06-database.md), [OpenAPI JSON](api/openapi.json), [OpenAPI YAML](api/openapi.yaml), sơ đồ lớp và trình tự bên dưới.
+
 | Phần | Thiết kế | Lý do |
 |---|---|---|
 | Topology | Dùng chung schema; lỗi route và RAM chặn lưu; router ít interface chỉ cảnh báo; kiểm asset khi có đường dẫn bundle. | Preview hoạt động khi chưa upload file. Provision dùng cùng cách tính RAM với Docker, bao gồm phần VM. |
@@ -10,22 +12,68 @@
 | Bundle | Hạn 5 MiB nén, 10 MiB giải nén và 128 mục. API ghi vào volume riêng; worker mount volume đó chỉ đọc. | Không cấp quyền ghi vào các fixture git. Worker đọc bundle đã kiểm, không đọc thư mục staging. |
 | Job | PostgreSQL lưu thao tác cùng transaction với sandbox, Celery chở ID. Worker đối soát job bị mất, khóa từng sandbox; khóa dọn orphan riêng. | Chống vượt quota, ghi đồng thời hoặc phát event trước commit. Redis có thể mất message mà DB vẫn biết ý định thao tác. |
 | Node | Giữ container để giữ file, dựng lại veth/IP/static route. Veth Linux dùng MAC cục bộ ổn định theo interface. | Router restart đổi PID/netns; MAC giữ ổn định để láng giềng dùng tiếp ARP cache. |
-| Graph | Graph REST là snapshot; WS cập nhật trạng thái. Layout lưu theo user, scenario và revision. | Refetch không đổi vị trí kéo thả, reconnect lấy được trạng thái đã commit. |
+| Graph | Graph REST là snapshot; WS cập nhật trạng thái. Layout lưu theo user, scenario và revision. Gọi `cy.resize()` khi banner đổi pha. | Refetch giữ layout kéo thả; resize cập nhật tọa độ chuột khi canvas dịch chuyển mà không chạy lại auto layout. |
+
+```mermaid
+classDiagram
+    class Scenario {
+        topology_yaml
+        assets_dir
+        version
+        is_published
+    }
+    class Assignment {
+        student_id
+        due_at
+    }
+    class Sandbox {
+        status
+        scenario_version
+        runtime_state
+        expires_at
+        needs_cleanup
+        cleanup_blocked
+    }
+    class SandboxNode {
+        name
+        status
+        student_access
+    }
+    class LabOperation {
+        action
+        node
+        status
+        retry_at
+    }
+    class Orchestrator {
+        provision()
+        node_action()
+        teardown()
+    }
+    Scenario "1" -- "0..*" Assignment
+    Scenario "1" -- "0..*" Sandbox
+    Sandbox "1" *-- "1..*" SandboxNode
+    Sandbox "1" *-- "0..*" LabOperation
+    LabOperation ..> Orchestrator : executed by worker
+```
 
 ```mermaid
 sequenceDiagram
     participant U as Sinh viên
     participant A as API
     participant D as PostgreSQL
+    participant Q as Redis broker
     participant W as Celery
     participant R as Orchestrator
     U->>A: POST /sandboxes
     A->>D: Lock quota; lưu sandbox + nodes + operation
-    A-->>U: 202 Pending
+    A->>Q: Sau commit, gửi ID của operation
+    A-->>U: 202 Accepted, Location của operation
+    Q->>W: ID của operation
     W->>D: Nhận operation, lock sandbox
     W->>R: Dựng routing lab
     R-->>W: Snapshot runtime
-    W->>D: Commit RUNNING và thông tin node
+    W->>D: Commit RUNNING, thông tin node và kết quả operation
     W-->>U: provision.done qua WebSocket
 ```
 
@@ -38,7 +86,16 @@ Stop giữ slot và TTL, reset dựng lại config ban đầu mà không kéo d�
 - Seed demo là tùy chọn: `CR_SEED_DEMO=1 ./setup.sh`. Trong hệ thống đã chạy, dùng `docker compose exec -T api python /srv/scripts/seed.py`. Seed tạo hai bài routing mẫu (static và OSPF); mật khẩu ngẫu nhiên chỉ in khi tạo tài khoản lần đầu.
 - Bắt đầu với `topologies/examples/3-node-ping.yaml`. Công bố và giao bài, đăng nhập student, mở lab, thử ping xuyên router, rồi đóng lab.
 - Với OSPF, nén **nội dung bên trong** `topologies/examples/ospf-routing` thành ZIP để file `topology.yaml` nằm ở gốc và các config ở `configs/`. Mở lab, kiểm cả hai router qua `show ip ospf neighbor`, route đã vào kernel, rồi ping hai chiều. Xác minh lại sau restart; hội tụ lại có thể mất vài chu kỳ hello.
-- Test netns/ARP trên Linux: `make test-privileged` có ca restart router với ARP cache đã được làm nóng.
+- Chạy `make test-privileged` trên Linux với image host/router đã build. Ca static làm nóng ARP cache trước khi restart. Để kiểm FRR: dùng lab hai router, mỗi router có một LAN riêng và chung một mạng transit. Lần lượt chạy OSPF, eBGP với chính sách nhập/xuất chỉ cho phép LAN của hai peer, và RIPv2 với interface LAN ở chế độ passive. Với mỗi lần, kiểm `net.ipv4.ip_forward=1`, `net.ipv4.conf.eth2.rp_filter=2`, route đúng giao thức và next hop trong kernel, và ping hai chiều giữa hai host. OSPF kiểm thêm `Full` trước và sau restart.
 - Giữ volume `scenario-bundles` cùng bản backup PostgreSQL để các scenario import vẫn đọc được config. Bundle chưa còn tham chiếu được giữ lại để dọn thủ công sau thời gian lưu trữ.
 
-Smoke FRR chạy BGP và RIP giữa hai router lab: cả hai route vào kernel và ping hai chiều. Bài BGP mở rộng không nằm trong mốc này.
+Lab OSPF độc lập xác minh phần định tuyến của B4. Scenario 2 gồm IDS vẫn cần giảng viên chốt cấu hình và tiêu chí nghiệm thu riêng. Bài BGP mở rộng (B15) là tùy chọn.
+
+Tham chiếu thiết kế: [RFC 9110: If-Match và 202](https://www.rfc-editor.org/rfc/rfc9110.html), [RFC 6585: 428](https://www.rfc-editor.org/rfc/rfc6585.html), [PostgreSQL 17: locks theo hàng](https://www.postgresql.org/docs/17/explicit-locking.html), [Linux: IP sysctls](https://docs.kernel.org/networking/ip-sysctl.html), [Cytoscape.js: resize](https://js.cytoscape.org/#cy.resize) và tài liệu FRR 10.2 về [OSPF](https://docs.frrouting.org/en/stable-10.2/ospfd.html), [BGP](https://docs.frrouting.org/en/stable-10.2/bgp.html) và [RIP](https://docs.frrouting.org/en/stable-10.2/ripd.html).
+
+## Bằng chứng nghiệm thu
+
+- Linux VM: 80 test orchestrator của repo và 3 ca kiểm FRR tạm thời pass. Chrome với PostgreSQL, Redis, Celery và Docker thật: instructor validate, preview, lưu, công bố và giao bài; student dựng lab, kéo và khôi phục layout sau reload, restart node; instructor stop, start, reset và destroy.
+- Frontend: 51 test, lint và production build pass. OpenAPI 3.1 xuất lại khớp hai file đã lưu (39 paths, 49 operations).
+- Backend: 196 pass; 7 ca fail cũng tái hiện trên `main` tại `a943189` (fixture/catalog Role D và desktop/terminal trên macOS). Ruff pass toàn bộ file Python của Role B; lint/format toàn repo vẫn có lỗi sẵn ở ba file Role D.
+- Compose config hợp lệ. Chưa nghiệm thu cả stack bằng Compose trên Ubuntu; smoke Chrome dùng các thành phần thật chạy riêng trên macOS và Docker Linux VM.

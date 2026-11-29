@@ -1,5 +1,5 @@
 import cytoscape, { type Core } from "cytoscape";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { TopologyGraph as Graph } from "../../api/types";
 import { STATUS_COLOR, toElements } from "./graphStyle";
 
@@ -10,12 +10,13 @@ interface Props {
   onSelectNode?: (id: string | null) => void;
   height?: number;
   layoutKey?: string;
+  viewportKey?: string;
 }
 
 const autoLayout = { name: "cose", animate: false, padding: 30, nodeRepulsion: () => 9000 };
 
 export default function TopologyGraph({
-  graph, statusOverrides, onSelectNode, height = 520, layoutKey,
+  graph, statusOverrides, onSelectNode, height = 520, layoutKey, viewportKey,
 }: Props) {
   const structure = JSON.stringify(toElements(
     graph.nodes.map((node) => ({ ...node, status: "unknown" })),
@@ -27,6 +28,11 @@ export default function TopologyGraph({
   useEffect(() => {
     selectRef.current = onSelectNode;
   }, [onSelectNode]);
+
+  // The renderer caches the container's position even when its size stays the same.
+  useLayoutEffect(() => {
+    cy.current?.resize();
+  }, [viewportKey]);
 
   // Khởi tạo / dựng lại khi cấu trúc graph đổi
   useEffect(() => {
