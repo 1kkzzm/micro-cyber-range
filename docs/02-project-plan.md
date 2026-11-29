@@ -46,7 +46,7 @@ Việc chung (`shared`): môi trường dev, coverage ≥ 70%, checkpoint, báo 
 |---|---|---|---|
 | A | | | |
 | B | | | |
-| C | | | |
+| C | | | [@tranphat246](https://github.com/tranphat246) |
 | D | | | |
 
 **Backup** (review mọi PR của nhau, tiếp quản khi vắng): A ↔ D (mạng/bảo mật), B ↔ C (backend/realtime).

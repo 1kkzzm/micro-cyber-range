@@ -62,6 +62,7 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config -q
+          docker compose --profile gui config -q
       - name: Build service images
         run: docker compose build api web
       - name: Build node images

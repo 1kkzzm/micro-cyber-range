@@ -1,0 +1,31 @@
+name: VPN image
+
+on:
+  pull_request:
+    paths:
+      - 'images/vpn/**'
+      - 'images/build-all.sh'
+      - 'scripts/check_vpn_image.sh'
+      - 'deploy/security/seccomp/node.json'
+      - '.github/workflows/vpn-image.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'images/vpn/**'
+      - 'images/build-all.sh'
+      - 'scripts/check_vpn_image.sh'
+      - 'deploy/security/seccomp/node.json'
+      - '.github/workflows/vpn-image.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  vpn:
+    name: VPN image namespace smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n scripts/check_vpn_image.sh
+      - run: bash images/build-all.sh vpn
+      - run: bash scripts/check_vpn_image.sh
