@@ -1,6 +1,6 @@
 import { Flag, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useChallenges, useSubmitFlag, useTopology } from "../api/hooks";
 import type { SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
@@ -18,22 +18,34 @@ import AttackPanel from "./instructor/AttackPanel";
  */
 export default function LabPage() {
   const { sandboxId = "" } = useParams();
+  // Tách key theo sandboxId để tự reset selected, terminal tabs và trạng thái khi đổi sandbox.
+  return <LabWorkspace key={sandboxId} sandboxId={sandboxId} />;
+}
+
+function LabWorkspace({ sandboxId }: { sandboxId: string }) {
+  const navigate = useNavigate();
   const user = useAuth((s) => s.user);
   const isStaff = user?.role !== "student";
   const topo = useTopology(sandboxId);
   const graph = topo.data ?? (import.meta.env.DEV && topo.isError ? MOCK_GRAPH : undefined);
 
   const [selected, setSelected] = useState<string | null>(null);
-  const [terminals, setTerminals] = useState<string[]>([]);
-  const [activeTerm, setActiveTerm] = useState<string | null>(null);
+  const [termTabs, setTermTabs] = useState<{ tabs: string[]; active: string | null }>({
+    tabs: [],
+    active: null,
+  });
   const [statuses, setStatuses] = useState<Record<string, string>>({});
   const [log, setLog] = useState<SandboxEvent[]>([]);
+
+  const onAuthExpired = useCallback(() => {
+    void navigate("/login");
+  }, [navigate]);
 
   const onEvent = useCallback((e: SandboxEvent) => {
     if (e.type === "node.status") setStatuses((s) => ({ ...s, [e.node]: e.status }));
     setLog((l) => [e, ...l].slice(0, 100));
   }, []);
-  useSandboxEvents(sandboxId, onEvent);
+  useSandboxEvents(sandboxId, onEvent, { onAuthExpired });
 
   const selectedNode = useMemo(
     () => graph?.nodes.find((n) => n.id === selected) ?? null,
@@ -41,9 +53,24 @@ export default function LabPage() {
   );
 
   const openShell = (node: string) => {
-    setTerminals((t) => (t.includes(node) ? t : [...t, node]));
-    setActiveTerm(node);
+    setTermTabs((s) => ({
+      tabs: s.tabs.includes(node) ? s.tabs : [...s.tabs, node],
+      active: node,
+    }));
   };
+
+  const closeShell = (node: string) => {
+    setTermTabs((s) => {
+      const idx = s.tabs.indexOf(node);
+      if (idx === -1) return s;
+      const tabs = s.tabs.filter((x) => x !== node);
+      const active =
+        s.active === node ? (tabs[idx] ?? tabs[tabs.length - 1] ?? null) : s.active;
+      return { tabs, active };
+    });
+  };
+
+  const { tabs: terminals, active: activeTerm } = termTabs;
 
   return (
     <div className="grid h-full grid-cols-[1fr_360px] gap-4">
@@ -57,20 +84,38 @@ export default function LabPage() {
           <div className="card flex min-h-[360px] flex-col p-2">
             <div className="flex gap-1 border-b border-slate-800 pb-1">
               {terminals.map((t) => (
-                <button key={t} onClick={() => setActiveTerm(t)}
-                  className={`btn ${activeTerm === t ? "bg-slate-800" : "text-slate-400"}`}>
-                  {t}
-                  <X size={12} onClick={(e) => {
-                    e.stopPropagation();
-                    setTerminals((all) => all.filter((x) => x !== t));
-                  }} />
-                </button>
+                <div
+                  key={t}
+                  className={`btn ${activeTerm === t ? "bg-slate-800" : "text-slate-400"}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setTermTabs((s) => ({ ...s, active: t }))}
+                    className="cursor-pointer"
+                  >
+                    {t}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Đóng terminal ${t}`}
+                    onClick={() => closeShell(t)}
+                    className="rounded p-0.5 hover:bg-slate-700"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
               ))}
             </div>
             {/* Giữ mọi terminal mounted để không mất phiên khi đổi tab */}
             {terminals.map((t) => (
               <div key={t} className={t === activeTerm ? "flex-1" : "hidden"}>
-                <WebTerminal sandboxId={sandboxId} node={t} />
+                <WebTerminal
+                  sandboxId={sandboxId}
+                  node={t}
+                  active={t === activeTerm}
+                  nodeStatus={statuses[t]}
+                  onAuthExpired={onAuthExpired}
+                />
               </div>
             ))}
           </div>
