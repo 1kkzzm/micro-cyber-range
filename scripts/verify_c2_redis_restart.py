@@ -251,7 +251,11 @@ def main():
     del services["api"]["image"]  # Compose tạo image theo project và dọn bằng --rmi local.
     # Bảo đảm tên Compose resources thuộc đúng project tạm.
     spec["volumes"] = {"pgdata": {"name": f"{project}_pgdata"}}
-    spec["networks"] = {"default": {"name": f"{project}_default"}}
+    spec["networks"] = {
+        name: {**network, "name": f"{project}_{name}"}
+        for name, network in spec["networks"].items()
+        if any(name in service.get("networks", {}) for service in spec["services"].values())
+    }
     with TemporaryDirectory(prefix="mcr-c2-") as directory:
         config = Path(directory) / "compose.json"
         config.write_text(json.dumps(spec), encoding="utf-8")
