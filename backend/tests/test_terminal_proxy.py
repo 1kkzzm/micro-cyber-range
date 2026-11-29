@@ -467,6 +467,7 @@ def test_resolve_console_defaults_and_valid_nodes():
         "    kind: router\n"
         "    image: cyberrange/router:latest\n"
         "    console: { type: shell, shell: /usr/bin/vtysh }\n"
+        "    interfaces: [{name: eth1, network: n1}, {name: eth2, network: n2}]\n"
         "  - name: vm1\n"
         "    kind: vm\n"
         "    image: cyberrange/vm:latest\n"
@@ -479,6 +480,9 @@ def test_resolve_console_defaults_and_valid_nodes():
         "    kind: desktop\n"
         "    image: cyberrange/desktop:latest\n"
         "    console: { type: vnc }\n"
+    ).replace(
+        "networks: []",
+        "networks: [{name: n1, subnet: 10.0.0.0/24}, {name: n2, subnet: 10.0.1.0/24}]",
     )
     assert resolve_console(yaml_text, "h1") == ("/bin/bash", "1000:1000")
     assert resolve_console(yaml_text, "r1") == ("/usr/bin/vtysh", None)

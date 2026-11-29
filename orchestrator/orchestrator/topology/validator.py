@@ -177,9 +177,9 @@ def _rule_resource_budget(topo: Topology) -> list[str]:
     return errors
 
 
-def topology_warnings(topo: Topology) -> list[str]:
+def _rule_router_interfaces(topo: Topology) -> list[str]:
     return [
-        f"{node.name}: router có dưới 2 interface"
+        f"{node.name}: router phải có ít nhất 2 interface"
         for node in topo.nodes
         if node.kind == NodeKind.ROUTER and len(node.interfaces) < 2
     ]
@@ -210,6 +210,7 @@ RULES: list[Rule] = [
     _rule_ids,
     _rule_vm_nodes,
     _rule_routes_reachable,
+    _rule_router_interfaces,
     _rule_resource_budget,
 ]
 

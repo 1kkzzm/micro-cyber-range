@@ -20,7 +20,6 @@ from app.services import audit, scenario_bundle
 from orchestrator.exceptions import TopologyValidationError
 from orchestrator.topology import parse_topology
 from orchestrator.topology.schema import Topology
-from orchestrator.topology.validator import topology_warnings
 
 
 def validate_yaml(text: str) -> ValidationResult:
@@ -30,7 +29,6 @@ def validate_yaml(text: str) -> ValidationResult:
         return ValidationResult(valid=False, errors=exc.errors)
     return ValidationResult(
         valid=True,
-        warnings=topology_warnings(topo),
         node_count=len(topo.nodes),
         network_count=len(topo.networks),
     )

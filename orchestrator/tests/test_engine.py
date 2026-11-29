@@ -133,12 +133,16 @@ WITH_EXEC = """
 apiVersion: cyberrange.io/v1
 kind: Lab
 metadata: {name: t1, title: T}
-networks: [{name: n1, subnet: 10.0.0.0/24}]
+networks:
+  - {name: n1, subnet: 10.0.0.0/24}
+  - {name: n2, subnet: 10.0.1.0/24}
 nodes:
   - name: r1
     kind: router
     image: x
-    interfaces: [{name: eth1, network: n1, ip: 10.0.0.1/24}]
+    interfaces:
+      - {name: eth1, network: n1, ip: 10.0.0.1/24}
+      - {name: eth2, network: n2, ip: 10.0.1.1/24}
     exec: ["echo one", "echo two"]
   - name: h1
     kind: host
