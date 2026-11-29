@@ -78,9 +78,14 @@ function longBackoffMs(attempt: number): number {
   return Math.min(30_000, 5_000 * 2 ** attempt);
 }
 
+export async function wsTicket(): Promise<string> {
+  const { ticket } = await api<{ ticket: string }>("/auth/ws-ticket", { method: "POST" });
+  return ticket;
+}
+
 /** Lấy vé 1 lần rồi dựng URL WebSocket cùng origin (nginx/vite proxy /ws). */
 export async function wsUrl(path: string): Promise<string> {
-  const { ticket } = await api<{ ticket: string }>("/auth/ws-ticket", { method: "POST" });
+  const ticket = await wsTicket();
   const proto = location.protocol === "https:" ? "wss" : "ws";
   return `${proto}://${location.host}${path}?ticket=${encodeURIComponent(ticket)}`;
 }
