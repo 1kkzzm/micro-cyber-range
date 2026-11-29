@@ -1259,7 +1259,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/FlagSubmit'
+              $ref: '#/components/schemas/GradeRequest'
       responses:
         '200':
           description: Successful Response
@@ -1643,6 +1643,15 @@ components:
       - challenge_key
       - flag
       title: FlagSubmit
+    GradeRequest:
+      properties:
+        challenge_key:
+          type: string
+          title: Challenge Key
+      type: object
+      required:
+      - challenge_key
+      title: GradeRequest
     GraphEdge:
       properties:
         id:

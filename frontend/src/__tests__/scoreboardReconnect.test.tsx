@@ -1,0 +1,33 @@
+import { act, render } from "@testing-library/react";
+import ScoreboardPage from "../pages/ScoreboardPage";
+
+const refetch = vi.hoisted(() => vi.fn());
+vi.mock("../api/hooks", () => ({ useScoreboard: () => ({ refetch }) }));
+vi.mock("../api/client", () => ({ api: async () => ({ ticket: "fixture" }) }));
+
+it("refreshes the scoreboard after reconnecting without waiting for another award", async () => {
+  vi.useFakeTimers();
+  const sockets: Socket[] = [];
+  class Socket {
+    onopen?: () => void;
+    onclose?: () => void;
+    constructor() { sockets.push(this); }
+    close() { this.onclose?.(); }
+  }
+  vi.stubGlobal("WebSocket", Socket);
+  const view = render(<ScoreboardPage />);
+  try {
+    await act(async () => {});
+    sockets[0].onopen?.();
+    expect(refetch).toHaveBeenCalledTimes(1);
+    sockets[0].close();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(sockets).toHaveLength(2);
+    sockets[1].onopen?.();
+    expect(refetch).toHaveBeenCalledTimes(2);
+  } finally {
+    view.unmount();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

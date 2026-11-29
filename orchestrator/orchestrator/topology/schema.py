@@ -226,6 +226,7 @@ class CheckKind(StrEnum):
     PORT_CLOSED = "port_closed"
     COMMAND = "command"  # exec trên node, so exit code / regex
     FILE_CONTAINS = "file_contains"
+    ATTACK_BLOCKED = "attack_blocked"  # D15: chay probe tan cong, dat khi bi chan (vd: 403) va output KHONG chua flag
 
 
 class CheckSpec(StrictModel):
@@ -239,6 +240,7 @@ class CheckSpec(StrictModel):
     path: str | None = None
     expect_regex: str | None = None
     expect_exit_code: int | None = 0
+    forbidden_regex: str | None = None  # D15: output chua pattern nay -> check FAIL (vd: CR\\{)
 
 
 class Challenge(StrictModel):
@@ -249,6 +251,7 @@ class Challenge(StrictModel):
     type: Literal["flag", "check"]
     flag: FlagChallenge | None = None
     check: CheckSpec | None = None
+    hidden_checks: list[CheckSpec] = Field(default_factory=list)
     hints: list[str] = []
 
 

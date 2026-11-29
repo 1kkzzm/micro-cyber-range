@@ -794,6 +794,11 @@ export interface components {
             /** Flag */
             flag: string;
         };
+        /** GradeRequest */
+        GradeRequest: {
+            /** Challenge Key */
+            challenge_key: string;
+        };
         /** GraphEdge */
         GraphEdge: {
             /** Id */
@@ -2544,7 +2549,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FlagSubmit"];
+                "application/json": components["schemas"]["GradeRequest"];
             };
         };
         responses: {

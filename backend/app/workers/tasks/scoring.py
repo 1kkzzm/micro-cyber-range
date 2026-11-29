@@ -1,24 +1,122 @@
-"""Service state checker (Step 8): chạy CheckSpec định kỳ cho mọi sandbox RUNNING."""
+"""Periodic defensive checks on nodes belonging to a running sandbox."""
 
-from __future__ import annotations
+import time
+import uuid
 
+from docker.errors import DockerException
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+
+from app.db.session import sync_session
+from app.models import (
+    Award,
+    AwardSource,
+    Challenge,
+    ChallengeType,
+    CheckResult,
+    Sandbox,
+    SandboxStatus,
+)
+from app.services import checks, event_bus
 from app.workers.celery_app import celery_app
+from orchestrator.runtime import DockerRuntime
+from orchestrator.topology.schema import CheckSpec
 
 
 @celery_app.task
 def run_checks_all() -> int:
-    # TODO(SEC): SELECT id FROM sandboxes WHERE status='running' -> run_checks.delay(id) mỗi cái.
-    #   Dùng Redis lock "checks:<sid>" (SET NX EX 30) để không chạy chồng.
-    raise NotImplementedError
+    with sync_session() as db:
+        ids = db.scalars(select(Sandbox.id).where(Sandbox.status == SandboxStatus.RUNNING)).all()
+    for sid in ids:
+        run_checks.delay(str(sid))
+    return len(ids)
 
 
 @celery_app.task
 def run_checks(sandbox_id: str) -> list[dict]:
-    # TODO(SEC) [Step 8]:
-    #   for ch in challenges(type=check) chưa có Award:
-    #       plan = checks.plan_check(CheckSpec(**ch.spec["check"]))
-    #       res  = runtime.exec(container(plan.node), ["sh", "-c", plan.command], timeout=5)
-    #       passed = checks.evaluate(plan, res.exit_code, res.output)
-    #       lưu CheckResult; nếu passed -> award (source=CHECK) -> publish score.updated
-    #   publish {"type": "check.result", "challenge": key, "passed": ...} lên sandbox channel
-    raise NotImplementedError
+    events = []
+    score_event = None
+    with sync_session() as db:
+        sandbox = db.scalar(
+            select(Sandbox)
+            .where(Sandbox.id == uuid.UUID(sandbox_id), Sandbox.status == SandboxStatus.RUNNING)
+            .with_for_update(skip_locked=True)
+        )
+        if sandbox is None:
+            return []
+        solved = select(Award.challenge_id).where(Award.sandbox_id == sandbox.id)
+        pending = db.scalars(
+            select(Challenge).where(
+                Challenge.scenario_id == sandbox.scenario_id,
+                Challenge.type == ChallengeType.CHECK,
+                Challenge.id.not_in(solved),
+            )
+        ).all()
+        if not pending:
+            return []
+        nodes = {node.name: node.container_name for node in sandbox.nodes if node.container_name}
+        runtime = DockerRuntime()
+        try:
+            for challenge in pending:
+                start = time.monotonic()
+                for spec in [challenge.spec["check"], *challenge.spec.get("hidden_checks", [])]:
+                    plan = checks.plan_check(CheckSpec.model_validate(spec))
+                    passed = False
+                    if plan.node not in nodes:
+                        detail = "Node chưa sẵn sàng"
+                        break
+                    try:
+                        result = runtime.exec(
+                            runtime.get(nodes[plan.node]), plan.command, timeout=5
+                        )
+                        passed = checks.evaluate(plan, result.exit_code, result.output)
+                        detail = "Đạt" if passed else "Chưa đạt"
+                    except DockerException:
+                        detail = "Không thể thực hiện check trên node"
+                    if not passed:
+                        break
+                db.add(
+                    CheckResult(
+                        sandbox_id=sandbox.id,
+                        challenge_id=challenge.id,
+                        passed=passed,
+                        detail=detail,
+                        duration_ms=int((time.monotonic() - start) * 1000),
+                    )
+                )
+                if passed:
+                    db.execute(
+                        insert(Award)
+                        .values(
+                            sandbox_id=sandbox.id,
+                            user_id=sandbox.owner_id,
+                            challenge_id=challenge.id,
+                            source=AwardSource.CHECK,
+                            points=challenge.points,
+                        )
+                        .on_conflict_do_nothing(index_elements=["sandbox_id", "challenge_id"])
+                    )
+                events.append(
+                    {"type": "check.result", "challenge": challenge.key, "passed": passed}
+                )
+        finally:
+            runtime.client.close()
+        if any(event["passed"] for event in events):
+            total = db.scalar(
+                select(func.sum(Award.points))
+                .join(Sandbox)
+                .where(
+                    Sandbox.scenario_id == sandbox.scenario_id, Award.user_id == sandbox.owner_id
+                )
+            )
+            score_event = {
+                "type": "score.updated",
+                "scenario_id": str(sandbox.scenario_id),
+                "user_id": str(sandbox.owner_id),
+                "score": total,
+            }
+    if score_event:
+        event_bus.publish_sync(event_bus.SCOREBOARD_CHANNEL, score_event)
+    for event in events:
+        event_bus.publish_sync(event_bus.sandbox_channel(sandbox_id), event)
+    return events

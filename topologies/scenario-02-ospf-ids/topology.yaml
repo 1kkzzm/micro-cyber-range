@@ -41,7 +41,7 @@ nodes:
       - { name: eth3, network: p2p-r1-r3, ip: 10.0.13.1/30 }
     files:
       - { src: configs/r1/frr.conf, dst: /etc/frr/frr.conf }
-    exec: ["/usr/lib/frr/frrinit.sh restart"]
+    exec: ["vtysh -f /etc/frr/frr.conf"]
     console: { type: shell, shell: /usr/bin/vtysh }
 
   - name: r2
@@ -52,7 +52,7 @@ nodes:
       - { name: eth2, network: p2p-r2-r3, ip: 10.0.23.1/30 }
     files:
       - { src: configs/r2/frr.conf, dst: /etc/frr/frr.conf }
-    exec: ["/usr/lib/frr/frrinit.sh restart"]
+    exec: ["vtysh -f /etc/frr/frr.conf"]
     console: { type: shell, shell: /usr/bin/vtysh }
 
   - name: r3
@@ -64,7 +64,7 @@ nodes:
       - { name: eth3, network: lan-b, ip: 10.20.2.1/24 }
     files:
       - { src: configs/r3/frr.conf, dst: /etc/frr/frr.conf }
-    exec: ["/usr/lib/frr/frrinit.sh restart"]
+    exec: ["vtysh -f /etc/frr/frr.conf"]
     console: { type: shell, shell: /bin/bash }
 
   - name: h1
@@ -155,6 +155,9 @@ challenges:
     points: 200
     type: check
     check: { kind: port_closed, from: attacker, target: 10.20.2.10, port: 22 }
+
+    hidden_checks:
+      - { kind: port_open, from: h1, target: 10.20.2.10, port: 22 }
 
   - key: srv1-flag
     title: "Flag trên srv1"

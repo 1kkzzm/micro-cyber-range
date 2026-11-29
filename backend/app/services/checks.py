@@ -2,13 +2,18 @@
 
 Check luôn chạy TỪ BÊN TRONG sandbox (docker exec vào node `from`/`node`), nên
 kiểm tra đúng góc nhìn mạng của học viên và không cần route từ host vào sandbox.
+
+D15: kind `attack_blocked` chạy 1 lệnh probe tấn công trên node attacker và chỉ
+đạt khi (a) exit code / regex chặn khớp (vd: HTTP 403) VÀ (b) output KHÔNG chứa
+`forbidden_regex` (vd: flag `CR{...}` bị rò). `forbidden_regex` cũng áp dụng
+cho mọi kind khác nếu được khai báo.
 """
 
 from __future__ import annotations
 
 import re
 import shlex
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from orchestrator.topology.schema import CheckKind, CheckSpec
 
@@ -19,37 +24,64 @@ class CheckPlan:
     command: str  # lệnh shell
     expect_exit: int | None
     expect_regex: str | None
+    forbidden_regex: str | None = None
 
 
 def plan_check(spec: CheckSpec) -> CheckPlan:
     match spec.kind:
-        case CheckKind.PING:
-            return CheckPlan(
-                node=_req(spec.source, "from"),
-                command=f"ping -c 2 -W 1 {shlex.quote(_req(spec.target, 'target'))}",
-                expect_exit=0,
-                expect_regex=None,
+        case CheckKind.PING | CheckKind.PING_BLOCKED:
+            target = _target(spec.target)
+            plan = CheckPlan(
+                _req(spec.source, "from"),
+                f"ping -c 2 -W 1 {target}",
+                0 if spec.kind == CheckKind.PING else 1,
+                None,
             )
-        case CheckKind.PING_BLOCKED:
-            # TODO(SEC): như PING nhưng expect_exit=1 (không có reply)
-            raise NotImplementedError
         case CheckKind.PORT_OPEN | CheckKind.PORT_CLOSED:
-            # TODO(SEC): `nc -z -w 2 <target> <port>` (thêm -u nếu udp);
-            #   PORT_OPEN expect 0, PORT_CLOSED expect != 0 -> dùng expect_exit=None + logic riêng
-            raise NotImplementedError
+            if spec.port is None:
+                raise ValueError("check thiếu port")
+            udp = "-u " if spec.protocol == "udp" else ""
+            plan = CheckPlan(
+                _req(spec.source, "from"),
+                f"nc {udp}-z -w 2 {_target(spec.target)} {spec.port}",
+                0 if spec.kind == CheckKind.PORT_OPEN else 1,
+                None,
+            )
         case CheckKind.COMMAND:
-            # TODO(SEC): node=spec.node, command=spec.command, expect theo spec
-            raise NotImplementedError
+            plan = CheckPlan(
+                _req(spec.node, "node"),
+                _req(spec.command, "command"),
+                spec.expect_exit_code,
+                spec.expect_regex,
+            )
+        case CheckKind.ATTACK_BLOCKED:
+            # Probe tấn công chạy trên node attacker; đạt khi bị chặn và không rò flag.
+            plan = CheckPlan(
+                spec.node or _req(spec.source, "from"),
+                _req(spec.command, "command"),
+                spec.expect_exit_code,
+                spec.expect_regex,
+            )
         case CheckKind.FILE_CONTAINS:
-            # TODO(SEC): `cat <path>` + expect_regex
-            raise NotImplementedError
-    raise ValueError(f"CheckKind không hỗ trợ: {spec.kind}")
+            plan = CheckPlan(
+                _req(spec.node, "node"),
+                f"cat -- {shlex.quote(_req(spec.path, 'path'))}",
+                0,
+                _req(spec.expect_regex, "expect_regex"),
+            )
+        case _:
+            raise ValueError(f"CheckKind không hỗ trợ: {spec.kind}")
+    if spec.forbidden_regex:
+        plan = replace(plan, forbidden_regex=spec.forbidden_regex)
+    return plan
 
 
 def evaluate(plan: CheckPlan, exit_code: int, output: str) -> bool:
     if plan.expect_exit is not None and exit_code != plan.expect_exit:
         return False
     if plan.expect_regex is not None and not re.search(plan.expect_regex, output.strip()):
+        return False
+    if plan.forbidden_regex is not None and re.search(plan.forbidden_regex, output):
         return False
     return True
 
@@ -58,3 +90,10 @@ def _req(v: str | None, field: str) -> str:
     if not v:
         raise ValueError(f"check thiếu trường '{field}'")
     return v
+
+
+def _target(value: str | None) -> str:
+    target = _req(value, "target")
+    if target.startswith("-"):
+        raise ValueError("target không hợp lệ")
+    return shlex.quote(target)

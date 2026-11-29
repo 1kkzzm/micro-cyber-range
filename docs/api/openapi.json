@@ -2067,7 +2067,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FlagSubmit"
+                "$ref": "#/components/schemas/GradeRequest"
               }
             }
           }
@@ -2664,6 +2664,19 @@
           "flag"
         ],
         "title": "FlagSubmit"
+      },
+      "GradeRequest": {
+        "properties": {
+          "challenge_key": {
+            "type": "string",
+            "title": "Challenge Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "challenge_key"
+        ],
+        "title": "GradeRequest"
       },
       "GraphEdge": {
         "properties": {

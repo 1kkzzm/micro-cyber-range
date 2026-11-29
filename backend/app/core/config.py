@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     flag_secret: str = "dev-only-flag-secret"
     flag_prefix: str = "CR"
     check_interval_seconds: int = 15
+    campaign_enabled: bool = False  # D15: Beat tu chay campaign; mac dinh TAT
+    campaign_interval_seconds: int = 3600
 
     # --- sandboxes / orchestrator ---------------------------------------- #
     topologies_dir: Path = Path("/srv/topologies")

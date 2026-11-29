@@ -26,9 +26,9 @@ alert http any any -> $HOME_NET any (msg:"CR Initial Access - SQLi tautology"; \
   flow:established,to_server; http.uri; pcre:"/(%27|')\s*(or|%6f%72)\s*(%27|')?\d/Ui"; \
   classtype:web-application-attack; sid:9000005; rev:1;)
 
-# --- ICMP sweep ---
-alert icmp any any -> $HOME_NET any (msg:"CR Recon - ICMP sweep"; itype:8; \
+# --- Elevated ICMP echo request rate from one source ---
+alert icmp any any -> $HOME_NET any (msg:"CR - Elevated ICMP echo request rate"; itype:8; \
   threshold:type both, track by_src, count 20, seconds 5; classtype:attempted-recon; \
-  sid:9000006; rev:1;)
+  sid:9000006; rev:2;)
 
 # TODO(SEC): thêm rule cho DNS tunneling / traffic bất thường nếu làm thêm scenario.

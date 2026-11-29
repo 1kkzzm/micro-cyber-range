@@ -13,11 +13,17 @@ export async function wsUrl(path: string): Promise<string> {
  * Subscribe event realtime của sandbox, tự reconnect (backoff tối đa 10s).
  * Spec: node status lên graph < 1s -> event push, KHÔNG polling.
  */
-export function useSandboxEvents(sandboxId: string, onEvent: (e: SandboxEvent) => void) {
+export function useSandboxEvents(sandboxId: string, onEvent: (e: SandboxEvent) => void, onOpen?: () => void) {
+  useEventStream<SandboxEvent>(`/ws/sandboxes/${sandboxId}/events`, onEvent, onOpen);
+}
+
+export function useEventStream<T>(path: string, onEvent: (event: T) => void, onOpen?: () => void) {
   const handler = useRef(onEvent);
+  const connected = useRef(onOpen);
   useEffect(() => {
     handler.current = onEvent;
-  }, [onEvent]);
+    connected.current = onOpen;
+  }, [onEvent, onOpen]);
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -27,12 +33,19 @@ export function useSandboxEvents(sandboxId: string, onEvent: (e: SandboxEvent) =
 
     const connect = async () => {
       try {
-        ws = new WebSocket(await wsUrl(`/ws/sandboxes/${sandboxId}/events`));
+        const url = await wsUrl(path);
+        if (closed) return;
+        ws = new WebSocket(url);
       } catch {
-        return schedule();
+        if (!closed) schedule();
+        return;
       }
-      ws.onopen = () => (attempt = 0);
-      ws.onmessage = (m) => handler.current(JSON.parse(m.data) as SandboxEvent);
+      ws.onopen = () => {
+        if (closed) return;
+        attempt = 0;
+        connected.current?.();
+      };
+      ws.onmessage = (m) => handler.current(JSON.parse(m.data) as T);
       ws.onclose = () => !closed && schedule();
     };
     const schedule = () => {
@@ -46,5 +59,5 @@ export function useSandboxEvents(sandboxId: string, onEvent: (e: SandboxEvent) =
       clearTimeout(timer);
       ws?.close();
     };
-  }, [sandboxId]);
+  }, [path]);
 }

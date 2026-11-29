@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type {
   ChallengeStatus,
+  IdsAlert,
   Leaderboard,
   Sandbox,
   ScenarioSummary,
@@ -27,6 +28,13 @@ export const qk = {
   challenges: (id: string) => ["challenges", id] as const,
   scoreboard: (scenarioId?: string) => ["scoreboard", scenarioId] as const,
 };
+
+export const useAlerts = (id: string) =>
+  useQuery({
+    queryKey: ["alerts", id],
+    queryFn: () => api<Page<IdsAlert>>(`/sandboxes/${id}/alerts?limit=25`),
+    refetchInterval: 5000,
+  });
 
 export const useMe = (enabled = true) =>
   useQuery({ queryKey: qk.me, queryFn: () => api<User>("/auth/me"), enabled });
@@ -91,7 +99,12 @@ export function useSubmitFlag(id: string) {
   return useMutation({
     mutationFn: (b: { challenge_key: string; flag: string }) =>
       api<SubmitResult>(`/sandboxes/${id}/submissions`, { method: "POST", body: b }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.challenges(id) }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: qk.challenges(id) }),
+        qc.invalidateQueries({ queryKey: ["scoreboard"] }),
+      ]);
+    },
   });
 }
 

@@ -24,6 +24,7 @@ import errno
 import ipaddress
 import logging
 import os
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -293,16 +294,30 @@ class LinuxBridgeDriver(NetworkDriver):
     # IDS mirror (tc) — thuộc role D (SEC)
     # ------------------------------------------------------------------ #
     def mirror_to(self, *, source_ifnames: list[str], target_ifname: str) -> None:
-        # TODO(SEC) [Step 7 - IDS]:
-        #   Với mỗi src trong source_ifnames:
-        #     tc qdisc add dev <src> ingress
-        #     tc filter add dev <src> parent ffff: matchall action mirred egress mirror dev <target>
-        #   pyroute2: ipr.tc("add", "ingress", idx) ; ipr.tc("add-filter", "matchall", idx,
-        #             parent=0xffff0000, action={"kind": "mirred", "direction": "egress",
-        #             "action": "mirror", "ifindex": target_idx})
-        #   `target_ifname` là veth host-side của interface IDS (KHÔNG gắn vào bridge nào,
-        #   chỉ nhận bản sao -> IDS thụ động, không gửi ngược được vào segment).
-        raise NotImplementedError
+        for source in source_ifnames:
+            for args in (
+                ["qdisc", "replace", "dev", source, "ingress"],
+                [
+                    "filter",
+                    "replace",
+                    "dev",
+                    source,
+                    "parent",
+                    "ffff:",
+                    "pref",
+                    "1",
+                    "matchall",
+                    "action",
+                    "mirred",
+                    "egress",
+                    "mirror",
+                    "dev",
+                    target_ifname,
+                ],
+            ):
+                result = subprocess.run(["tc", *args], capture_output=True, text=True)  # noqa: S603,S607
+                if result.returncode:
+                    raise NetworkError(f"tc mirror {source}: {result.stderr.strip()}")
 
     # ------------------------------------------------------------------ #
     def list_managed(self) -> dict[str, list[str]]:

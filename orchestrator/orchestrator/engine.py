@@ -27,6 +27,7 @@ from .network import NetworkDriver, driver_name_from_env, firewall, get_driver
 from .runtime import DockerRuntime
 from .state import NetworkState, NodeState, SandboxState
 from .topology.schema import Node, NodeKind, Topology
+from .traffic import traffic_command
 
 log = logging.getLogger(__name__)
 
@@ -78,6 +79,16 @@ class Orchestrator:
             self._copy_files_and_flags(topo, state, base_dir, flags or {})
             self._post_exec(topo, state)
             self._setup_ids_mirror(topo, state)
+            for profile in topo.traffic:
+                if profile.autostart:
+                    source, command = traffic_command(topo, profile.name, "start")
+                    container = self.runtime.get(state.nodes[source].container_id)
+                    result = self.runtime.exec(container, command, timeout=15)
+                    if result.exit_code:
+                        raise ProvisionError(
+                            f"Không thể khởi động traffic {profile.name} trên {source}"
+                        )
+
         except Exception:
             log.exception("Provision %s thất bại -> rollback", sandbox_id)
             on_event({"type": "provision.failed", "sandbox_id": sandbox_id})
@@ -290,15 +301,34 @@ class Orchestrator:
     def _copy_files_and_flags(
         self, topo: Topology, state: SandboxState, base_dir: Path, flags: dict[str, str]
     ) -> None:
-        # TODO(SEC):
-        #   - FileMount: đọc (base_dir / f.src), chặn path traversal (resolve() phải nằm
-        #     trong base_dir), runtime.put_file(container, f.dst, bytes, int(f.mode, 8))
-        #   - Challenge type=flag: put_file(node, inject.path, flags[key].encode(), 0o640)
-        has_files = any(n.files for n in topo.nodes)
-        has_flags = any(c.type == "flag" for c in topo.challenges)
-        if not (has_files or has_flags):
-            return  # topology không có gì để copy (vd: 3-node-ping) -> provision vẫn chạy được
-        raise NotImplementedError
+        root = base_dir.resolve()
+
+        def write(node: str, dst: str, data: bytes, mode: int) -> None:
+            path = Path(dst)
+            if not path.is_absolute() or ".." in path.parts or not path.name:
+                raise ProvisionError(f"Đường dẫn đích không hợp lệ: {dst}")
+            container = self.runtime.get(state.nodes[node].container_id)
+            self.runtime.put_file(container, dst, data, mode)
+
+        for node in topo.nodes:
+            for mount in node.files:
+                source = (root / mount.src).resolve()
+                if (
+                    Path(mount.src).is_absolute()
+                    or not source.is_relative_to(root)
+                    or not source.is_file()
+                ):
+                    raise ProvisionError(f"File nguồn không thuộc scenario: {mount.src}")
+                mode = int(mount.mode, 8)
+                if not 0 <= mode <= 0o777:
+                    raise ProvisionError("Mode của file không hợp lệ")
+                write(node.name, mount.dst, source.read_bytes(), mode)
+        for challenge in topo.challenges:
+            if challenge.type == "flag" and challenge.flag:
+                if challenge.key not in flags:
+                    raise ProvisionError(f"Thiếu flag cho challenge {challenge.key}")
+                injection = challenge.flag.inject
+                write(injection.node, injection.path, flags[challenge.key].encode(), 0o640)
 
     def _post_exec(self, topo: Topology, state: SandboxState) -> None:
         """Chạy node.exec SAU khi đã có interface (vd: FRR phải thấy eth1..N mới chạy OSPF).
@@ -324,10 +354,15 @@ class Orchestrator:
                 fut.result()
 
     def _setup_ids_mirror(self, topo: Topology, state: SandboxState) -> None:
-        # TODO(SEC) [Step 7]: nếu topo.monitoring.ids:
-        #   sources = veth host của mọi member trong các network được monitor
-        #   target  = veth host của interface IDS
-        #   self.net.mirror_to(source_ifnames=sources, target_ifname=target)
-        if topo.monitoring.ids is None:
+        ids = topo.monitoring.ids
+        if ids is None:
             return
-        raise NotImplementedError
+        sensor = state.nodes[ids.node]
+        if "eth1" not in sensor.interfaces:
+            raise ProvisionError("IDS cần interface eth1 để nhận traffic mirror")
+        sources = []
+        for network in ids.networks:
+            for member in state.networks[network].members:
+                node, iface = member.split(":")
+                sources.append(state.nodes[node].interfaces[iface])
+        self.net.mirror_to(source_ifnames=sources, target_ifname=sensor.interfaces["eth1"])

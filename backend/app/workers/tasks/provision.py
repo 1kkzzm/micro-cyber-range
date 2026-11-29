@@ -28,7 +28,7 @@ def provision_sandbox(self, sandbox_id: str) -> dict:
     #   with sync_session() as db:
     #     sb.runtime_state = state.to_dict(); sb.provision_seconds = state.provision_seconds
     #     cập nhật SandboxNode.status/container_name; status=RUNNING; started_at=now
-    #   Tự động start traffic có autostart=True (attacks.start_traffic.delay(...))
+    #   Orchestrator.provision đã khởi động các profile autostart sau khi thiết lập mirror.
     #   except: status=ERROR, error_message=str(exc); publish provision.failed
     raise NotImplementedError
 

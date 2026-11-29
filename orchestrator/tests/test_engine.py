@@ -274,3 +274,37 @@ def test_cleanup_orphans_keeps_active():
     assert all(v.startswith("cvabcdef") for v in removed["veths"])
     assert len(removed["containers"]) == 3
     assert {b[:8] for b in net.bridges} == {"cb111111"}
+
+
+@pytest.mark.parametrize("autostart", [True, False])
+def test_defensive_assets_flags_and_mirror(tmp_path, monkeypatch, autostart):
+    topo = load_topology(OSPF_IDS)
+    topo.traffic[0].autostart = autostart
+    engine, runtime, net = make()
+    written = {}
+    mirrors = []
+    monkeypatch.setattr(
+        runtime,
+        "put_file",
+        lambda node, path, data, mode: written.update({(node.name, path): (data, mode)}),
+        raising=False,
+    )
+    monkeypatch.setattr(net, "mirror_to", lambda **kwargs: mirrors.append(kwargs))
+    flags = {challenge.key: "fixture-token" for challenge in topo.challenges if challenge.flag}
+    state = engine.provision(SID, topo, base_dir=OSPF_IDS.parent, flags=flags)
+    commands = runtime.get(state.nodes["h1"].container_id).execs
+    assert sum(isinstance(cmd, list) and "h1-ping-srv" in cmd for cmd in commands) == int(autostart)
+    assert (b"fixture-token", 0o640) in written.values()
+    sensor = topo.monitoring.ids
+    assert mirrors[0]["target_ifname"] == state.nodes[sensor.node].interfaces["eth1"]
+    assert mirrors[0]["source_ifnames"]
+    outside = tmp_path / "private"
+    outside.write_text("private")
+    root = tmp_path / "assets"
+    root.mkdir()
+    (root / "link").symlink_to(outside)
+    mount = next(node.files[0] for node in topo.nodes if node.files)
+    for src in ("link", "../private", str(outside)):
+        mount.src = src
+        with pytest.raises(ProvisionError):
+            engine._copy_files_and_flags(topo, state, root, flags)

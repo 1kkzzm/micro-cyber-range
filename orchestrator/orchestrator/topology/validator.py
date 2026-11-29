@@ -78,8 +78,10 @@ def _rule_node_refs(t: Topology) -> list[str]:
     for ch in t.challenges:
         if ch.flag and ch.flag.inject.node not in names:
             errs.append(f"challenge {ch.key}: node inject '{ch.flag.inject.node}' không tồn tại")
-        if ch.check:
-            for ref in (ch.check.source, ch.check.node):
+        for check in [ch.check, *ch.hidden_checks]:
+            if check is None:
+                continue
+            for ref in (check.source, check.node):
                 if ref and ref not in names:
                     errs.append(f"challenge {ch.key}: node '{ref}' không tồn tại")
     return errs
@@ -88,6 +90,8 @@ def _rule_node_refs(t: Topology) -> list[str]:
 def _rule_challenge_shape(t: Topology) -> list[str]:
     errs: list[str] = []
     for ch in t.challenges:
+        if ch.hidden_checks and ch.type != "check":
+            errs.append(f"challenge {ch.key}: hidden_checks cần type=check")
         if ch.type == "flag" and ch.flag is None:
             errs.append(f"challenge {ch.key}: type=flag cần khối 'flag'")
         if ch.type == "check" and ch.check is None:
@@ -128,8 +132,9 @@ def _rule_vm_nodes(t: Topology) -> list[str]:
             errs.append(f"traffic {tr.name}: node nguồn '{tr.source}' là VM (chưa hỗ trợ)")
     for ch in t.challenges:
         refs = [ch.flag.inject.node] if ch.flag else []
-        if ch.check:
-            refs += [r for r in (ch.check.source, ch.check.node) if r]
+        for check in [ch.check, *ch.hidden_checks]:
+            if check:
+                refs += [r for r in (check.source, check.node) if r]
         for ref in refs:
             if ref in vms:
                 errs.append(f"challenge {ch.key}: node '{ref}' là VM (flag/check chưa hỗ trợ VM)")

@@ -81,9 +81,36 @@ def collect_system_snapshot() -> dict:
 
 @celery_app.task
 def ingest_ids_alerts() -> int:
-    # TODO(SEC) [Step 7]: với mỗi sandbox RUNNING có IDS:
-    #   - đọc phần mới của /var/log/suricata/eve.json trong node ids (lưu offset trong Redis
-    #     key ids:offset:<sid>; dùng `tail -c +<offset+1>` qua docker exec)
-    #   - parse dòng JSON event_type=="alert" -> IdsAlert
-    #   - publish {"type": "ids.alert", ...} để UI hiện realtime
-    raise NotImplementedError
+    import logging
+
+    import docker
+    import redis
+    from sqlalchemy import select
+
+    from app.core.config import settings
+    from app.db.session import sync_session
+    from app.models import Sandbox, SandboxNode, SandboxStatus
+    from app.services.ids_service import ingest_node
+
+    with sync_session() as db:
+        nodes = db.execute(
+            select(SandboxNode.sandbox_id, SandboxNode.container_name)
+            .join(Sandbox)
+            .where(
+                Sandbox.status == SandboxStatus.RUNNING,
+                SandboxNode.kind == "ids",
+                SandboxNode.container_name.is_not(None),
+            )
+        ).all()
+    count = 0
+    client = docker.from_env()
+    try:
+        with redis.Redis.from_url(settings.redis_url) as cache:
+            for sandbox_id, name in nodes:
+                try:
+                    count += ingest_node(client.containers.get(name), sandbox_id, cache)
+                except docker.errors.DockerException:
+                    logging.getLogger(__name__).exception("Cannot read IDS node %s", name)
+    finally:
+        client.close()
+    return count

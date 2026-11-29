@@ -8,8 +8,11 @@ from pydantic import BaseModel, Field
 from app.models.enums import ChallengeType
 
 
-class FlagSubmit(BaseModel):
+class GradeRequest(BaseModel):
     challenge_key: str
+
+
+class FlagSubmit(GradeRequest):
     flag: str = Field(max_length=128)
 
 

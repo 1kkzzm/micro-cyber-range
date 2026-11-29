@@ -8,6 +8,10 @@ ALL=(router host server attacker traffic ids webapp waf vm)
 TARGETS=("${@:-${ALL[@]}}")
 for img in "${TARGETS[@]}"; do
   echo "==> cyberrange/${img}:latest"
-  docker build -q -t "cyberrange/${img}:latest" "./${img}"
+  context="./${img}"
+  if [[ "$img" == host ]]; then
+    context=.  # host dùng chung traffic/traffic_gen.py với image traffic
+  fi
+  docker build -q -f "./${img}/Dockerfile" -t "cyberrange/${img}:latest" "$context"
 done
 docker images "cyberrange/*" --format 'table {{.Repository}}\t{{.Size}}'

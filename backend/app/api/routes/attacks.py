@@ -2,13 +2,29 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
+from kombu.exceptions import OperationalError
+from sqlalchemy import func, select
 
-from app.api.deps import CurrentUser, DbSession, StaffUser, todo
+from app.api.deps import CurrentUser, DbSession, StaffUser
+from app.db.base import utcnow
+from app.models import AttackRun, IdsAlert, JobStatus, Sandbox, SandboxStatus, Scenario, UserRole
 from app.schemas.activity import AttackCatalogItem, AttackRunCreate, AttackRunOut, IdsAlertOut
-from app.schemas.common import Page
+from app.schemas.common import JobAccepted, Page
+from app.workers.tasks.attacks import apply_traffic_request, run_attack as run_attack_task, run_campaign
+from orchestrator.topology import parse_topology
+from orchestrator.traffic import traffic_command
 
 router = APIRouter(prefix="/sandboxes/{sandbox_id}", tags=["attacks & traffic"])
+
+
+async def _load_running_sandbox(db: DbSession, sandbox_id: uuid.UUID) -> Sandbox:
+    sandbox = await db.get(Sandbox, sandbox_id)
+    if sandbox is None:
+        raise HTTPException(404, "Không tìm thấy sandbox")
+    if sandbox.status != SandboxStatus.RUNNING:
+        raise HTTPException(409, "Sandbox chưa chạy")
+    return sandbox
 
 
 @router.get(
@@ -17,7 +33,22 @@ router = APIRouter(prefix="/sandboxes/{sandbox_id}", tags=["attacks & traffic"])
     summary="Danh mục attack định nghĩa trong scenario",
 )
 async def attack_catalog(sandbox_id: uuid.UUID, db: DbSession, user: StaffUser):
-    todo("Step 7", "SEC", "đọc topo.attacks")
+    """D5: đọc topo.attacks — chỉ giảng viên/admin thấy catalog (học viên không tự chạy attack)."""
+    sandbox = await db.get(Sandbox, sandbox_id)
+    if sandbox is None:
+        raise HTTPException(404, "Không tìm thấy sandbox")
+    scenario = await db.get(Scenario, sandbox.scenario_id)
+    topo = parse_topology(scenario.topology_yaml)
+    return [
+        AttackCatalogItem(
+            key=a.key,
+            title=a.title,
+            source_node=a.source,
+            mitre=a.mitre,
+            args=dict(a.args),
+        )
+        for a in topo.attacks
+    ]
 
 
 @router.post(
@@ -33,13 +64,62 @@ async def run_attack(
     db: DbSession,
     user: StaffUser,
 ):
-    # Tạo AttackRun(QUEUED) -> run_attack.delay(run_id). Chỉ instructor/admin.
-    todo("Step 7", "SEC", "enqueue attack")
+    """D5: tạo AttackRun(QUEUED) -> run_attack.delay(run_id). Chỉ instructor/admin."""
+    sandbox = await _load_running_sandbox(db, sandbox_id)
+    scenario = await db.get(Scenario, sandbox.scenario_id)
+    topo = parse_topology(scenario.topology_yaml)
+    if not any(a.key == attack_key for a in topo.attacks):
+        raise HTTPException(404, "Không tìm thấy attack")
+    run = AttackRun(
+        sandbox_id=sandbox.id,
+        attack_key=attack_key,
+        kind="attack",
+        status=JobStatus.QUEUED,
+        params={"args_override": dict(body.args_override)},
+        triggered_by=user.id,
+        celery_task_id=str(uuid.uuid4()),
+    )
+    db.add(run)
+    await db.commit()
+    try:
+        run_attack_task.apply_async(args=[str(run.id)], task_id=run.celery_task_id)
+    except OperationalError as exc:
+        run.status = JobStatus.FAILED
+        run.finished_at = utcnow()
+        run.output = "Không gửi được yêu cầu tới worker"
+        await db.commit()
+        raise HTTPException(503, run.output) from exc
+    return run
+
+
+@router.post(
+    "/campaign/run",
+    response_model=JobAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Chạy chiến dịch tấn công theo lịch (D15, on-demand)",
+)
+async def run_campaign_now(sandbox_id: uuid.UUID, db: DbSession, user: StaffUser):
+    """D15: enqueue 1 campaign (mọi attack trong topology, theo thứ tự YAML).
+
+    Campaign tự động theo lịch Beat thì do ``CR_CAMPAIGN_ENABLED`` quyết định;
+    endpoint này là cách giảng viên kích hoạt thủ công cho 1 sandbox.
+    """
+    sandbox = await _load_running_sandbox(db, sandbox_id)
+    job = run_campaign.delay(str(sandbox.id))
+    return JobAccepted(job_id=job.id)
 
 
 @router.get("/attack-runs", response_model=list[AttackRunOut])
 async def list_attack_runs(sandbox_id: uuid.UUID, db: DbSession, user: StaffUser):
-    todo("Step 7", "SEC", "lịch sử attack")
+    if await db.get(Sandbox, sandbox_id) is None:
+        raise HTTPException(404, "Không tìm thấy sandbox")
+    return (
+        await db.scalars(
+            select(AttackRun)
+            .where(AttackRun.sandbox_id == sandbox_id)
+            .order_by(AttackRun.created_at.desc(), AttackRun.id)
+        )
+    ).all()
 
 
 @router.post(
@@ -51,7 +131,40 @@ async def list_attack_runs(sandbox_id: uuid.UUID, db: DbSession, user: StaffUser
 async def traffic_action(
     sandbox_id: uuid.UUID, profile: str, action: str, db: DbSession, user: StaffUser
 ):
-    todo("Step 7", "SEC", "điều khiển traffic generator")
+    if action not in {"start", "stop"}:
+        raise HTTPException(422, "Thao tác traffic phải là start hoặc stop")
+    sandbox = await db.get(Sandbox, sandbox_id)
+    if sandbox is None:
+        raise HTTPException(404, "Không tìm thấy sandbox")
+    if sandbox.status != SandboxStatus.RUNNING:
+        raise HTTPException(409, "Sandbox chưa chạy")
+    scenario = await db.get(Scenario, sandbox.scenario_id)
+    topo = parse_topology(scenario.topology_yaml)
+    if not any(item.name == profile for item in topo.traffic):
+        raise HTTPException(404, "Không tìm thấy profile traffic")
+    try:
+        traffic_command(topo, profile, action)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(422, "Cấu hình profile traffic không hợp lệ") from exc
+    run = AttackRun(
+        sandbox_id=sandbox.id,
+        attack_key=profile,
+        kind="traffic",
+        params={"action": action},
+        triggered_by=user.id,
+        celery_task_id=str(uuid.uuid4()),
+    )
+    db.add(run)
+    await db.commit()
+    try:
+        apply_traffic_request.apply_async(args=[str(run.id)], task_id=run.celery_task_id)
+    except OperationalError as exc:
+        run.status = JobStatus.FAILED
+        run.finished_at = utcnow()
+        run.output = "Không gửi được yêu cầu tới worker"
+        await db.commit()
+        raise HTTPException(503, run.output) from exc
+    return run
 
 
 @router.get("/alerts", response_model=Page[IdsAlertOut], summary="Alert Suricata của sandbox")
@@ -62,4 +175,18 @@ async def list_alerts(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
-    todo("Step 7", "SEC", "đọc ids_alerts")
+    sandbox = await db.get(Sandbox, sandbox_id)
+    if sandbox is None:
+        raise HTTPException(404, "Không tìm thấy sandbox")
+    if user.role == UserRole.STUDENT and sandbox.owner_id != user.id:
+        raise HTTPException(403, "Sandbox thuộc người dùng khác")
+    scope = IdsAlert.sandbox_id == sandbox_id
+    total = await db.scalar(select(func.count()).select_from(IdsAlert).where(scope))
+    items = await db.scalars(
+        select(IdsAlert)
+        .where(scope)
+        .order_by(IdsAlert.ts.desc(), IdsAlert.id)
+        .offset(offset)
+        .limit(limit)
+    )
+    return Page[IdsAlertOut](items=items.all(), total=total, limit=limit, offset=offset)

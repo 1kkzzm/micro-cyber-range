@@ -103,7 +103,7 @@ monitoring:
 | `name` | duy nhất |
 | `from` | node nguồn (thường `kind: traffic` hoặc `host`) |
 | `profile` | `http\|dns\|icmp\|ssh\|mixed` |
-| `target` | URL (http) hoặc IP |
+| `target` | URL (HTTP), IP của interface hoặc tên node có đúng một IP; node nhiều interface cần chỉ định IP |
 | `rate` | `N/s` hoặc `N/m` |
 | `autostart` | `true` = chạy ngay khi sandbox RUNNING |
 

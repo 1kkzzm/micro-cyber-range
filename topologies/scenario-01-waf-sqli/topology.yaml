@@ -100,6 +100,13 @@ attacks:
     script: sqli_probe.sh
     args: { url: "http://10.10.1.10/products" }
     mitre: T1190
+  - key: sqli-sqlmap
+    title: "sqlmap SQLi scan (D16)"
+    from: attacker
+    script: sqlmap_sqli.sh
+    args: { url: "http://10.10.1.10/products?id=2" }
+    mitre: T1190
+    timeout_seconds: 300
 
 challenges:
   - key: sqli-flag

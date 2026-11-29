@@ -47,6 +47,10 @@ celery_app.conf.update(
             "task": "app.workers.tasks.scoring.run_checks_all",
             "schedule": float(settings.check_interval_seconds),
         },
+        "run-campaigns": {
+            "task": "app.workers.tasks.attacks.run_campaign_all",
+            "schedule": float(settings.campaign_interval_seconds),
+        },
         "ingest-ids-alerts": {
             "task": "app.workers.tasks.maintenance.ingest_ids_alerts",
             "schedule": 5.0,

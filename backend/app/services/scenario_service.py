@@ -32,6 +32,8 @@ def challenges_from_topology(topo: Topology) -> list[Challenge]:
             spec["flag"] = ch.flag.model_dump()
         if ch.check:
             spec["check"] = ch.check.model_dump(by_alias=True, exclude_none=True)
+        if ch.hidden_checks:
+            spec["hidden_checks"] = [check.model_dump(by_alias=True) for check in ch.hidden_checks]
         out.append(
             Challenge(
                 key=ch.key,

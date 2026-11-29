@@ -16,5 +16,6 @@
 | 10 | [Quy trình làm việc](10-dev-workflow.md) | tất cả | Setup dev, git, review, how-to, quy định AI |
 | 11 | [Triển khai](11-deployment.md) | A | setup.sh, vận hành, sự cố |
 | 12 | [Scenarios](12-scenarios.md) | B, D | 2 bài lab + lời giải dàn ý |
+| — | [Role D lab độc lập](role-d-lab.md) · [Kế hoạch Role D](role-d-plan.md) | D | Môi trường thử và lộ trình phần D |
 | — | [ADR](adr/) | tất cả | Các quyết định kiến trúc |
 | — | [Báo cáo](report/report-outline.md) · [Kịch bản video](report/demo-script.md) | tất cả | Part A & C của bài nộp |

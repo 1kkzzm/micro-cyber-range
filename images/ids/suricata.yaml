@@ -15,7 +15,7 @@ outputs:
   - eve-log:
       enabled: yes
       filetype: regular
-      filename: eve.json
+      filename: /var/log/suricata/eve.json
       types:
         - alert:
             payload-printable: yes

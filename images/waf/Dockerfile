@@ -1,10 +1,7 @@
 # WAF: nginx + ModSecurity v3 + OWASP CRS (image chính thức của OWASP CRS project).
-# TODO(SEC) tuần 5: build thử & xác nhận đường dẫn CRS (/etc/modsecurity.d/setup.conf) và
-#   việc entrypoint của image không ghi đè default.conf sau khi orchestrator copy vào.
-FROM owasp/modsecurity-crs:4-nginx-alpine
+FROM owasp/modsecurity-crs:nginx-alpine@sha256:0ae0452d13554fa5f6e2b3701a0270a49c90e3d85d5af6950ea4ab4927fdefd1
 USER root
 RUN apk add --no-cache iproute2 iputils
-# Image gốc chạy non-root trên :8080; lab dùng :80 nên chạy root trong container
-# (vẫn bị cap_drop ALL + NET_BIND_SERVICE bởi orchestrator).
-ENV PORT=80
+# Entrypoint khởi tạo trên 8080. Config của scenario chuyển sang cổng 80 khi reload.
+ENV PORT=8080
 LABEL org.opencontainers.image.title="cyberrange/waf"
