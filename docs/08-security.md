@@ -19,7 +19,7 @@ flowchart LR
     DE[Docker Engine]
   end
   B -->|JWT, RBAC| W
-  API -->|chỉ containers+exec| DE
+  API -->|proxy: ping, version, exec vào sandbox| DE
   WK --> DE
   WK -->|netlink| SB
   SB -.->|KHÔNG có đường mạng| T
@@ -38,10 +38,12 @@ flowchart LR
 | T6 | Leo thang quyền trong web (student → instructor) | RBAC bằng dependency `require_roles`; kiểm tra owner sandbox ở service; test RBAC | `api/deps.py`, tests |
 | T7 | Đánh cắp/chia sẻ flag | Flag HMAC theo sandbox; so sánh constant-time; rate-limit 10/phút; phát hiện flag của sandbox khác | `flag_service.py`, `scoring_service.py` |
 | T8 | Lộ JWT qua URL WebSocket | WS ticket dùng 1 lần, 30 s | `/auth/ws-ticket` |
+| T8b | Refresh token bị đánh cắp và dùng lại | Rotation: commit hash `jti` vào PostgreSQL trước khi cấp token mới; khóa chính chặn dùng lại và refresh đồng thời. Redis restart không xóa dấu vết thu hồi. Token refresh cũ thiếu `refresh_version=1` phải đăng nhập lại. Logout lỗi DB vẫn chỉ xóa cookie theo hợp đồng C12; xem [ADR-0008](adr/0008-durable-refresh-revocation.md) | `services/refresh_tokens.py`, `core/security.py` |
+| T13 | XSS đánh cắp token | Access token chỉ trong memory (không localStorage); refresh token trong cookie **HttpOnly** nên JS không đọc được; cookie `SameSite=Strict` + `Path=/api/v1/auth` nên site khác không kích hoạt được refresh (CSRF) và cookie không đi kèm request API khác; `Secure` khi HTTPS. XSS vẫn gọi được API trong lúc trang mở, nhưng không mang token đi dùng lâu dài được | `api/routes/auth.py`, `frontend/src/api/client.ts` |
 | T9 | Path traversal khi copy file scenario / zip-slip khi import | `resolve()` phải nằm trong `base_dir`; giới hạn 5 MB | engine, import |
 | T10 | Injection lệnh qua attack/check | Script name không chứa `/`; args truyền dạng list (`--k v`), không qua shell; check dùng `shlex.quote` | `attacks.py`, `checks.py` |
 | T11 | Lộ secret | `.env` sinh ngẫu nhiên bởi `setup.sh`, không commit; `detect-private-key` pre-commit | setup.sh |
-| T12 | Thiếu truy vết | `audit_logs` cho: login, sandbox.*, attack.run, terminal.open, integrity.flag_shared | services |
+| T12 | Thiếu truy vết | `audit_logs` cho: login (`auth.login`, `auth.login_failed` kèm username + IP), sandbox.*, attack.run, terminal.open, integrity.flag_shared; xem qua `GET /admin/audit` | services |
 
 ## 3. Vì sao worker phải có đặc quyền — và cách khoanh vùng
 
@@ -109,3 +111,30 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
 - [x] `docker inspect` mọi node: `CapDrop=[ALL]`, `NetworkMode=none`, `SecurityOpt` đủ (`scripts/test_hardening.sh`)
 - [ ] Coverage backend ≥ 70% (`fail_under = 70` trong `backend/pyproject.toml`)
 - [ ] RAM idle 1 sandbox 5 node + platform < 2.5 GB (`make bench`)
+
+## 6. Quyền Docker proxy của API (C7)
+
+API qua `docker-proxy` nội bộ. Proxy cho phép ping/version, tạo exec cho tên
+container sandbox đúng quy ước, rồi chạy, resize hoặc kiểm trạng thái exec.
+Mọi route khác bị từ chối. API vẫn chịu trách nhiệm kiểm quyền người dùng và
+node trước khi gọi Docker. ACL path không thay thế kiểm quyền ở cấp sandbox.
+Worker giữ đường truy cập riêng cho provision và teardown.
+
+| Kiểm trên project thử Ubuntu 24.04.5 | Kết quả 29/11/2026 |
+|---|---|
+| GET `/_ping` và `/version` | 200 cho cả hai |
+| GET `/images/json`, `/volumes`, `/networks` | 403 cả ba |
+| GET `/containers/json`, `/info` | 403 cả hai |
+| API readiness khi bật ACL mới | 200, Docker ready |
+| WebSocket terminal qua Nginx và ACL | TTY nhận byte và resize 30 × 100 |
+
+Tái lập phần ACL bằng lệnh dưới đây trong checkout đang trỏ tới **Compose
+project thử**, với API và Docker proxy đang chạy:
+
+```bash
+docker compose exec -T api python - < scripts/check_docker_proxy_acl.py
+```
+
+Lệnh chỉ đọc mã HTTP. Bài thử terminal riêng dùng một container Alpine và DB
+tạm, qua đường API bình thường. Xác nhận lại trên lab do B8 provision trước khi
+nghiệm thu bản tích hợp.

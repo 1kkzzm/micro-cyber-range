@@ -8,7 +8,7 @@ type S = components["schemas"];
 
 export type Role = S["UserRole"];
 export type User = S["UserOut"];
-export type TokenPair = S["TokenPair"];
+export type AccessToken = S["AccessToken"];
 export type ScenarioSummary = S["ScenarioSummary"];
 export type Scenario = S["ScenarioOut"];
 export type ValidationResult = S["ValidationResult"];

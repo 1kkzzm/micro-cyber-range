@@ -15,7 +15,7 @@ import uuid
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Sandbox, SandboxStatus, User
+from app.models import Sandbox, SandboxStatus, User, UserRole
 
 S = SandboxStatus
 ALLOWED: dict[SandboxStatus, set[SandboxStatus]] = {
@@ -56,5 +56,10 @@ async def create_sandbox(
 
 
 async def get_sandbox_for_user(db: AsyncSession, sandbox_id: uuid.UUID, user: User) -> Sandbox:
-    # TODO(LAB): 404 nếu không có; student chỉ xem sandbox của mình (403 nếu khác owner)
-    raise NotImplementedError
+    """404 nếu không có; student chỉ xem sandbox của mình (403 nếu khác owner)."""
+    sb = await db.get(Sandbox, sandbox_id)
+    if sb is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy sandbox")
+    if user.role == UserRole.STUDENT and sb.owner_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Không có quyền với sandbox này")
+    return sb

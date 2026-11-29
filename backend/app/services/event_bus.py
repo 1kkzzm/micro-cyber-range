@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator
+from contextlib import suppress
 from datetime import UTC, datetime
 
 import redis
@@ -61,11 +62,13 @@ async def publish(channel: str, event: dict) -> None:
 async def subscribe(channel: str) -> AsyncIterator[str]:
     """Async generator trả về từng message (chuỗi JSON)."""
     pubsub = get_async_redis().pubsub()
-    await pubsub.subscribe(channel)
     try:
+        await pubsub.subscribe(channel)
         async for msg in pubsub.listen():
             if msg.get("type") == "message":
                 yield msg["data"]
     finally:
-        await pubsub.unsubscribe(channel)
+        # Bỏ qua lỗi unsubscribe khi Redis đã mất kết nối để vẫn đóng được pubsub.
+        with suppress(Exception):
+            await pubsub.unsubscribe(channel)
         await pubsub.aclose()

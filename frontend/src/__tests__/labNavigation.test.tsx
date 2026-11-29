@@ -10,7 +10,7 @@ vi.mock("../lib/ws", () => ({ useSandboxEvents: vi.fn() }));
 vi.mock("../components/terminal/WebTerminal", () => ({ default: () => null }));
 vi.mock("../api/hooks", () => ({
   useAlerts: () => ({ refetch: refreshAlerts }),
-  useTopology: () => ({}),
+  useTopology: () => ({ refetchSnapshot: vi.fn() }),
   useChallenges: () => ({ refetch: refreshChallenges, data: [{ key: "shared", title: "Lab flag", type: "flag", points: 50, solved: false, hints: ["Đọc hướng dẫn của lab"] }] }),
   useSubmitFlag: () => ({ mutate }),
 }));
@@ -63,9 +63,9 @@ it("refreshes the challenge snapshot on socket open and when grading finishes", 
       <Routes><Route path="/labs/:sandboxId" element={<LabPage />} /></Routes>
     </MemoryRouter>,
   );
-  const [id, receive, open] = vi.mocked(useSandboxEvents).mock.lastCall!;
+  const [id, receive, options] = vi.mocked(useSandboxEvents).mock.lastCall!;
   expect(id).toBe("active");
-  act(() => open?.());
+  act(() => options?.onOpen?.());
   expect(refreshChallenges).toHaveBeenCalledTimes(1);
   act(() => receive({ type: "check.result", challenge: "routing", passed: true,
     ts: "2026-11-29T00:00:00Z" }));

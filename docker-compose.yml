@@ -5,7 +5,7 @@
 #
 # Sơ đồ:
 #   browser ──► web (nginx: SPA + reverse proxy) ──► api (FastAPI) ──► postgres / redis
-#                                                     │  └──► docker-proxy (chỉ containers+exec)
+#                                                     │  └──► docker-proxy (chỉ exec vào container sandbox)
 #   worker (Celery, host netns, root) ◄── redis ──────┘
 #      └──► Docker Engine + netlink (bridge/veth/tc/iptables) ──► sandbox containers
 name: cyberrange
@@ -49,16 +49,15 @@ services:
       interval: 5s
     mem_limit: 96m
 
-  # API không được đụng thẳng /var/run/docker.sock: proxy chỉ mở containers + exec.
+  # API không được đụng thẳng /var/run/docker.sock. Proxy dùng ACL riêng (không dùng biến
+  # CONTAINERS/EXEC/POST của image): chỉ ping/version và exec vào container sandbox cr-*.
+  # Bảng kiểm thử: docs/08 §6, scripts/check_docker_proxy_acl.py.
   docker-proxy:
     image: tecnativa/docker-socket-proxy:0.3
     restart: unless-stopped
-    environment:
-      CONTAINERS: 1
-      EXEC: 1
-      POST: 1
-      INFO: 1
-    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./deploy/docker-proxy/haproxy.cfg.template:/usr/local/etc/haproxy/haproxy.cfg.template:ro
     mem_limit: 32m
 
   api:

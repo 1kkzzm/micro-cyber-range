@@ -18,4 +18,5 @@
 | 12 | [Scenarios](12-scenarios.md) | B, D | 2 bài lab + lời giải dàn ý |
 | — | [Role D lab độc lập](role-d-lab.md) · [Kế hoạch Role D](role-d-plan.md) | D | Môi trường thử và lộ trình phần D |
 | — | [ADR](adr/) | tất cả | Các quyết định kiến trúc |
+| — | [C2: Thu hồi refresh token bền vững](adr/0008-durable-refresh-revocation.md) | C, B | Giải thích lỗi Redis restart, DB transaction, migration và kiểm chứng |
 | — | [Báo cáo](report/report-outline.md) · [Kịch bản video](report/demo-script.md) | tất cả | Part A & C của bài nộp |

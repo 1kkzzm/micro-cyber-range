@@ -31,12 +31,13 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 
 | Method | Path | Role | Mô tả | Trạng thái |
 |---|---|---|---|---|
-| GET | `/health`, `/health/ready` | public | probe | ✅ / 🔧 phần Redis (ACCESS) |
-| POST | `/auth/login` | public | JSON login → TokenPair | ✅ |
-| POST | `/auth/token` | public | form login (Swagger) | ✅ |
-| POST | `/auth/refresh` | public | đổi refresh → cặp token mới | ✅ (rotate 🔧) |
+| GET | `/health`, `/health/ready` | public | liveness / readiness (DB, Redis, Docker; lỗi → 503) | ✅ |
+| POST | `/auth/login` | public | JSON login → `AccessToken {access_token, token_type, expires_in}`; refresh token đặt vào cookie `cr_refresh` (HttpOnly, SameSite=Strict, Path=`/api/v1/auth`, Secure khi HTTPS) | ✅ |
+| POST | `/auth/token` | public | form login (Swagger) → `AccessToken` + cookie như `/login` | ✅ |
+| POST | `/auth/refresh` | cookie | đọc cookie `cr_refresh` (không nhận token trong body) → `AccessToken` mới + cookie mới; mỗi refresh token dùng 1 lần (dùng lại/thiếu cookie → 401, Redis lỗi → 503) | ✅ |
+| POST | `/auth/logout` | cookie | thu hồi refresh token trong cookie và xóa cookie; luôn 204 | ✅ |
 | GET | `/auth/me` | any | user hiện tại | ✅ |
-| POST | `/auth/ws-ticket` | any | vé mở WS | 🔧 ACCESS |
+| POST | `/auth/ws-ticket` | any | vé mở WS (Redis `SET NX EX`, dùng 1 lần bằng `GETDEL`) | ✅ |
 | GET/POST | `/users` | admin | list (lọc role, q) / tạo | ✅ |
 | GET/PATCH/DELETE | `/users/{id}` | admin (GET: chính mình) | chi tiết / sửa / vô hiệu hóa | ✅ |
 | POST | `/scenarios/validate` | staff | validate YAML → lỗi chi tiết | ✅ |
@@ -64,7 +65,7 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | GET | `/scoreboard?scenario_id=` | any | leaderboard | 🔧 SEC |
 | GET | `/admin/system` | admin | CPU/RAM/load của host (`/proc`) + số sandbox active + container/bridge/veth (snapshot worker mỗi 10 s, Redis `system:snapshot`) | ✅ |
 | POST | `/admin/cleanup` | admin | 202 + `job_id`: Celery `cleanup_orphans` (container/veth/bridge/rule); body `{"prune_storage": true}` dọn thêm image `<none>` + build cache | ✅ |
-| GET | `/admin/audit` | admin | audit log | 🔧 ACCESS |
+| GET | `/admin/audit?limit=` | admin | audit log, mới nhất trước (`limit` 1–500) | ✅ |
 
 ## 4. WebSocket
 
@@ -82,12 +83,16 @@ Server → client, mỗi message 1 JSON có `type` và `ts` (ISO-8601):
 | `ids.alert` | `signature`, `src_ip`, `dest_ip`, … | ingest_ids_alerts |
 | `sandbox.destroyed` | — | teardown |
 
-Client có thể gửi `"ping"` để giữ kết nối. Đóng với code `4401` = ticket sai/hết hạn, `4403` = không đủ quyền.
+Client có thể gửi `"ping"` để giữ kết nối. Đóng với code `4401` = ticket sai/hết hạn, `4403` = không đủ quyền. `1011` = server mất kết nối Redis (client nên kết nối lại với vé mới).
 
 ### 4.2 `/ws/sandboxes/{id}/nodes/{node}/terminal?ticket=`
-- Client → server: **text** = phím gõ; JSON `{"type":"resize","cols":120,"rows":40}`.
+- Client → server: frame **binary** = byte phím gõ/dán (UTF-8), đưa nguyên vào stdin; frame **text** = lệnh điều khiển JSON `{"type":"resize","cols":120,"rows":40}` (1 ≤ cols, rows ≤ 500; frame text khác bị bỏ qua). Tách theo loại frame nên dán chuỗi JSON vào terminal không bị hiểu nhầm thành resize.
 - Server → client: **binary** = output TTY thô.
-- Đóng `1011` khi exec lỗi; `4404` node không tồn tại; `4403` node `student_access=false` với student.
+- Đóng `1000` khi shell thoát, `1011` khi exec/cấu hình console lỗi. Mã `4404` khi
+  thiếu node, console khác shell hoặc node đang chạy nhưng thiếu container. Mã
+  `4409` khi sandbox hoặc node chưa ở trạng thái `running`, kể cả node pending
+  chưa gán container. Student mở node có `student_access=false` nhận `4403`.
+- Khi WebSocket đóng, server gửi `SIGHUP` vào shell của phiên (giống ngắt SSH): shell và chương trình foreground thoát, job chạy nền vẫn sống.
 
 ### 4.3 `/ws/scoreboard?ticket=`
 `{"type":"score.updated","scenario_id":..., "user_id":..., "score":...}`
