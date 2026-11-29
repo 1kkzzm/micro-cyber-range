@@ -13,10 +13,9 @@ from app.db.session import AsyncSessionLocal
 from app.models import Assignment, Scenario, User, UserRole
 from app.services.scenario_service import create_scenario
 
-FIXTURES = (
-    ("example-3-node-ping", "examples/3-node-ping.yaml"),
-    ("ospf-routing", "examples/ospf-routing/topology.yaml"),
-)
+STATIC_FIXTURE = ("example-3-node-ping", "examples/3-node-ping.yaml")
+LINUX_FIXTURE = ("ospf-routing-monitor", "scenario-02-routing-monitor/topology.yaml")
+FALLBACK_FIXTURE = ("ospf-routing", "examples/ospf-routing/topology.yaml")
 
 
 async def seed() -> None:
@@ -45,7 +44,10 @@ async def seed() -> None:
             accounts[username] = account
         await db.flush()
         teacher = accounts.pop("teacher")
-        for slug, relative_path in FIXTURES:
+        routing_fixture = (
+            LINUX_FIXTURE if settings.network_driver == "linux-bridge" else FALLBACK_FIXTURE
+        )
+        for slug, relative_path in (STATIC_FIXTURE, routing_fixture):
             source = settings.topologies_dir / relative_path
             topology_yaml = source.read_text(encoding="utf-8")
             scenario = await db.scalar(select(Scenario).where(Scenario.slug == slug))

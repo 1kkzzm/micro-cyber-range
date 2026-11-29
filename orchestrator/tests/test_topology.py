@@ -10,6 +10,7 @@ SAMPLES = [
     ROOT / "topologies/examples/3-node-ping.yaml",
     ROOT / "topologies/examples/vm-node.yaml",
     ROOT / "topologies/examples/ospf-routing/topology.yaml",
+    ROOT / "topologies/scenario-02-routing-monitor/topology.yaml",
     ROOT / "topologies/scenario-01-waf-sqli/topology.yaml",
     ROOT / "topologies/scenario-02-ospf-ids/topology.yaml",
 ]

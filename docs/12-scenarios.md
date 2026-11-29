@@ -62,6 +62,8 @@ Credential `ops / summer2024` có trong wordlist → hydra tìm ra → ssh lấy
 
 **Bằng chứng phần định tuyến B4:** xem [Role B — kết quả nghiệm thu](role-b-lab.md#bằng-chứng-nghiệm-thu) để biết điều kiện trước/sau khi sửa r3 và thời gian hội tụ đo được. Bản kiểm định tuyến tách riêng không nghiệm thu chức năng IDS của bài này.
 
+Bản chạy trong managed lab: [OSPF và IDS thụ động](../topologies/scenario-02-routing-monitor/topology.yaml). Bản này dùng cấu trúc ba router, bài tập sửa r3 và một ping ICMP thường để kiểm đường từ sensor đến cảnh báo trên giao diện.
+
 ## Ý tưởng scenario bổ sung (điểm cộng)
 - **BGP hijack** giữa 2 AS (FRR bgpd) — phát hiện & lọc prefix.
 - **DNS tunneling** — traffic generator + rule Suricata DNS.
