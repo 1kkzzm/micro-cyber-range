@@ -1,73 +1,211 @@
-"""WebSocket endpoints. Xác thực bằng `?ticket=` (POST /auth/ws-ticket).
+"""WebSocket endpoints. Xác thực bằng `?ticket=` (POST /auth/ws-ticket), mỗi vé dùng một lần.
 
 /ws/sandboxes/{id}/events            : stream event của sandbox (node status, attack, check...)
 /ws/sandboxes/{id}/nodes/{node}/terminal : web terminal (xterm.js)
 /ws/scoreboard                       : leaderboard realtime
+
+Khi từ chối, luôn `accept()` trước rồi mới `close(4401|4403)`. Nếu đóng trước khi accept,
+Starlette trả HTTP 403 cho handshake, browser chỉ thấy mã 1006 và không phân biệt được vé hết
+hạn (lấy vé mới rồi thử lại) với thiếu quyền (dừng hẳn).
 """
 
 from __future__ import annotations
 
 import asyncio
 import uuid
+from contextlib import aclosing
 
-from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+import structlog
+from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
+from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.services import event_bus
-from app.services.terminal_proxy import bridge_terminal
+from app.db.session import AsyncSessionLocal
+from app.models import Sandbox, SandboxNode, SandboxStatus, Scenario, User, UserRole
+from app.services import audit, event_bus, terminal_proxy, ws_ticket
+from app.services.sandbox_service import get_sandbox_for_user
+from app.services.ws_pump import pump
+from orchestrator.exceptions import TopologyValidationError
 
 router = APIRouter(prefix="/ws")
+log = structlog.get_logger()
+
+WS_UNAUTHORIZED = 4401  # vé sai, hết hạn, đã dùng; hoặc tài khoản bị khóa
+WS_FORBIDDEN = 4403  # đăng nhập hợp lệ nhưng không có quyền với sandbox/node
+WS_NOT_FOUND = 4404  # node không tồn tại, chưa có container, hoặc console.type != shell
+WS_NOT_RUNNING = 4409  # node chưa ở trạng thái running (pending/stopped/error)
+WS_INTERNAL_ERROR = 1011
 
 
-async def _auth_ticket(ws: WebSocket, ticket: str | None) -> uuid.UUID | None:
-    # TODO(ACCESS) [Step 6]: GETDEL ws:ticket:<ticket> trong Redis -> user_id; None nếu sai.
-    #   Sau đó kiểm tra quyền với sandbox (owner hoặc staff).
-    return None
+async def _authenticate(ticket: str | None) -> User | None:
+    """Vé -> User còn hoạt động. None nếu vé không dùng được hoặc tài khoản bị khóa."""
+    user_id = await ws_ticket.consume(ticket)
+    if user_id is None:
+        return None
+    # Session ngắn: WebSocket có thể sống hàng giờ, không được giữ kết nối DB suốt phiên.
+    async with AsyncSessionLocal() as db:
+        user = await db.get(User, user_id)
+    return user if user is not None and user.is_active else None
+
+
+async def _can_open_sandbox(user: User, sandbox_id: uuid.UUID) -> bool:
+    """Owner hoặc staff. Sandbox không tồn tại cũng trả False để không lộ ID nào có thật."""
+    async with AsyncSessionLocal() as db:
+        try:
+            await get_sandbox_for_user(db, sandbox_id, user)
+        except HTTPException:
+            return False
+    return True
+
+
+async def _reject(ws: WebSocket, code: int) -> None:
+    await ws.accept()
+    await ws.close(code=code)
+
+
+async def _open(
+    ws: WebSocket, ticket: str | None, sandbox_id: uuid.UUID | None = None
+) -> User | None:
+    """Xác thực và phân quyền rồi accept. Thất bại thì socket đã được đóng và trả None.
+
+    Mọi kiểm tra chạy xong trước khi subscribe Redis hay gọi Docker.
+    """
+    try:
+        user = await _authenticate(ticket)
+        if user is None:
+            await _reject(ws, WS_UNAUTHORIZED)
+            return None
+        if sandbox_id is not None and not await _can_open_sandbox(user, sandbox_id):
+            await _reject(ws, WS_FORBIDDEN)
+            return None
+    except (RedisError, SQLAlchemyError):
+        await _reject(ws, WS_INTERNAL_ERROR)
+        return None
+    await ws.accept()
+    return user
 
 
 async def _forward(ws: WebSocket, channel: str) -> None:
-    async for msg in event_bus.subscribe(channel):
-        await ws.send_text(msg)
+    """Redis -> client. Kết thúc khi Redis lỗi hoặc gửi cho client thất bại."""
+    # Dùng aclosing để đóng pubsub ngay nếu client ngắt đúng lúc đang gửi frame.
+    async with aclosing(event_bus.subscribe(channel)) as messages:
+        try:
+            async for msg in messages:
+                await ws.send_text(msg)
+        except WebSocketDisconnect:
+            return
+
+
+async def _drain(ws: WebSocket) -> None:
+    """Client -> server. Bỏ qua mọi message (client có thể gửi "ping"); trả về khi client ngắt."""
+    try:
+        while True:
+            msg = await ws.receive()
+            # Dùng receive() thay receive_text() để frame binary không gây KeyError('text').
+            if msg.get("type") == "websocket.disconnect":
+                return
+    except WebSocketDisconnect:
+        return
+
+
+async def _stream(ws: WebSocket, channel: str) -> None:
+    """Đẩy event của `channel` xuống client tới khi một trong hai chiều kết thúc.
+
+    Client ngắt: `_drain` trả về, `pump` hủy `_forward` và chờ nó unsubscribe xong.
+    Redis lỗi: `_forward` ném exception, đóng socket với 1011 để client biết mà kết nối lại.
+    """
+    error = await pump(_forward(ws, channel), _drain(ws))
+    if error is not None:
+        log.warning("ws_stream_failed", channel=channel, error=repr(error))
+        try:
+            await ws.close(code=WS_INTERNAL_ERROR)
+        except (RuntimeError, WebSocketDisconnect):  # socket đã đóng từ phía client
+            pass
 
 
 @router.websocket("/sandboxes/{sandbox_id}/events")
 async def sandbox_events(ws: WebSocket, sandbox_id: uuid.UUID, ticket: str | None = Query(None)):
-    if await _auth_ticket(ws, ticket) is None:
-        await ws.close(code=4401)
+    if await _open(ws, ticket, sandbox_id) is None:
         return
-    await ws.accept()
-    task = asyncio.create_task(_forward(ws, event_bus.sandbox_channel(str(sandbox_id))))
-    try:
-        while True:
-            await ws.receive_text()  # giữ kết nối; client có thể gửi "ping"
-    except WebSocketDisconnect:
-        pass
-    finally:
-        task.cancel()
+    await _stream(ws, event_bus.sandbox_channel(str(sandbox_id)))
 
 
 @router.websocket("/sandboxes/{sandbox_id}/nodes/{node}/terminal")
 async def node_terminal(
     ws: WebSocket, sandbox_id: uuid.UUID, node: str, ticket: str | None = Query(None)
 ):
-    if await _auth_ticket(ws, ticket) is None:
-        await ws.close(code=4401)
+    user = await _open(ws, ticket, sandbox_id)
+    if user is None:
         return
-    await ws.accept()
-    # TODO(ACCESS): tra SandboxNode -> container_name, kiểm tra student_access, lấy console.shell
-    await bridge_terminal(ws, container_name="", shell="/bin/sh", user=None)
+    async with AsyncSessionLocal() as db:
+        row = (
+            await db.execute(
+                select(SandboxNode, Scenario.topology_yaml, Sandbox.status)
+                .join(Sandbox, SandboxNode.sandbox_id == Sandbox.id)
+                .join(Scenario, Sandbox.scenario_id == Scenario.id)
+                .where(SandboxNode.sandbox_id == sandbox_id, SandboxNode.name == node)
+            )
+        ).first()
+        if row is None:
+            await ws.close(code=WS_NOT_FOUND)
+            return
+        target, topology_yaml, sandbox_status = row
+        if user.role == UserRole.STUDENT and not target.student_access:
+            await ws.close(code=WS_FORBIDDEN)
+            return
+        if sandbox_status != SandboxStatus.RUNNING:
+            await ws.close(code=WS_NOT_RUNNING)
+            return
+        try:
+            console = terminal_proxy.resolve_console(topology_yaml, node)
+        except (TopologyValidationError, ValueError) as exc:
+            log.warning(
+                "terminal_console_invalid",
+                sandbox_id=str(sandbox_id),
+                node=node,
+                error=repr(exc),
+            )
+            await ws.close(code=WS_INTERNAL_ERROR)
+            return
+        if console is None:
+            await ws.close(code=WS_NOT_FOUND)
+            return
+        if target.status != "running":
+            await ws.close(code=WS_NOT_RUNNING)
+            return
+        if not target.container_name:
+            await ws.close(code=WS_NOT_FOUND)
+            return
+        shell, console_user = console
+        container = target.container_name
+        audit.record(
+            db,
+            action="terminal.open",
+            user_id=user.id,
+            target_type="sandbox_node",
+            target_id=str(target.id),
+            detail={"sandbox_id": str(sandbox_id), "node": node},
+        )
+        await db.commit()
+    try:
+        api = await asyncio.to_thread(terminal_proxy.docker_api)
+    except Exception as exc:  # docker-proxy không trả lời
+        log.warning("terminal_docker_unavailable", error=repr(exc))
+        await ws.close(code=WS_INTERNAL_ERROR)
+        return
+    await terminal_proxy.bridge_terminal(
+        ws,
+        docker_api=api,
+        container_name=container,
+        shell=shell,
+        user=console_user,
+        close_api=True,
+    )
 
 
 @router.websocket("/scoreboard")
 async def scoreboard_ws(ws: WebSocket, ticket: str | None = Query(None)):
-    if await _auth_ticket(ws, ticket) is None:
-        await ws.close(code=4401)
+    if await _open(ws, ticket) is None:
         return
-    await ws.accept()
-    task = asyncio.create_task(_forward(ws, event_bus.SCOREBOARD_CHANNEL))
-    try:
-        while True:
-            await ws.receive_text()
-    except WebSocketDisconnect:
-        pass
-    finally:
-        task.cancel()
+    await _stream(ws, event_bus.SCOREBOARD_CHANNEL)

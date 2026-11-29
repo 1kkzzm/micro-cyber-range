@@ -14,6 +14,10 @@
 
 Lệnh: `make test` · `make test-privileged` · `make bench` · `make isolation`.
 
+Backend dùng ngưỡng 70% trong `backend/pyproject.toml`. Phép đo tính
+line coverage của `app`, trừ `app/workers/*`. Lấy `coverage.xml` từ artifact
+`backend-coverage` của CI trên commit nộp.
+
 ### Mẫu viết test backend
 - Dùng fixture `client`, `admin_headers`, `instructor_headers`, `student_headers` (`conftest.py`).
 - Mỗi endpoint: 1 case thành công + 1 case sai quyền (403) + 1 case dữ liệu sai (404/409/422).
@@ -33,7 +37,7 @@ Lệnh: `make test` · `make test-privileged` · `make bench` · `make isolation
 | 4b | Graph status update | < 1 s | log frontend | ghi `performance.now()` khi nhận WS `node.status` và khi Cytoscape render; so `ts` server | ảnh chụp console |
 | 5a | Coverage backend | ≥ 70% | pytest-cov | `cd backend && uv run pytest` | `coverage.xml` |
 | 5b | OpenAPI | có, sạch | `make openapi` | CI kiểm tra đồng bộ | `docs/api/` |
-| — | API latency | < 200 ms | `tests/e2e/test_api_latency.py` (TODO) | 500 request GET phổ biến, p95 | `api_latency.csv` |
+| — | API latency | < 200 ms | `tests/e2e/test_api_latency.py` | 500 GET qua gateway mỗi lượt, warm-up riêng, p95 theo endpoint | `api_latency*.csv` |
 | — | Teardown sạch | 0 mồ côi | `ip -o link \| grep -cE ' c[bv][0-9a-f]{6}'` | sau mỗi lần bench | log |
 
 ### 2.1 Kết quả đã đo (chỉ số 1, 2, 2b)

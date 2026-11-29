@@ -2,6 +2,7 @@
 
 from .activity import AttackRun, AuditLog, IdsAlert
 from .enums import AwardSource, ChallengeType, JobStatus, SandboxStatus, UserRole
+from .refresh_token import UsedRefreshToken
 from .sandbox import Sandbox, SandboxNode
 from .scenario import Assignment, Challenge, Scenario
 from .scoring import Award, CheckResult, Submission
@@ -23,6 +24,7 @@ __all__ = [
     "SandboxStatus",
     "Scenario",
     "Submission",
+    "UsedRefreshToken",
     "User",
     "UserRole",
 ]

@@ -23,7 +23,7 @@ paths:
     get:
       tags:
       - health
-      summary: Readiness probe (DB + Redis)
+      summary: Readiness probe (DB + Redis + Docker)
       operationId: ready_api_v1_health_ready_get
       responses:
         '200':
@@ -52,7 +52,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TokenPair'
+                $ref: '#/components/schemas/AccessToken'
         '422':
           description: Validation Error
           content:
@@ -77,7 +77,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TokenPair'
+                $ref: '#/components/schemas/AccessToken'
         '422':
           description: Validation Error
           content:
@@ -88,21 +88,53 @@ paths:
     post:
       tags:
       - auth
-      summary: Refresh
+      summary: Đổi refresh cookie lấy access token mới
+      description: Đọc refresh token từ cookie; mỗi token dùng được một lần (rotation), dùng lại thì 401.
       operationId: refresh_api_v1_auth_refresh_post
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshRequest'
-        required: true
+      parameters:
+      - name: cr_refresh
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cr Refresh
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TokenPair'
+                $ref: '#/components/schemas/AccessToken'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - auth
+      summary: 'Đăng xuất: thu hồi refresh cookie'
+      description: 'Đánh dấu refresh token hiện tại là đã dùng rồi xóa cookie. Luôn trả 204.
+
+
+        Access token vẫn hợp lệ tới khi hết hạn (tối đa 30 phút); SPA xóa nó khỏi memory.'
+      operationId: logout_api_v1_auth_logout_post
+      parameters:
+      - name: cr_refresh
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cr Refresh
+      responses:
+        '204':
+          description: Successful Response
         '422':
           description: Validation Error
           content:
@@ -1321,7 +1353,7 @@ paths:
     get:
       tags:
       - admin
-      summary: Audit log
+      summary: Audit log, mới nhất trước
       operationId: audit_log_api_v1_admin_audit_get
       security:
       - OAuth2PasswordBearer: []
@@ -1331,6 +1363,8 @@ paths:
         required: false
         schema:
           type: integer
+          maximum: 500
+          minimum: 1
           default: 100
           title: Limit
       responses:
@@ -1338,7 +1372,11 @@ paths:
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditLogOut'
+                title: Response Audit Log Api V1 Admin Audit Get
         '422':
           description: Validation Error
           content:
@@ -1347,6 +1385,26 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
+    AccessToken:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        token_type:
+          type: string
+          title: Token Type
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+      type: object
+      required:
+      - access_token
+      - expires_in
+      title: AccessToken
+      description: 'Access token trả trong body. Refresh token KHÔNG nằm ở đây mà ở cookie HttpOnly
+
+        `cr_refresh` (Path=/api/v1/auth), để JavaScript (và XSS) không đọc được.'
     AssignmentCreate:
       properties:
         scenario_id:
@@ -1492,6 +1550,45 @@ components:
       - started_at
       - finished_at
       title: AttackRunOut
+    AuditLogOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        user_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: User Id
+        action:
+          type: string
+          title: Action
+        target_type:
+          type: string
+          title: Target Type
+        target_id:
+          type: string
+          title: Target Id
+        detail:
+          additionalProperties: true
+          type: object
+          title: Detail
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - user_id
+      - action
+      - target_type
+      - target_id
+      - detail
+      - created_at
+      title: AuditLogOut
     Body_import_scenario_api_v1_scenarios_import_post:
       properties:
         file:
@@ -1953,15 +2050,6 @@ components:
       - limit
       - offset
       title: Page[UserOut]
-    RefreshRequest:
-      properties:
-        refresh_token:
-          type: string
-          title: Refresh Token
-      type: object
-      required:
-      - refresh_token
-      title: RefreshRequest
     SandboxCreate:
       properties:
         scenario_id:
@@ -2271,23 +2359,6 @@ components:
         của worker
 
         (None khi worker chưa gửi snapshot hoặc snapshot quá hạn).'
-    TokenPair:
-      properties:
-        access_token:
-          type: string
-          title: Access Token
-        refresh_token:
-          type: string
-          title: Refresh Token
-        token_type:
-          type: string
-          title: Token Type
-          default: bearer
-      type: object
-      required:
-      - access_token
-      - refresh_token
-      title: TokenPair
     TopologyGraph:
       properties:
         sandbox_id:

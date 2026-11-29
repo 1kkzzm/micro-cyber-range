@@ -3,6 +3,7 @@
  * Hook nào gọi endpoint backend chưa làm sẽ nhận 501; UI hiển thị thông báo TODO.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { api } from "./client";
 import type {
   ChallengeStatus,
@@ -51,11 +52,20 @@ export const useSandboxes = () =>
 export const useSandbox = (id: string) =>
   useQuery({ queryKey: qk.sandbox(id), queryFn: () => api<Sandbox>(`/sandboxes/${id}`) });
 
-export const useTopology = (id: string) =>
-  useQuery({
+export function useTopology(id: string) {
+  const qc = useQueryClient();
+  const topology = useQuery({
     queryKey: qk.topology(id),
     queryFn: () => api<TopologyGraph>(`/sandboxes/${id}/topology`),
   });
+  const { refetch } = topology;
+  const refetchSnapshot = useCallback(async () => {
+    // TanStack Query can reuse an in-flight fetch when it has no cached data yet.
+    await qc.cancelQueries({ queryKey: qk.topology(id), exact: true });
+    return refetch();
+  }, [id, qc, refetch]);
+  return { ...topology, refetchSnapshot };
+}
 
 export const useChallenges = (id: string) =>
   useQuery({

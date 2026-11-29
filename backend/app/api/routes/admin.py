@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 from redis.exceptions import RedisError
 from sqlalchemy import func, select
 
-from app.api.deps import AdminUser, DbSession, todo
+from app.api.deps import AdminUser, DbSession
+from app.models import AuditLog
 from app.models.enums import ACTIVE_SANDBOX_STATUSES
 from app.models.sandbox import Sandbox
-from app.schemas.activity import CleanupRequest, SystemStats
+from app.schemas.activity import AuditLogOut, CleanupRequest, SystemStats
 from app.schemas.common import JobAccepted
 from app.services import system_service
 from app.services.event_bus import get_async_redis
@@ -57,6 +58,7 @@ async def cleanup(_: AdminUser, body: CleanupRequest | None = None) -> JobAccept
     return JobAccepted(job_id=job.id)
 
 
-@router.get("/audit", summary="Audit log")
-async def audit_log(db: DbSession, _: AdminUser, limit: int = 100):
-    todo("Step 9", "ACCESS", "đọc audit_logs")
+@router.get("/audit", response_model=list[AuditLogOut], summary="Audit log, mới nhất trước")
+async def audit_log(db: DbSession, _: AdminUser, limit: int = Query(100, ge=1, le=500)):
+    rows = await db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit))
+    return list(rows)

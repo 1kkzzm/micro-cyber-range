@@ -5,7 +5,7 @@
 #
 # Sơ đồ:
 #   browser ──► web (nginx: SPA + reverse proxy) ──► api (FastAPI) ──► postgres / redis
-#                                                     │  └──► docker-proxy (chỉ containers+exec)
+#                                                     │  └──► docker-proxy (chỉ exec vào container sandbox)
 #   worker (Celery, host netns, root) ◄── redis ──────┘
 #      └──► Docker Engine + netlink (bridge/veth/tc/iptables) ──► sandbox containers
 name: cyberrange
@@ -49,16 +49,15 @@ services:
       interval: 5s
     mem_limit: 96m
 
-  # API không được đụng thẳng /var/run/docker.sock: proxy chỉ mở containers + exec.
+  # API không được đụng thẳng /var/run/docker.sock. Proxy dùng ACL riêng (không dùng biến
+  # CONTAINERS/EXEC/POST của image): chỉ ping/version và exec vào container sandbox cr-*.
+  # Bảng kiểm thử: docs/08 §6, scripts/check_docker_proxy_acl.py.
   docker-proxy:
     image: tecnativa/docker-socket-proxy:0.3
     restart: unless-stopped
-    environment:
-      CONTAINERS: 1
-      EXEC: 1
-      POST: 1
-      INFO: 1
-    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./deploy/docker-proxy/haproxy.cfg.template:/usr/local/etc/haproxy/haproxy.cfg.template:ro
     mem_limit: 32m
 
   api:
@@ -70,6 +69,7 @@ services:
       CR_DATABASE_URL: postgresql+psycopg://cyberrange:${POSTGRES_PASSWORD}@postgres:5432/cyberrange
       CR_REDIS_URL: redis://redis:6379/0
       DOCKER_HOST: tcp://docker-proxy:2375
+    networks: [default, desktop-control]
     volumes: ["./topologies:/srv/topologies:ro"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -118,12 +118,24 @@ services:
     depends_on: [api]
     mem_limit: 32m
 
-  # (Tùy chọn) GUI qua VNC cho node kind=desktop. Bật: docker compose --profile gui up -d
+  # Bật desktop bằng docker compose --profile gui up -d. Backend giữ kết nối guacd nội bộ.
   guacd:
-    image: guacamole/guacd:1.5.5
+    image: guacamole/guacd:1.6.0
     profiles: ["gui"]
     restart: unless-stopped
+    networks: [desktop-control]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 4822"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+networks:
+  desktop-control:
+    internal: true
 
 volumes:
   pgdata:

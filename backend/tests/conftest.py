@@ -1,4 +1,4 @@
-"""Fixtures chung: SQLite in-memory, client HTTP, user theo từng role.
+"""Fixtures chung: SQLite in-memory, Redis giả, client HTTP, user theo từng role.
 
 Biến môi trường phải được set TRƯỚC khi import app (settings là singleton).
 """
@@ -10,8 +10,10 @@ os.environ.setdefault("CR_DATABASE_URL", "sqlite+aiosqlite:///./test.db")
 os.environ.setdefault("CR_JWT_SECRET", "test-secret-key-at-least-32-bytes-long!")
 os.environ.setdefault("CR_FLAG_SECRET", "test-flag-secret")
 
+import asyncio  # noqa: E402
 from collections.abc import AsyncIterator  # noqa: E402
 
+import fakeredis  # noqa: E402
 import pytest  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
@@ -20,6 +22,7 @@ from app.db.base import Base  # noqa: E402
 from app.db.session import AsyncSessionLocal, async_engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import User, UserRole  # noqa: E402
+from app.services import event_bus  # noqa: E402
 
 PASSWORD = "Passw0rd!"
 
@@ -30,6 +33,28 @@ async def _db() -> AsyncIterator[None]:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     yield
+
+
+@pytest.fixture(autouse=True)
+def fake_redis(monkeypatch) -> fakeredis.FakeServer:
+    """Redis giả cho mọi test; trả về FakeServer để test tự tạo client kiểm tra dữ liệu.
+
+    Mỗi event loop một client async: TestClient chạy app ở loop riêng trong thread khác, mà
+    kết nối redis.asyncio gắn với loop đã tạo ra nó. Các client dùng chung một FakeServer nên
+    thấy cùng dữ liệu và pub/sub.
+    """
+    server = fakeredis.FakeServer()
+    clients: dict[asyncio.AbstractEventLoop, fakeredis.FakeAsyncRedis] = {}
+
+    def get_async_redis() -> fakeredis.FakeAsyncRedis:
+        loop = asyncio.get_running_loop()
+        if loop not in clients:
+            clients[loop] = fakeredis.FakeAsyncRedis(server=server, decode_responses=True)
+        return clients[loop]
+
+    monkeypatch.setattr(event_bus, "get_async_redis", get_async_redis)
+    monkeypatch.setattr(event_bus, "_sync_client", fakeredis.FakeRedis(server=server))
+    return server
 
 
 @pytest.fixture

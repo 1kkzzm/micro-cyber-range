@@ -12,6 +12,7 @@ import jwt
 from .config import settings
 
 TokenType = Literal["access", "refresh"]
+REFRESH_VERSION = 1
 
 
 def hash_password(password: str) -> str:
@@ -40,6 +41,8 @@ def create_token(subject: str, role: str, token_type: TokenType = "access") -> s
         "exp": now + ttl,
         "jti": uuid.uuid4().hex,
     }
+    if token_type == "refresh":
+        payload["refresh_version"] = REFRESH_VERSION
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
@@ -48,4 +51,10 @@ def decode_token(token: str, expected_type: TokenType = "access") -> dict[str, A
     payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
     if payload.get("type") != expected_type:
         raise jwt.InvalidTokenError("Sai loại token")
+    # Token cũ chỉ có dấu vết trong Redis, không thể tin cậy sau khi Redis mất dữ liệu.
+    if expected_type == "refresh" and (
+        type(payload.get("refresh_version")) is not int
+        or payload["refresh_version"] != REFRESH_VERSION
+    ):
+        raise jwt.InvalidTokenError("Refresh token thuộc phiên bản cũ, cần đăng nhập lại")
     return payload

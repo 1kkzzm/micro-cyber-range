@@ -1,4 +1,4 @@
-import { Play, RotateCcw, Square, TerminalSquare } from "lucide-react";
+import { Monitor, Play, RotateCcw, Square, TerminalSquare } from "lucide-react";
 import { useNodeAction } from "../../api/hooks";
 import type { GraphNode } from "../../api/types";
 import ApiErrorBox from "../ApiErrorBox";
@@ -9,10 +9,12 @@ export default function NodePanel({
   sandboxId,
   node,
   onOpenShell,
+  onOpenDesktop,
 }: {
   sandboxId: string;
   node: GraphNode;
   onOpenShell: (node: string) => void;
+  onOpenDesktop: (node: string) => void;
 }) {
   const action = useNodeAction(sandboxId);
   const status = node.status ?? "unknown";
@@ -46,13 +48,24 @@ export default function NodePanel({
       </table>
 
       <div className="flex flex-wrap gap-2">
-        <button
-          className="btn-primary"
-          disabled={!node.accessible || node.console === "none"}
-          onClick={() => onOpenShell(node.id)}
-        >
-          <TerminalSquare size={14} /> Shell
-        </button>
+        {node.console === "vnc" ? (
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={!node.accessible || status !== "running"}
+            onClick={() => onOpenDesktop(node.id)}
+          >
+            <Monitor size={14} /> Desktop
+          </button>
+        ) : (
+          <button
+            className="btn-primary"
+            disabled={!node.accessible || node.console === "none"}
+            onClick={() => onOpenShell(node.id)}
+          >
+            <TerminalSquare size={14} /> Shell
+          </button>
+        )}
         <button className="btn-ghost" onClick={() => action.mutate({ node: node.id, action: "start" })}>
           <Play size={14} /> Start
         </button>

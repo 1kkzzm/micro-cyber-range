@@ -4,22 +4,16 @@ import asyncio
 import json
 import uuid
 
-from fakeredis.aioredis import FakeRedis
-
-from app.api.ws import routes
 from app.main import app
-from app.services import event_bus
+from app.services import event_bus, ws_ticket
+from tests.test_ws_auth import _user
 
 
-async def test_scoreboard_forwards_published_update(monkeypatch):
-    uid = uuid.uuid4()
+async def test_scoreboard_forwards_published_update():
+    uid = (await _user("score-user")).id
+    ticket = await ws_ticket.issue(uid)
 
-    async def fixture_ticket(ws, ticket):
-        return uid if ticket == "score-fixture" else None
-
-    async with FakeRedis(decode_responses=True) as redis:
-        monkeypatch.setattr(routes, "_auth_ticket", fixture_ticket)
-        monkeypatch.setattr(event_bus, "get_async_redis", lambda: redis)
+    async with event_bus.get_async_redis() as redis:
         incoming = asyncio.Queue()
         outgoing = asyncio.Queue()
         scope = {
@@ -29,7 +23,7 @@ async def test_scoreboard_forwards_published_update(monkeypatch):
             "path": "/ws/scoreboard",
             "raw_path": b"/ws/scoreboard",
             "headers": [],
-            "query_string": b"ticket=score-fixture",
+            "query_string": f"ticket={ticket}".encode(),
             "subprotocols": [],
             "root_path": "",
             "client": ("test", 1),

@@ -10,9 +10,9 @@ it("refreshes the scoreboard after reconnecting without waiting for another awar
   const sockets: Socket[] = [];
   class Socket {
     onopen?: () => void;
-    onclose?: () => void;
+    onclose?: (event: CloseEvent) => void;
     constructor() { sockets.push(this); }
-    close() { this.onclose?.(); }
+    close() { this.onclose?.(new CloseEvent("close", { code: 1000 })); }
   }
   vi.stubGlobal("WebSocket", Socket);
   const view = render(<ScoreboardPage />);

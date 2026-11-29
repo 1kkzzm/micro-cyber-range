@@ -8,7 +8,7 @@ export default function ScoreboardPage() {
   const refresh = () => { void lb.refetch(); };
   useEventStream<{ type: string }>("/ws/scoreboard", event => {
     if (event.type === "score.updated") refresh();
-  }, refresh);
+  }, { onOpen: refresh });
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Scoreboard</h1>

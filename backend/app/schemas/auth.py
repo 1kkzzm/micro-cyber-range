@@ -6,14 +6,13 @@ class LoginRequest(BaseModel):
     password: str
 
 
-class TokenPair(BaseModel):
+class AccessToken(BaseModel):
+    """Access token trả trong body. Refresh token KHÔNG nằm ở đây mà ở cookie HttpOnly
+    `cr_refresh` (Path=/api/v1/auth), để JavaScript (và XSS) không đọc được."""
+
     access_token: str
-    refresh_token: str
     token_type: str = "bearer"
-
-
-class RefreshRequest(BaseModel):
-    refresh_token: str
+    expires_in: int
 
 
 class WsTicket(BaseModel):
