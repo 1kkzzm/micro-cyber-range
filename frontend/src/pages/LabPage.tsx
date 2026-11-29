@@ -71,13 +71,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         : state);
     }
     if (e.type === "sandbox.destroyed") {
-      setConsoleTabs((state) => {
-        const tabs = state.tabs.filter((tab) => tab.kind === "shell");
-        const active = tabs.some((tab) => tab.node === state.active)
-          ? state.active
-          : (tabs.at(-1)?.node ?? null);
-        return { tabs, active };
-      });
+      setConsoleTabs({ tabs: [], active: null });
     }
   }, [handleEvent, refreshAlerts, refreshChallenges]);
 
@@ -179,7 +173,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             sandboxId={sandboxId}
             node={{
               ...selectedNode,
-              accessible: selectedNode.accessible && !(sync.destroyed && selectedNode.console === "vnc"),
+              accessible: selectedNode.accessible && !sync.destroyed,
             }}
             onOpenShell={(node) => openConsole(node, "shell")}
             onOpenDesktop={(node) => openConsole(node, "vnc")}

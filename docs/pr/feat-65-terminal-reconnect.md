@@ -50,6 +50,28 @@ response topology, WS ticket và TTY đi qua dịch vụ thật.
 Nghiệm thu #65 còn cần lab do B8 provision, thao tác restart node thật và
 kiểm lại trên nền sẽ merge.
 
+### Đóng console khi sandbox bị hủy
+
+Khi LabPage nhận `sandbox.destroyed`, nó bỏ tất cả tab console và khóa
+nút Shell/Desktop trong panel node. React unmount các phiên để
+`WebTerminal` hủy timer reconnect, đóng WebSocket và dọn xterm.js.
+`RemoteDesktop` dùng cleanup hiện có để dừng tunnel Guacamole. Sự kiện
+`node.status` vẫn dùng cho từng node, vì một node đang dừng có thể chạy lại
+trong khi các node khác còn hoạt động.
+
+Trên Ubuntu 24.04.5 LTS, 50 test frontend qua cùng ESLint, TypeScript và
+production build. Ca hồi quy giữ đồng thời một terminal còn kết nối và
+một terminal đang đợi reconnect, kiểm socket đóng, hai instance xterm.js
+được dọn và số lượt xin vé giữ nguyên sau sự kiện. 72 test backend cho
+terminal proxy, WebSocket events và Guacamole session đều qua.
+
+Chromium qua Nginx mở cùng lúc terminal Docker và một desktop Guacamole.
+Fixture cấp metadata của lab, Redis truyền sự kiện teardown theo đường
+WebSocket thật. Kiểm cả hai socket đóng, tab biến mất và Shell/Desktop
+khóa. Trình build browser dùng archive sạch để tách `node_modules` của
+Ubuntu khỏi context image Alpine. Nghiệm thu tiếp trên sự kiện phát từ
+worker B8 sau thao tác xóa sandbox thật.
+
 ## Giải thích
 
 **Vì sao không reset `attempt`/`authRetries` trong `onopen` (`STABLE_CONNECTION_MS = 2000`).** Backend WebSocket luôn gọi `accept()` rồi mới kiểm tra vé/quyền/container và `close(4401|4403|4404|4409)`, nên `ws.onopen` luôn chạy ngay trước `onclose`. Nếu reset bộ đếm ngay trong `onopen`, trình duyệt sẽ retry `4401` vô hạn lần. Chỉ reset khi kết nối giữ mở qua 2 giây hoặc nhận được frame dữ liệu thật từ server (`onmessage`), đồng thời hủy `stabilityTimer` ngay trong `onclose` và `dispose()`.
