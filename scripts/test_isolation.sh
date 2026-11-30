@@ -11,9 +11,14 @@
 #
 # Bằng chứng (log + pcap) ghi vào $OUT (mặc định docs/report/data/isolation/).
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 2
 
 [[ $EUID -eq 0 ]] || { echo "Cần chạy bằng root: sudo $0"; exit 2; }
+
+if [[ ${1:-} == --managed-vpn ]]; then
+  shift
+  exec python3 scripts/check_managed_vpn_isolation.py "$@"
+fi
 
 TOPO=${TOPO:-topologies/examples/3-node-ping.yaml}
 A=aaaaaa01-0000-0000-0000-000000000000 # sid6 = aaaaaa
