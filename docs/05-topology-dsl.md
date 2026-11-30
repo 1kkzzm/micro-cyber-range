@@ -163,8 +163,12 @@ subnet; IP trùng trong cùng network; tham chiếu node không tồn tại; att
 `attacker`; challenge `flag/check` thiếu khối tương ứng; IDS node phải `kind: ids`; khối `vm` chỉ
 cho `kind: vm` và node VM không dùng `files`/`exec`/flag/check/traffic (§5.1).
 
-TODO(LAB) — xem `validator.py`: router nên có ≥ 2 interface; `route.via` phải nằm trong subnet
-của một interface; tổng memory ≤ 2.5g; `files[].src` tồn tại.
+Các lỗi sau chặn validate, preview, lưu và dựng lab:
+
+- Node `kind: router` phải khai báo ít nhất 2 interface logic. Dùng `kind: host` nếu node chỉ là một đầu cuối.
+- Route tĩnh chỉ hỗ trợ IPv4. `route.dst` phải là CIDR hợp lệ hoặc `default`; `route.via` phải cùng subnet với một interface và khác IP của node đó.
+- Tổng giới hạn RAM theo Docker, kể cả phần overhead cho VM, không vượt 2560 MiB; mỗi node cần ít nhất 6 MiB.
+- Khi lưu hoặc đọc bundle từ đĩa, `files[].src` phải là file có thật, nằm trong thư mục asset của topology. Editor gửi YAML thuần để validate cấu trúc; nếu bài có file phụ, dùng ZIP để nộp kèm asset.
 
 ## 11. Ví dụ
 

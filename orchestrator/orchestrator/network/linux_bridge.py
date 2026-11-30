@@ -21,6 +21,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import errno
+import hashlib
 import ipaddress
 import logging
 import os
@@ -78,7 +79,10 @@ def _enter_netns(container_pid: int) -> Iterator[None]:
         target = os.open(_netns_path(container_pid), os.O_RDONLY)
     except (FileNotFoundError, ProcessLookupError) as exc:
         raise NetworkError(
-            f"PID {container_pid} không còn tồn tại: container đã thoát (xem `docker logs`)"
+            f"PID {container_pid} không thấy trong /proc: hoặc container đã thoát, "
+            "hoặc Docker daemon chạy trong VM khác (vd: Docker Desktop trong WSL) "
+            "nên PID của container không thuộc namespace này. Driver linux-bridge "
+            "chỉ dùng được khi Docker chạy native trên cùng máy."
         ) from exc
     try:
         origin = os.open(_THREAD_NETNS, os.O_RDONLY)
@@ -212,6 +216,18 @@ class LinuxBridgeDriver(NetworkDriver):
         container: str | None = None,
     ) -> None:
         # `container` bỏ qua: driver này làm việc qua PID (/proc/<pid>/ns/net).
+        # PID phải nhìn thấy được trong /proc của host này. Docker Desktop chạy
+        # container trong VM riêng nên PID mà Docker báo không thuộc namespace
+        # này — kiểm tra sớm để khỏi tạo veth rồi mới lỗi với thông báo sai.
+        if not Path(f"/proc/{container_pid}").exists():
+            raise NetworkError(
+                f"PID {container_pid} không thấy trong /proc của host này khi gắn "
+                f"{host_ifname}: hoặc container đã thoát, hoặc Docker daemon chạy "
+                "trong VM khác (vd: Docker Desktop trong WSL) nên PID của container "
+                "không thuộc namespace này. Driver linux-bridge chỉ dùng được khi "
+                "Docker chạy native trên cùng máy. Kiểm tra trạng thái thật bằng "
+                "`docker inspect <tên container> --format '{{.State.Status}}'`."
+            )
         # 1. Tên tạm cho đầu peer: phải unique trên host và <= 15 ký tự.
         #    Không đặt thẳng "eth1" vì host có thể đã có eth1 -> xung đột tên.
         tmp_name = "t" + host_ifname[1:]
@@ -239,14 +255,20 @@ class LinuxBridgeDriver(NetworkDriver):
                 try:
                     ipr.link("set", index=p_idx, net_ns_pid=container_pid)
                 except self._nl_error as exc:
-                    if exc.code == errno.ESRCH:  # PID không còn -> container đã thoát
+                    if exc.code == errno.ESRCH:  # PID không thấy trong namespace này
                         raise NetworkError(
-                            f"PID {container_pid} không còn tồn tại khi gắn {host_ifname}: "
-                            "container đã thoát ngay sau khi start (xem `docker logs`)"
+                            f"PID {container_pid} không thấy trong /proc khi gắn {host_ifname}: "
+                            "hoặc container đã thoát, hoặc Docker daemon chạy trong VM khác "
+                            "(vd: Docker Desktop trong WSL). Driver linux-bridge chỉ dùng "
+                            "được khi Docker chạy native trên cùng máy."
                         ) from exc
                     raise
                 # 5. Cấu hình bên trong netns container.
-                self._configure_in_netns(container_pid, tmp_name, container_ifname, ip_cidr)
+                # Keep peer ARP entries valid after a node gets a new namespace.
+                suffix = hashlib.blake2s(host_ifname.encode(), digest_size=5).digest()
+                self._configure_in_netns(
+                    container_pid, tmp_name, container_ifname, ip_cidr, "02:" + suffix.hex(":")
+                )
             except Exception:
                 # 6. Không để rác: xóa đầu host -> kernel tự xóa đầu peer (dù ở netns nào).
                 log.exception("attach %s thất bại -> dọn veth", host_ifname)
@@ -259,12 +281,17 @@ class LinuxBridgeDriver(NetworkDriver):
                 raise
 
     def _configure_in_netns(
-        self, container_pid: int, tmp_name: str, container_ifname: str, ip_cidr: str | None
+        self,
+        container_pid: int,
+        tmp_name: str,
+        container_ifname: str,
+        ip_cidr: str | None,
+        mac: str,
     ) -> None:
         with self._ns(container_pid) as ns:
             idx = self._require(ns, tmp_name)
             # Đổi tên chỉ làm được khi link DOWN -> peer vừa chuyển netns luôn đang DOWN.
-            ns.link("set", index=idx, ifname=container_ifname)
+            ns.link("set", index=idx, ifname=container_ifname, address=mac)
             if ip_cidr:
                 iface = ipaddress.ip_interface(ip_cidr)
                 ns.addr("add", index=idx, address=str(iface.ip), prefixlen=iface.network.prefixlen)
@@ -294,30 +321,31 @@ class LinuxBridgeDriver(NetworkDriver):
     # IDS mirror (tc) — thuộc role D (SEC)
     # ------------------------------------------------------------------ #
     def mirror_to(self, *, source_ifnames: list[str], target_ifname: str) -> None:
+        def tc(source: str, *args: str) -> str:
+            result = subprocess.run(["tc", *args], capture_output=True, text=True)  # noqa: S603,S607
+            if result.returncode:
+                raise NetworkError(f"tc mirror {source}: {result.stderr.strip()}")
+            return result.stdout
+
         for source in source_ifnames:
-            for args in (
-                ["qdisc", "replace", "dev", source, "ingress"],
-                [
-                    "filter",
-                    "replace",
-                    "dev",
-                    source,
-                    "parent",
-                    "ffff:",
-                    "pref",
-                    "1",
-                    "matchall",
-                    "action",
-                    "mirred",
-                    "egress",
-                    "mirror",
-                    "dev",
-                    target_ifname,
-                ],
-            ):
-                result = subprocess.run(["tc", *args], capture_output=True, text=True)  # noqa: S603,S607
-                if result.returncode:
-                    raise NetworkError(f"tc mirror {source}: {result.stderr.strip()}")
+            tc(source, "qdisc", "replace", "dev", source, "ingress")
+            selector = ("dev", source, "parent", "ffff:", "pref", "1", "protocol", "all")
+            # Linux matchall rejects replacing an existing filter, even with a fixed handle.
+            if tc(source, "filter", "show", *selector).strip():
+                tc(source, "filter", "del", *selector, "matchall")
+            tc(
+                source,
+                "filter",
+                "add",
+                *selector,
+                "matchall",
+                "action",
+                "mirred",
+                "egress",
+                "mirror",
+                "dev",
+                target_ifname,
+            )
 
     # ------------------------------------------------------------------ #
     def list_managed(self) -> dict[str, list[str]]:

@@ -19,6 +19,7 @@ x-backend-env: &backend-env
   CR_NETWORK_DRIVER: ${CR_NETWORK_DRIVER:-linux-bridge}
   CR_DOCKER_NET_DRIVER: ${CR_DOCKER_NET_DRIVER:-macvlan}   # chỉ dùng khi CR_NETWORK_DRIVER=docker
   CR_TOPOLOGIES_DIR: /srv/topologies
+  CR_SCENARIO_BUNDLES_DIR: /srv/scenario-bundles
   CR_SANDBOX_TTL_MINUTES: ${CR_SANDBOX_TTL_MINUTES:-180}
   CR_MAX_ACTIVE_SANDBOXES_TOTAL: ${CR_MAX_ACTIVE_SANDBOXES_TOTAL:-4}
 
@@ -70,7 +71,9 @@ services:
       CR_REDIS_URL: redis://redis:6379/0
       DOCKER_HOST: tcp://docker-proxy:2375
     networks: [default, desktop-control]
-    volumes: ["./topologies:/srv/topologies:ro"]
+    volumes:
+      - ./topologies:/srv/topologies:ro
+      - scenario-bundles:/srv/scenario-bundles
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -105,6 +108,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./topologies:/srv/topologies:ro
+      - scenario-bundles:/srv/scenario-bundles:ro
       - ./deploy/security/seccomp:/srv/seccomp:ro
     depends_on:
       api: { condition: service_healthy }
@@ -138,4 +142,5 @@ networks:
     internal: true
 
 volumes:
+  scenario-bundles:
   pgdata:

@@ -1,0 +1,68 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: ospf-routing-monitor
+  title: OSPF and passive monitoring
+  description: Restore OSPF on r3, ping the remote host, and inspect the sensor alert.
+  difficulty: medium
+networks:
+  - {name: west, subnet: 10.250.11.0/24}
+  - {name: r1-r2, subnet: 10.250.12.0/30}
+  - {name: r2-r3, subnet: 10.250.12.4/30}
+  - {name: r1-r3, subnet: 10.250.12.8/30}
+  - {name: east, subnet: 10.250.13.0/24}
+nodes:
+  - name: west-host
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: west, ip: 10.250.11.10/24}]
+    routes: [{dst: default, via: 10.250.11.1}]
+  - name: r1
+    kind: router
+    image: cyberrange/router:latest
+    console: {type: shell, shell: /usr/bin/vtysh}
+    interfaces:
+      - {name: eth1, network: west, ip: 10.250.11.1/24}
+      - {name: eth2, network: r1-r2, ip: 10.250.12.1/30}
+      - {name: eth3, network: r1-r3, ip: 10.250.12.9/30}
+    files: [{src: configs/r1.conf, dst: /etc/frr/frr.conf}]
+  - name: r2
+    kind: router
+    image: cyberrange/router:latest
+    console: {type: shell, shell: /usr/bin/vtysh}
+    interfaces:
+      - {name: eth1, network: r1-r2, ip: 10.250.12.2/30}
+      - {name: eth2, network: r2-r3, ip: 10.250.12.5/30}
+    files: [{src: configs/r2.conf, dst: /etc/frr/frr.conf}]
+  - name: r3
+    kind: router
+    image: cyberrange/router:latest
+    console: {type: shell, shell: /usr/bin/vtysh}
+    interfaces:
+      - {name: eth1, network: r2-r3, ip: 10.250.12.6/30}
+      - {name: eth2, network: r1-r3, ip: 10.250.12.10/30}
+      - {name: eth3, network: east, ip: 10.250.13.1/24}
+    files: [{src: configs/r3.conf, dst: /etc/frr/frr.conf}]
+  - name: east-host
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: east, ip: 10.250.13.10/24}]
+    routes: [{dst: default, via: 10.250.13.1}]
+  - name: sensor
+    kind: ids
+    image: cyberrange/ids:latest
+    interfaces: [{name: eth1, network: east}]
+    resources: {memory: 256m}
+    console: {type: none}
+    student_access: false
+monitoring:
+  ids: {node: sensor, networks: [east]}
+challenges:
+  - key: ospf-converged
+    title: Restore end-to-end reachability
+    points: 200
+    type: check
+    hints:
+      - Use area 0 and a unique router ID.
+      - Use point-to-point on both transit links and keep the LAN interface passive.
+    check: {kind: ping, from: west-host, target: 10.250.13.10}

@@ -11,7 +11,8 @@ from app.db.base import utcnow
 from app.models import AttackRun, IdsAlert, JobStatus, Sandbox, SandboxStatus, Scenario, UserRole
 from app.schemas.activity import AttackCatalogItem, AttackRunCreate, AttackRunOut, IdsAlertOut
 from app.schemas.common import JobAccepted, Page
-from app.workers.tasks.attacks import apply_traffic_request, run_attack as run_attack_task, run_campaign
+from app.workers.tasks.attacks import apply_traffic_request, resolve_attack_args, run_campaign
+from app.workers.tasks.attacks import run_attack as run_attack_task
 from orchestrator.topology import parse_topology
 from orchestrator.traffic import traffic_command
 
@@ -66,10 +67,29 @@ async def run_attack(
 ):
     """D5: tạo AttackRun(QUEUED) -> run_attack.delay(run_id). Chỉ instructor/admin."""
     sandbox = await _load_running_sandbox(db, sandbox_id)
+    await db.refresh(sandbox, with_for_update=True)
+    if sandbox.status != SandboxStatus.RUNNING:
+        raise HTTPException(409, "Sandbox chưa chạy")
     scenario = await db.get(Scenario, sandbox.scenario_id)
     topo = parse_topology(scenario.topology_yaml)
-    if not any(a.key == attack_key for a in topo.attacks):
+    attack = next((a for a in topo.attacks if a.key == attack_key), None)
+    if attack is None:
         raise HTTPException(404, "Không tìm thấy attack")
+    try:
+        resolve_attack_args(attack.args, body.args_override)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    active = await db.scalar(
+        select(AttackRun.id)
+        .where(
+            AttackRun.sandbox_id == sandbox.id,
+            AttackRun.kind == "attack",
+            AttackRun.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
+        )
+        .limit(1)
+    )
+    if active is not None:
+        raise HTTPException(409, "Sandbox đang có attack chờ hoặc đang chạy")
     run = AttackRun(
         sandbox_id=sandbox.id,
         attack_key=attack_key,

@@ -1,21 +1,22 @@
 # 06 — Cơ sở dữ liệu (ERD)
 
-> Nguồn sự thật: `backend/app/models/`. Migration: `backend/alembic/versions/` (đã có
-> `0001_initial_schema.py`). Owner: **B (LAB)**; bảng scoring/attack/alert: **D (SEC)**.
+> Nguồn sự thật: `backend/app/models/` và `backend/alembic/versions/`.
+> Owner: **B (LAB)**; bảng scoring/attack/alert: **D (SEC)**.
 
 ## 1. ERD
 
 ```mermaid
 erDiagram
-  users ||--o{ scenarios : "author"
+  users |o--o{ scenarios : "author"
   users ||--o{ assignments : "student"
   users ||--o{ sandboxes : "owns"
   users ||--o{ submissions : "submits"
   users ||--o{ awards : "earns"
-  scenarios ||--|{ challenges : "has"
+  scenarios ||--o{ challenges : "has"
   scenarios ||--o{ assignments : "assigned in"
   scenarios ||--o{ sandboxes : "instantiated as"
   sandboxes ||--|{ sandbox_nodes : "contains"
+  sandboxes ||--o{ lab_operations : "records"
   sandboxes ||--o{ submissions : ""
   sandboxes ||--o{ check_results : ""
   sandboxes ||--o{ awards : ""
@@ -71,8 +72,11 @@ erDiagram
   sandboxes {
     uuid id PK
     uuid scenario_id FK
+    int scenario_version
     uuid owner_id FK
     enum status "pending..destroyed|error"
+    bool needs_cleanup
+    bool cleanup_blocked
     string celery_task_id
     json runtime_state "SandboxState của orchestrator"
     float provision_seconds
@@ -90,6 +94,18 @@ erDiagram
     string container_name
     string status
     bool student_access
+  }
+  lab_operations {
+    uuid id PK
+    uuid sandbox_id FK
+    string action
+    string node "nullable"
+    string status
+    int attempts
+    timestamptz retry_at
+    text error_message
+    timestamptz created_at
+    timestamptz updated_at
   }
   submissions {
     uuid id PK

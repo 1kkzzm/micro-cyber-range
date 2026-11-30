@@ -84,16 +84,20 @@ export async function logout(): Promise<void> {
  * `body` là object -> JSON; string -> text/plain (dùng cho YAML).
  * `retry: false` cho request không được kích hoạt refresh (vd. đăng nhập sai mật khẩu cũng 401).
  */
-export async function api<T>(
-  path: string,
-  opts: { method?: string; body?: unknown; retry?: boolean } = {},
-): Promise<T> {
-  const { method = "GET", body, retry = true } = opts;
+type RequestOptions = { method?: string; body?: unknown; retry?: boolean; ifMatch?: string };
+
+export async function apiResponse<T>(
+  path: string, opts: RequestOptions = {},
+): Promise<{ data: T; headers: Headers }> {
+  const { method = "GET", body, retry = true, ifMatch } = opts;
   const headers: Record<string, string> = {};
+  if (ifMatch !== undefined) headers["If-Match"] = ifMatch;
   const token = useAuth.getState().accessToken;
   if (token) headers.Authorization = `Bearer ${token}`;
   let payload: BodyInit | undefined;
-  if (typeof body === "string") {
+  if (body instanceof FormData) {
+    payload = body;
+  } else if (typeof body === "string") {
     headers["Content-Type"] = "text/plain";
     payload = body;
   } else if (body !== undefined) {
@@ -109,7 +113,7 @@ export async function api<T>(
   });
   if (res.status === 401 && retry) {
     const result = await refreshSession();
-    if (result === "ok") return api<T>(path, { ...opts, retry: false });
+    if (result === "ok") return apiResponse<T>(path, { ...opts, retry: false });
     if (result === "unavailable") {
       throw new ApiError(503, "Không làm mới được phiên đăng nhập, thử lại sau");
     }
@@ -124,5 +128,10 @@ export async function api<T>(
     }
     throw new ApiError(res.status, detail);
   }
-  return res.status === 204 ? (undefined as T) : res.json();
+  const data = (res.status === 204 ? undefined : await res.json()) as T;
+  return { data, headers: res.headers };
+}
+
+export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  return (await apiResponse<T>(path, opts)).data;
 }

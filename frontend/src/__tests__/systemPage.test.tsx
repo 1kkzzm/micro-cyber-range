@@ -8,6 +8,8 @@ const base = {
   mem_available_mb: 5228,
   load_avg: [0.1, 0.2, 0.3],
   active_sandboxes: 1,
+  reserved_sandboxes: 1,
+  blocked_sandbox_cleanups: 0,
   containers: 5,
   containers_running: 4,
   bridges: 2,

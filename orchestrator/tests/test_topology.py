@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = [
     ROOT / "topologies/examples/3-node-ping.yaml",
     ROOT / "topologies/examples/vm-node.yaml",
+    ROOT / "topologies/examples/ospf-routing/topology.yaml",
+    ROOT / "topologies/scenario-02-routing-monitor/topology.yaml",
     ROOT / "topologies/scenario-01-waf-sqli/topology.yaml",
     ROOT / "topologies/scenario-02-ospf-ids/topology.yaml",
 ]
@@ -68,3 +70,24 @@ def test_too_many_nodes():
     text = MINIMAL.split("nodes:")[0] + "nodes:\n" + nodes
     with pytest.raises(TopologyValidationError):
         parse_topology(text)
+
+
+def test_static_routes_require_reachable_next_hop():
+    text = (ROOT / "topologies/examples/3-node-ping.yaml").read_text()
+    with pytest.raises(TopologyValidationError, match="via"):
+        parse_topology(text.replace("via: 10.0.1.1", "via: 10.9.1.1"))
+
+
+def test_effective_memory_limit_and_missing_assets(tmp_path):
+    text = (ROOT / "topologies/examples/3-node-ping.yaml").read_text()
+    with pytest.raises(TopologyValidationError, match="RAM"):
+        parse_topology(text.replace("memory: 64m", "memory: 2g"))
+    topology_path = tmp_path / "topology.yaml"
+    topology_path.write_text(
+        text.replace(
+            "kind: router",
+            "kind: router\n    files: [{src: configs/router.conf, dst: /etc/frr/frr.conf}]",
+        )
+    )
+    with pytest.raises(TopologyValidationError, match="configs/router.conf"):
+        load_topology(topology_path)

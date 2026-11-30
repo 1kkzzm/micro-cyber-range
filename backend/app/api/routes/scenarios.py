@@ -1,24 +1,62 @@
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Body, File, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Body,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 
-from app.api.deps import CurrentUser, DbSession, StaffUser, todo
+from app.api.deps import CurrentUser, DbSession, StaffUser
+from app.api.preconditions import NO_CACHE, entity_tag, require_if_match
+from app.models import UserRole
 from app.schemas.common import Page
 from app.schemas.sandbox import TopologyGraph
 from app.schemas.scenario import (
     ScenarioCreate,
     ScenarioOut,
+    ScenarioPublic,
     ScenarioSummary,
     ScenarioUpdate,
     ValidationResult,
 )
-from app.services import graph_service, scenario_service
+from app.services import graph_service, scenario_bundle, scenario_service
 from orchestrator.exceptions import TopologyValidationError
 from orchestrator.topology import parse_topology
 
 router = APIRouter(prefix="/scenarios", tags=["scenarios"])
+IfMatch = Annotated[
+    list[str] | None,
+    Header(alias="If-Match", description="ETag theo phiên bản từ GET scenario; cần cho sửa và xóa"),
+]
+ETAG = {"ETag": {"description": "Strong scenario entity tag", "schema": {"type": "string"}}}
+CREATED = {**ETAG, "Location": {"schema": {"type": "string"}}}
+PRECONDITIONS = {
+    400: {"description": "If-Match không hợp lệ"},
+    412: {"description": "ETag không khớp phiên bản hiện tại"},
+    428: {"description": "Cần If-Match với ETag của phiên bản"},
+}
+
+
+def _scenario_response(response: Response, model: ScenarioOut | ScenarioPublic, *, etag=True):
+    response.headers["Cache-Control"] = NO_CACHE
+    if etag:
+        response.headers["ETag"] = entity_tag(model)
+    return model
+
+
+def _created(response: Response, request: Request, scenario):
+    response.headers["Location"] = request.url_for("get_scenario", scenario_id=scenario.id).path
+    return _scenario_response(response, ScenarioOut.model_validate(scenario))
 
 
 @router.post(
@@ -57,40 +95,107 @@ async def list_scenarios(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    # TODO(LAB) [Step 4]: student chỉ thấy scenario đã published VÀ được assign
-    todo("Step 4", "LAB", "list scenarios theo quyền")
+    return await scenario_service.list_scenarios(db, user, limit, offset)
 
 
-@router.post("", response_model=ScenarioOut, status_code=status.HTTP_201_CREATED)
-async def create_scenario(body: ScenarioCreate, db: DbSession, user: StaffUser):
-    # gọi scenario_service.create_scenario(...)
-    todo("Step 4", "LAB", "tạo scenario từ YAML")
+@router.post("", response_model=ScenarioOut, status_code=201, responses={201: {"headers": CREATED}})
+async def create_scenario(
+    body: ScenarioCreate, db: DbSession, user: StaffUser, request: Request, response: Response
+):
+    scenario = await scenario_service.create_scenario(
+        db, topology_yaml=body.topology_yaml, author_id=user.id, is_published=body.is_published
+    )
+    return _created(response, request, scenario)
 
 
-@router.post("/import", response_model=ScenarioOut, status_code=status.HTTP_201_CREATED)
-async def import_scenario(db: DbSession, user: StaffUser, file: UploadFile = File(...)):
-    # TODO(LAB): nhận .yaml hoặc .zip (topology.yaml + configs/). Zip: giải nén an toàn
-    #   (chặn zip-slip, giới hạn 5MB) vào CR_TOPOLOGIES_DIR/<slug>/ rồi set assets_dir.
-    todo("Step 4", "LAB", "import scenario (.yaml/.zip)")
+@router.post(
+    "/import", response_model=ScenarioOut, status_code=201, responses={201: {"headers": CREATED}}
+)
+async def import_scenario(
+    db: DbSession,
+    user: StaffUser,
+    request: Request,
+    response: Response,
+    file: UploadFile = File(...),
+):
+    data = await file.read(scenario_bundle.MAX_UPLOAD + 1)
+    if len(data) > scenario_bundle.MAX_UPLOAD:
+        raise HTTPException(413, "Bundle vượt giới hạn tải lên")
+    filename = (file.filename or "").lower()
+    if filename.endswith(".zip"):
+        scenario = await scenario_service.import_zip(db, data, user.id)
+    elif filename.endswith((".yaml", ".yml")):
+        scenario = await scenario_service.create_scenario(
+            db,
+            topology_yaml=scenario_bundle.decode_yaml(data),
+            author_id=user.id,
+            is_published=False,
+        )
+    else:
+        raise HTTPException(415, "Chỉ nhận YAML hoặc ZIP")
+    return _created(response, request, scenario)
 
 
-@router.get("/{scenario_id}", response_model=ScenarioOut)
-async def get_scenario(scenario_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 4", "LAB", "chi tiết scenario (student không thấy topology_yaml đầy đủ?)")
+@router.get(
+    "/{scenario_id}",
+    response_model=ScenarioOut | ScenarioPublic,
+    responses={200: {"headers": ETAG}},
+)
+async def get_scenario(
+    scenario_id: uuid.UUID, db: DbSession, user: CurrentUser, response: Response
+):
+    scenario = await scenario_service.load_scenario(db, scenario_id, user)
+    model = ScenarioPublic if user.role == UserRole.STUDENT else ScenarioOut
+    return _scenario_response(response, model.model_validate(scenario))
 
 
 @router.get("/{scenario_id}/graph", response_model=TopologyGraph)
 async def scenario_graph(scenario_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 5", "LAB", "graph tĩnh của scenario")
+    scenario = await scenario_service.load_scenario(db, scenario_id, user)
+    return graph_service.topology_to_graph(
+        parse_topology(scenario.topology_yaml),
+        hide_restricted=user.role == UserRole.STUDENT,
+    )
 
 
-@router.put("/{scenario_id}", response_model=ScenarioOut)
+@router.patch(
+    "/{scenario_id}",
+    response_model=ScenarioOut,
+    responses={**PRECONDITIONS, 200: {"headers": ETAG}},
+)
+@router.put("/{scenario_id}", response_model=ScenarioOut, deprecated=True, responses=PRECONDITIONS)
 async def update_scenario(
-    scenario_id: uuid.UUID, body: ScenarioUpdate, db: DbSession, user: StaffUser
+    scenario_id: uuid.UUID,
+    body: ScenarioUpdate,
+    db: DbSession,
+    user: StaffUser,
+    request: Request,
+    response: Response,
+    if_match: IfMatch = None,
 ):
-    todo("Step 4", "LAB", "cập nhật scenario + version")
+    scenario = await scenario_service.load_scenario(db, scenario_id, user, lock=True)
+    require_if_match(if_match, entity_tag(ScenarioOut.model_validate(scenario)))
+    scenario = await scenario_service.update_scenario(
+        db,
+        scenario,
+        topology_yaml=body.topology_yaml,
+        is_published=body.is_published,
+    )
+    # The legacy PUT transforms a partial payload; RFC 9110 disallows a validator on that response.
+    return _scenario_response(
+        response, ScenarioOut.model_validate(scenario), etag=request.method == "PATCH"
+    )
 
 
-@router.delete("/{scenario_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_scenario(scenario_id: uuid.UUID, db: DbSession, user: StaffUser):
-    todo("Step 4", "LAB", "xóa scenario (409 nếu còn sandbox active)")
+@router.delete("/{scenario_id}", status_code=status.HTTP_204_NO_CONTENT, responses=PRECONDITIONS)
+async def delete_scenario(
+    scenario_id: uuid.UUID, db: DbSession, user: StaffUser, if_match: IfMatch = None
+):
+    scenario = await scenario_service.load_scenario(db, scenario_id, user, lock=True)
+    require_if_match(if_match, entity_tag(ScenarioOut.model_validate(scenario)))
+    if await scenario_service.was_used(db, scenario_id):
+        raise HTTPException(409, "Scenario có lịch sử sandbox")
+    await db.delete(scenario)
+    await db.commit()
+    # Imported bundles are immutable; retain assets pending offline retention/GC.
+    return Response(status_code=204)
