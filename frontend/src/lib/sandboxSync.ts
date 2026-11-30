@@ -41,15 +41,18 @@ export function markSnapshotRequested(state: SandboxSyncState): SandboxSyncState
 
 export function reconcileSnapshot(state: SandboxSyncState, graph: TopologyGraph): SandboxSyncState {
   if (!snapshotMatchesSandbox(graph, state.sandboxId)) return state;
+  if (state.destroyed && graph.sandbox_status && graph.sandbox_status !== "destroyed") return state;
 
+  const destroyed = state.destroyed || graph.sandbox_status === "destroyed";
   const statuses = new Map<string, string>();
   for (const node of graph.nodes) {
-    const status = state.pendingNodeStatuses?.get(node.id) ?? node.status;
+    const status = destroyed ? node.status : state.pendingNodeStatuses?.get(node.id) ?? node.status;
     if (status) statuses.set(node.id, status);
   }
 
   return {
     ...state,
+    destroyed,
     statuses: Object.fromEntries(statuses),
     pendingNodeStatuses: null,
   };
@@ -60,6 +63,7 @@ export function applySandboxEvent(state: SandboxSyncState, event: SandboxEvent):
 
   switch (event.type) {
     case "node.status": {
+      if (state.destroyed) break;
       next.statuses = { ...state.statuses, [event.node]: event.status };
       if (state.pendingNodeStatuses) {
         // Giữ trạng thái gần nhất cho từng node trong lượt lấy snapshot.
@@ -85,6 +89,7 @@ export function applySandboxEvent(state: SandboxSyncState, event: SandboxEvent):
       break;
     case "sandbox.destroyed":
       next.destroyed = true;
+      next.pendingNodeStatuses = null;
       break;
   }
 

@@ -54,6 +54,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   });
 
   const { state: sync, markRequested, reconcile, handleEvent } = useSandboxSync(sandboxId);
+  const { refetchSnapshot } = topo;
 
   const onAuthExpired = useCallback(() => {
     void navigate("/login");
@@ -69,27 +70,18 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         : state);
     }
     if (e.type === "sandbox.destroyed") {
-      setConsoleTabs((state) => {
-        const tabs = state.tabs.filter((tab) => tab.kind === "shell");
-        const active = tabs.some((tab) => tab.node === state.active)
-          ? state.active
-          : (tabs.at(-1)?.node ?? null);
-        return { tabs, active };
-      });
+      void refetchSnapshot();
     }
-  }, [handleEvent, refreshAlerts, refreshChallenges]);
+  }, [handleEvent, refreshAlerts, refreshChallenges, refetchSnapshot]);
 
-  const { refetchSnapshot } = topo;
-
-  const onWsOpen = useCallback(() => {
+  const onWsReady = useCallback(() => {
     markRequested();
     void refetchSnapshot();
     void refreshChallenges();
     void refreshAlerts();
   }, [markRequested, refetchSnapshot, refreshChallenges, refreshAlerts]);
 
-  // Transport mở trước khi server xác nhận subscribe. Lấy lại snapshot khi reconnect.
-  useSandboxEvents(sandboxId, onEvent, { onOpen: onWsOpen, onAuthExpired });
+  useSandboxEvents(sandboxId, onEvent, { onReady: onWsReady, onAuthExpired });
 
   useEffect(() => {
     if (snapshot) reconcile(snapshot);
@@ -121,7 +113,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             layoutKey={user?.id && graph.layout_key ? `${user.id}:${graph.layout_key}` : undefined} />
         )}
 
-        {consoles.length > 0 && (
+        {!sync.destroyed && consoles.length > 0 && (
           <div className="card flex min-h-[360px] flex-col p-2">
             <div className="flex gap-1 border-b border-slate-800 pb-1">
               {consoles.map(({ node, kind }) => (
@@ -150,7 +142,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             {/* Giữ phiên khi chuyển tab. */}
             {consoles.map(({ node, kind }) => {
               const target = graph?.nodes.find((item) => item.id === node);
-              const canViewDesktop = !sync.destroyed && target?.console === "vnc" && target.accessible
+              const canViewDesktop = target?.console === "vnc" && target.accessible
                 && (sync.statuses[node] ?? target.status) === "running";
               return (
                 <div key={node} className={node === active ? "min-w-0 flex-1" : "hidden"}>
@@ -180,7 +172,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             sandboxId={sandboxId}
             node={{
               ...selectedNode,
-              accessible: selectedNode.accessible && !(sync.destroyed && selectedNode.console === "vnc"),
+              accessible: selectedNode.accessible && !sync.destroyed,
             }}
             onOpenShell={(node) => openConsole(node, "shell")}
             onOpenDesktop={(node) => openConsole(node, "vnc")}

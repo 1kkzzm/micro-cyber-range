@@ -85,10 +85,14 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
     info = (await client.get(url, headers=student)).json()
     assert info["status"] == "running"
     assert info["expires_at"]
-    assert (await client.get(f"{url}/topology", headers=student)).status_code == 200
+    graph = (await client.get(f"{url}/topology", headers=student)).json()
+    assert graph["sandbox_status"] == "running"
     assert (await client.delete(url, headers=student)).status_code == 202
     provision.execute_lab_job.run(sent[-1])
     assert (await client.get(url, headers=student)).json()["status"] == "destroyed"
+    graph = (await client.get(f"{url}/topology", headers=student)).json()
+    assert graph["sandbox_status"] == "destroyed"
+    assert {node["status"] for node in graph["nodes"] if node["kind"] != "network"} == {"stopped"}
     assert events.count("sandbox.destroyed") == 1
     scenario_url = f"{API}/scenarios/{scenario_id}"
     etag = (await client.get(scenario_url, headers=teacher)).headers["ETag"]

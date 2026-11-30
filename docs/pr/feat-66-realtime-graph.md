@@ -48,3 +48,24 @@ ghi đè cache sau khi mở lại WS. Không cần backend B7/B10 để chạy c
 Preflight Ubuntu 24.04.5 đạt 159 backend (90,41% coverage), 71 orchestrator
 và 40 frontend (10 test C9 fixture). Ruff, ESLint, typecheck và frontend
 build qua. OpenAPI và types sinh lại khớp từng byte với archive.
+## Khôi phục khi kết nối lại trên B8
+
+Client LabPage và scoreboard yêu cầu `stream_ready=true` khi lấy vé kết
+nối. Backend #137 gửi `stream.ready` sau Redis subscribe ACK. Client dùng
+frame này để refetch REST và giữ riêng nó khỏi log sự kiện. Nhờ vậy mỗi
+lần refetch bù diễn ra khi broker đã có subscriber.
+
+Topology của sandbox trả thêm `sandbox_status`. Trạng thái `destroyed`
+từ REST hoặc WebSocket đóng hẳn khu vực console và vô hiệu hóa Shell/Desktop
+cho đến khi chuyển sang sandbox khác. Với status node, snapshot destroyed
+được ưu tiên hơn event đang đệm. Một snapshot hoặc frame trễ với trạng thái
+cũ không mở lại console.
+
+Trên Ubuntu, Chromium mở hai terminal từ lab thật, ngắt event socket và
+đặt browser offline. Worker B8 xóa lab. Khi browser online, snapshot mới
+hiển thị banner xóa, node stopped và dọn cả hai terminal dù browser đã bỏ
+lỡ `sandbox.destroyed`. Ca kiểm cũng xác nhận graph giữ vị trí đã kéo,
+chọn đúng node và stack thử được dọn. Regression test giữ ca snapshot
+trả muộn sai sandbox, node event đến trong lúc fetch và không retry khi tab
+đã unmount. So sánh thứ tự event của các đợt reset cùng sandbox và số đo
+C4/C9 được kiểm ở bước tiếp theo.

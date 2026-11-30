@@ -10,6 +10,7 @@ it("refreshes the scoreboard after reconnecting without waiting for another awar
   const sockets: Socket[] = [];
   class Socket {
     onopen?: () => void;
+    onmessage?: (event: MessageEvent) => void;
     onclose?: (event: CloseEvent) => void;
     constructor() { sockets.push(this); }
     close() { this.onclose?.(new CloseEvent("close", { code: 1000 })); }
@@ -19,11 +20,15 @@ it("refreshes the scoreboard after reconnecting without waiting for another awar
   try {
     await act(async () => {});
     sockets[0].onopen?.();
+    expect(refetch).not.toHaveBeenCalled();
+    sockets[0].onmessage?.(new MessageEvent("message", { data: '{"type":"stream.ready"}' }));
     expect(refetch).toHaveBeenCalledTimes(1);
     sockets[0].close();
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(sockets).toHaveLength(2);
     sockets[1].onopen?.();
+    expect(refetch).toHaveBeenCalledTimes(1);
+    sockets[1].onmessage?.(new MessageEvent("message", { data: '{"type":"stream.ready"}' }));
     expect(refetch).toHaveBeenCalledTimes(2);
   } finally {
     view.unmount();

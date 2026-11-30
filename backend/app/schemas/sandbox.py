@@ -84,6 +84,7 @@ class GraphEdge(BaseModel):
 
 class TopologyGraph(BaseModel):
     sandbox_id: uuid.UUID | None = None
+    sandbox_status: SandboxStatus | None = None
     layout_key: str | None = None
     nodes: list[GraphNode]
     edges: list[GraphEdge]

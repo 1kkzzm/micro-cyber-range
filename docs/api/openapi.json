@@ -4461,6 +4461,16 @@
             ],
             "title": "Sandbox Id"
           },
+          "sandbox_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SandboxStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "layout_key": {
             "anyOf": [
               {

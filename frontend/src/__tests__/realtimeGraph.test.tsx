@@ -379,6 +379,7 @@ describe("LabPage realtime graph & provision progress", () => {
     const ws = FakeWebSocket.instances[0];
     await act(async () => {
       ws.triggerOpen();
+      ws.triggerMessage('{"type":"stream.ready"}');
     });
     expect(currentTopoState.refetchSnapshot).toHaveBeenCalledTimes(1);
 
@@ -418,7 +419,11 @@ describe("LabPage realtime graph & provision progress", () => {
     await act(async () => {
       ws1.triggerOpen();
     });
+    expect(new URL(ws1.url).searchParams.get("stream_ready")).toBe("true");
+    expect(currentTopoState.refetchSnapshot).not.toHaveBeenCalled();
+    act(() => ws1.triggerMessage('{"type":"stream.ready"}'));
     expect(currentTopoState.refetchSnapshot).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("stream.ready")).not.toBeInTheDocument();
 
     // Rớt mạng (1011) -> đợi 500ms -> mở WS mới
     await act(async () => {
@@ -431,6 +436,8 @@ describe("LabPage realtime graph & provision progress", () => {
     await act(async () => {
       ws2.triggerOpen();
     });
+    expect(currentTopoState.refetchSnapshot).toHaveBeenCalledTimes(1);
+    act(() => ws2.triggerMessage('{"type":"stream.ready"}'));
     expect(currentTopoState.refetchSnapshot).toHaveBeenCalledTimes(2);
 
     // Snapshot mới sau reconnect đồng bộ trạng thái node bị lỡ lúc rớt mạng
@@ -442,6 +449,52 @@ describe("LabPage realtime graph & provision progress", () => {
     view.refresh(1);
     expect(latestStatusOverrides.r1).toBe("stopped");
     expect(latestStatusOverrides.h1).toBe("running");
+  });
+
+  it("closes a console when the reconnect snapshot shows a missed destroy", async () => {
+    currentTopoState.data = makeGraph("sb-1", { r1: "running" });
+    const view = renderLab();
+    await flushMicrotasks();
+    const events = FakeWebSocket.instances[0];
+    fireEvent.click(screen.getByRole("button", { name: "select:r1" }));
+    fireEvent.click(screen.getByRole("button", { name: /Shell/ }));
+    await flushMicrotasks();
+    const terminal = FakeWebSocket.instances[1];
+    expect(screen.getByRole("button", { name: "Đóng terminal r1" })).toBeInTheDocument();
+
+    act(() => {
+      events.triggerClose(1011);
+      terminal.triggerClose(1011);
+    });
+    await advanceAndFlush(500);
+    const reconnected = FakeWebSocket.instances.filter((socket) => socket.url.includes("/events")).at(-1)!;
+    act(() => {
+      reconnected.triggerOpen();
+      reconnected.triggerMessage('{"type":"stream.ready"}');
+      reconnected.triggerMessage('{"type":"node.status","node":"r1","status":"running"}');
+    });
+    currentTopoState = {
+      ...currentTopoState,
+      data: { ...makeGraph("sb-1", { r1: "stopped" }), sandbox_status: "destroyed" },
+      dataUpdatedAt: Date.now(),
+    };
+    view.refresh(1);
+    expect(screen.getByText("Sandbox đã bị hủy")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Shell/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Đóng terminal r1" })).not.toBeInTheDocument();
+    expect(latestStatusOverrides.r1).toBe("stopped");
+    act(() => reconnected.triggerMessage('{"type":"node.status","node":"r1","status":"running"}'));
+    currentTopoState = {
+      ...currentTopoState,
+      data: { ...makeGraph("sb-1", { r1: "running" }), sandbox_status: "running" },
+      dataUpdatedAt: Date.now(),
+    };
+    view.refresh(2);
+    expect(latestStatusOverrides.r1).toBe("stopped");
+    expect(screen.getByRole("button", { name: /Shell/ })).toBeDisabled();
+    const issued = apiMock.mock.calls.length;
+    await advanceAndFlush(20_000);
+    expect(apiMock).toHaveBeenCalledTimes(issued);
   });
 
   it("đổi sandboxId xóa sạch state cũ và bỏ qua snapshot muộn mang sandbox_id của sandbox cũ", async () => {
