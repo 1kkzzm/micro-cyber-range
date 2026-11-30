@@ -531,7 +531,7 @@ describe("LabPage realtime graph & provision progress", () => {
         }),
       );
     });
-    expect(screen.getByRole("status")).toHaveTextContent(/thất bại/i);
+    expect(screen.getByRole("status")).toHaveTextContent(/failed/i);
   });
 
   it("NodePanel cập nhật badge trạng thái tức thời theo event node.status từ WS", async () => {

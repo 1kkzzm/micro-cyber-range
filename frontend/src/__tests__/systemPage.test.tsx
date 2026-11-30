@@ -42,14 +42,14 @@ describe("SystemPage / StatsView", () => {
       />,
     );
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByRole("status")).toHaveTextContent("Chưa có số liệu mới");
+    expect(screen.getByRole("status")).toHaveTextContent("No fresh data from the worker");
   });
 });
 
 describe("Sparkline", () => {
   it("vẽ polyline khi có >= 2 điểm", () => {
     render(<Sparkline values={[10, 50, 90]} color="#fff" label="CPU, last 5 min" />);
-    const svg = screen.getByRole("img", { name: "CPU 5 phút" });
+    const svg = screen.getByRole("img", { name: "CPU, last 5 min" });
     expect(svg.querySelector("polyline")?.getAttribute("points")?.split(" ")).toHaveLength(3);
   });
 });

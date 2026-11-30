@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import AppLayout from "./components/layout/AppLayout";
 import RequireRole from "./components/layout/RequireRole";
+import Loading from "./components/ui/Loading";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import ScoreboardPage from "./pages/ScoreboardPage";
@@ -27,7 +28,7 @@ const SystemPage = lazy(() => import("./pages/admin/SystemPage"));
  */
 export default function App() {
   return (
-    <Suspense fallback={<div className="p-8 text-slate-400">Loading…</div>}>
+    <Suspense fallback={<Loading />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RequireRole />}>

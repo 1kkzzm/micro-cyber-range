@@ -46,14 +46,14 @@ it("only submits a nonempty flag for the selected challenge", () => {
       <Routes><Route path="/labs/:sandboxId" element={<LabPage />} /></Routes>
     </MemoryRouter>,
   );
-  const input = screen.getByRole("textbox", { name: "Flag cho Lab flag" });
-  const submit = screen.getByRole("button", { name: "Nộp" });
+  const input = screen.getByRole("textbox", { name: "Flag for Lab flag" });
+  const submit = screen.getByRole("button", { name: "Submit" });
   fireEvent.change(input, { target: { value: "   " } });
   expect(submit).toBeDisabled();
   fireEvent.change(input, { target: { value: " fixture " } });
   fireEvent.click(submit);
   expect(mutate).toHaveBeenCalledWith({ challenge_key: "shared", flag: "fixture" });
-  fireEvent.click(screen.getByText("Gợi ý"));
+  fireEvent.click(screen.getByText("Hint"));
   expect(screen.getByText("Đọc hướng dẫn của lab")).toBeVisible();
 });
 

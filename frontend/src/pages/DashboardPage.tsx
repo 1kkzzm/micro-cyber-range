@@ -1,8 +1,12 @@
+import { BookOpen, Calendar, Play, Server, SquareArrowOutUpRight } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { useAssignments, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../api/hooks";
 import type { Sandbox } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import LabOperationStatus from "../components/topology/LabOperationStatus";
+import EmptyState, { SkeletonRows } from "../components/ui/EmptyState";
+import PageHeader from "../components/ui/PageHeader";
+import StatusBadge from "../components/ui/StatusBadge";
 import { useAuth } from "../store/auth";
 
 export default function DashboardPage() {
@@ -14,42 +18,75 @@ export default function DashboardPage() {
   const create = useCreateSandbox();
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Hello, {user?.full_name || user?.username}</h1>
+    <div className="mx-auto w-full max-w-6xl space-y-8">
+      <PageHeader
+        title={<>Hello, {user?.full_name || user?.username}</>}
+        description="Pick up a running lab or start a new one."
+      />
 
-      <section className="card space-y-3">
-        <h2 className="font-semibold">My sandboxes</h2>
+      <section className="space-y-3" aria-labelledby="my-sandboxes">
+        <h2 id="my-sandboxes" className="panel-title">
+          <Server size={16} aria-hidden="true" /> My sandboxes
+        </h2>
         <ApiErrorBox error={sandboxes.error} />
-        {sandboxes.data?.items.map((sandbox) => <SandboxRow key={sandbox.id} sandbox={sandbox} />)}
+        {sandboxes.isPending && <SkeletonRows rows={2} className="h-14" />}
+        {sandboxes.data?.items.length === 0 && (
+          <div className="card">
+            <EmptyState icon={Server} title="No sandboxes yet">
+              Start a lab below and your isolated network will appear here.
+            </EmptyState>
+          </div>
+        )}
+        {!!sandboxes.data?.items.length && (
+          <div className="card card-flush divide-y divide-line">
+            {sandboxes.data.items.map((sandbox) => <SandboxRow key={sandbox.id} sandbox={sandbox} />)}
+          </div>
+        )}
       </section>
 
-      <section className="card space-y-3">
-        <h2 className="font-semibold">Labs</h2>
+      <section className="space-y-3" aria-labelledby="labs">
+        <h2 id="labs" className="panel-title">
+          <BookOpen size={16} aria-hidden="true" /> Labs
+        </h2>
         <ApiErrorBox error={scenarios.error ?? assignments.error ?? create.error} />
-        <div className="grid gap-3 md:grid-cols-2">
+        {scenarios.isPending && <SkeletonRows rows={2} className="h-32" />}
+        {scenarios.data?.items.length === 0 && (
+          <div className="card">
+            <EmptyState icon={BookOpen} title="No labs available">
+              Published labs will be listed here. Ask your instructor if you expected to see one.
+            </EmptyState>
+          </div>
+        )}
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {scenarios.data?.items.map((sc) => {
             const due = assignments.data?.find((assignment) => assignment.scenario_id === sc.id)?.due_at;
             const active = sandboxes.data?.items.find((sandbox) =>
               sandbox.scenario_id === sc.id && !["error", "destroyed"].includes(sandbox.status));
+            const overdue = !!due && new Date(due) < new Date();
             return (
-            <div key={sc.id} className="rounded-md border border-slate-800 p-3">
-              <div className="font-medium">{sc.title}</div>
-              <div className="text-xs text-slate-500">{sc.difficulty} · v{sc.version}</div>
-              {due && <p className="text-xs text-slate-400">
-                Due: {new Date(due).toLocaleString("en-US")}
-                {new Date(due) < new Date() && <span className="ml-2 text-amber-300">Overdue</span>}
-              </p>}
+            <article key={sc.id} className="card flex flex-col gap-3">
+              <div className="min-w-0 flex-1 space-y-1">
+                <h3 className="font-semibold leading-snug">{sc.title}</h3>
+                <div className="text-xs text-muted">{sc.difficulty} · v{sc.version}</div>
+                {due && <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <Calendar size={13} aria-hidden="true" />
+                  <span>Due: {new Date(due).toLocaleString("en-US")}</span>
+                  {overdue && <span className="badge badge-warn">Overdue</span>}
+                </p>}
+              </div>
               {active ? (
-                <Link className="btn-primary mt-3" to={`/labs/${active.id}`}>Open lab</Link>
+                <Link className="btn-primary self-start" to={`/labs/${active.id}`}>
+                  <SquareArrowOutUpRight size={14} aria-hidden="true" /> Open lab
+                </Link>
               ) : (
-                <button className="btn-primary mt-3" disabled={create.isPending}
+                <button className="btn-primary self-start" disabled={create.isPending}
                   onClick={() => create.mutate(sc.id, {
                     onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}`); },
                   })}>
-                  Start lab
+                  <Play size={14} aria-hidden="true" /> Start lab
                 </button>
               )}
-            </div>
+            </article>
             );
           })}
         </div>
@@ -62,20 +99,22 @@ function SandboxRow({ sandbox }: { sandbox: Sandbox }) {
   const action = useSandboxAction(sandbox.id);
   const canClose = ["pending", "running", "stopped", "error"].includes(sandbox.status);
   return (
-    <div className="rounded-md border border-slate-800 p-3">
+    <div className="space-y-2 px-4 py-3">
       <div className="flex items-center justify-between gap-3">
-        <Link className="font-mono text-sm text-cyan-300" to={`/labs/${sandbox.id}`}>
+        <Link className="link font-mono text-sm" to={`/labs/${sandbox.id}`}>
           {sandbox.id.slice(0, 8)}
         </Link>
-        <span className="ml-auto text-sm">{sandbox.status}</span>
-        {canClose && (
-          <button className="btn-danger" disabled={action.isPending || action.tracking}
-            onClick={() => {
-              if (window.confirm("Close the sandbox and discard its current state?")) action.mutate("destroy");
-            }}>Close lab</button>
-        )}
+        <div className="ml-auto flex items-center gap-3">
+          <StatusBadge status={sandbox.status} />
+          {canClose && (
+            <button className="btn-danger-quiet btn-sm" disabled={action.isPending || action.tracking}
+              onClick={() => {
+                if (window.confirm("Close the sandbox and discard its current state?")) action.mutate("destroy");
+              }}>Close lab</button>
+          )}
+        </div>
       </div>
-      {sandbox.error_message && <p className="text-sm text-rose-300">{sandbox.error_message}</p>}
+      {sandbox.error_message && <p className="text-sm text-bad">{sandbox.error_message}</p>}
       <ApiErrorBox error={action.error} />
       <LabOperationStatus operation={action.operation} tracking={action.tracking} error={action.trackingError} />
     </div>
