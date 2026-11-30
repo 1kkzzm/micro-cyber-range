@@ -511,6 +511,48 @@ describe("WebTerminal & ws reconnect", () => {
     expect(FakeWebSocket.openCount()).toBe(0);
   });
 
+  it("LabPage đóng terminal và hủy retry khi nhận sự kiện sandbox đã bị hủy", async () => {
+    render(
+      <MemoryRouter initialEntries={["/labs/sb-1"]}>
+        <Routes>
+          <Route path="/labs/:sandboxId" element={<LabPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await flushMicrotasks();
+    for (const node of ["r1", "h1"]) {
+      fireEvent.click(screen.getByRole("button", { name: `select:${node}` }));
+      fireEvent.click(screen.getByRole("button", { name: "Shell" }));
+      await flushMicrotasks();
+    }
+    const [events, connected, reconnecting] = FakeWebSocket.instances;
+    await act(async () => {
+      events.triggerOpen();
+      connected.triggerOpen();
+      reconnecting.triggerOpen();
+      reconnecting.triggerClose(1011, "server error");
+    });
+    expect(screen.getByText("Đang kết nối lại…")).toBeInTheDocument();
+    const ticketCount = apiMock.mock.calls.length;
+
+    await act(async () => {
+      events.triggerMessage(JSON.stringify({
+        type: "sandbox.destroyed",
+        ts: "2026-01-01T00:00:00Z",
+      }));
+    });
+
+    expect(screen.getByText("Sandbox đã bị hủy")).toBeInTheDocument();
+    expect(connected.readyState).toBe(FakeWebSocket.CLOSED);
+    expect(xtermInstances.map((term) => term.dispose.mock.calls.length)).toEqual([1, 1]);
+    expect(screen.queryByRole("button", { name: /^Đóng terminal/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Shell" })).toBeDisabled();
+    await advanceAndFlush(15_000);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    expect(FakeWebSocket.openCount()).toBe(1);
+    expect(apiMock).toHaveBeenCalledTimes(ticketCount);
+  });
+
   it("LabPage: mở 3 tab, đổi tab giữ mounted 3 phiên, đóng tab chuyển sang tab kế cận và đóng hẳn socket", async () => {
     useAuth.setState({
       user: {
