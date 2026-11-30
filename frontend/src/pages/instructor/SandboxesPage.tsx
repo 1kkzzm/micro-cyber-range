@@ -13,6 +13,7 @@ export default function SandboxesPage() {
   const [scenario, setScenario] = useState("");
   const [owner, setOwner] = useState("");
   const [search, setSearch] = useState("");
+  const [showDestroyed, setShowDestroyed] = useState(false);
   const [view, setView] = useSearchParams();
   const onlyBlocked = view.get("cleanup_blocked") === "true";
   const filters = new URLSearchParams();
@@ -23,6 +24,7 @@ export default function SandboxesPage() {
   const scenarios = useScenarios();
   const students = useAssignmentStudents(search);
   const create = useCreateSandbox();
+  const visible = sandboxes.data?.items.filter((s) => showDestroyed || s.status !== "destroyed") ?? [];
   const names = new Map(students.data?.items.map((student) => [student.id, student.username]));
 
   return (
@@ -58,11 +60,14 @@ export default function SandboxesPage() {
         <label className="check"><input type="checkbox" checked={onlyBlocked}
           onChange={(event) => setView(event.target.checked ? { cleanup_blocked: "true" } : {})} />
           Only show sandboxes that need cleanup</label>
+        <label className="check"><input type="checkbox" checked={showDestroyed}
+          onChange={(event) => setShowDestroyed(event.target.checked)} />
+          Show destroyed</label>
       </div>
       {sandboxes.isPending && <SkeletonRows rows={3} />}
       {sandboxes.data && (
         <div className="card card-flush overflow-x-auto">
-          {sandboxes.data.total === 0 ? (
+          {visible.length === 0 ? (
             <EmptyState icon={Server} title="No sandboxes yet">
               Sandboxes appear here when students start a lab or when you create one for them.
             </EmptyState>
@@ -72,7 +77,7 @@ export default function SandboxesPage() {
               <thead>
                 <tr><th scope="col">ID</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Provision</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
               </thead>
-              <tbody>{sandboxes.data.items.map((s) => (
+              <tbody>{visible.map((s) => (
                 <Row key={s.id} s={s} owner={names.get(s.owner_id) ?? s.owner_id.slice(0, 8)} />
               ))}</tbody>
             </table>

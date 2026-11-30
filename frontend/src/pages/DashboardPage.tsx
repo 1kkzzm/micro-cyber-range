@@ -13,6 +13,8 @@ export default function DashboardPage() {
   const user = useAuth((s) => s.user);
   const scenarios = useScenarios();
   const sandboxes = useSandboxes(user ? `owner_id=${user.id}` : "");
+  // Destroyed sandboxes are history only: hide them from the student dashboard.
+  const liveSandboxes = sandboxes.data?.items.filter((s) => s.status !== "destroyed");
   const assignments = useAssignments();
   const navigate = useNavigate();
   const create = useCreateSandbox();
@@ -30,16 +32,16 @@ export default function DashboardPage() {
         </h2>
         <ApiErrorBox error={sandboxes.error} />
         {sandboxes.isPending && <SkeletonRows rows={2} className="h-14" />}
-        {sandboxes.data?.items.length === 0 && (
+        {liveSandboxes?.length === 0 && (
           <div className="card">
             <EmptyState icon={Server} title="No sandboxes yet">
               Start a lab below and your isolated network will appear here.
             </EmptyState>
           </div>
         )}
-        {!!sandboxes.data?.items.length && (
+        {!!liveSandboxes?.length && (
           <div className="card card-flush divide-y divide-line">
-            {sandboxes.data.items.map((sandbox) => <SandboxRow key={sandbox.id} sandbox={sandbox} />)}
+            {liveSandboxes.map((sandbox) => <SandboxRow key={sandbox.id} sandbox={sandbox} />)}
           </div>
         )}
       </section>

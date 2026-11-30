@@ -9,7 +9,9 @@ from pydantic import BaseModel
 _ENTITY_TAG = r'(?:W/)?"[\x21\x23-\x7e\x80-\xff]*"'
 _LIST = re.compile(rf"[ \t]*(?:{_ENTITY_TAG})?(?:[ \t]*,[ \t]*(?:{_ENTITY_TAG})?)*[ \t]*")
 _TAG = re.compile(_ENTITY_TAG)
-NO_CACHE = "private, no-store"
+# no-transform: CDNs such as Cloudflare compress responses and weaken the ETag to W/"..."
+# on the way, which then never matches the strong tag If-Match is compared against.
+NO_CACHE = "private, no-store, no-transform"
 
 
 def entity_tag(model: BaseModel) -> str:
