@@ -348,13 +348,18 @@ export function useEventStream<T extends { type: string }>(
       onStateChange: (state) => optionsRef.current?.onStateChange?.(state),
       onAuthExpired: () => optionsRef.current?.onAuthExpired?.(),
       onMessage: (m) => {
-        let parsed: T;
+        if (typeof m.data !== "string") return;
+        let parsed: unknown;
         try {
-          parsed = JSON.parse(String(m.data)) as T;
+          parsed = JSON.parse(m.data);
         } catch {
           return;
         }
-        handlerRef.current(parsed);
+        if (
+          parsed === null || typeof parsed !== "object" || !("type" in parsed)
+          || typeof parsed.type !== "string" || !parsed.type.trim()
+        ) return;
+        handlerRef.current(parsed as T);
       },
     });
     return () => conn.dispose();

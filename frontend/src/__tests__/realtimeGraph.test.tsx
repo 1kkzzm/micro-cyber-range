@@ -541,6 +541,32 @@ describe("LabPage realtime graph & provision progress", () => {
     expect(FakeWebSocket.urls[1]).toContain("/ws/sandboxes/sb-2/events");
   });
 
+  it("bỏ qua frame realtime sai định dạng và vẫn cập nhật node trên cùng socket", async () => {
+    currentTopoState = {
+      ...currentTopoState,
+      data: makeGraph("sb-1", { r1: "pending" }),
+      dataUpdatedAt: 1000,
+    };
+    renderLab();
+    await flushMicrotasks();
+    const ws = FakeWebSocket.instances[0];
+    await act(async () => {
+      ws.triggerOpen();
+      for (const frame of ["{", "null", "42", "[]", "{}", '{"type":42}', '{"type":" "}', new ArrayBuffer(0)]) {
+        ws.triggerMessage(frame);
+      }
+    });
+    expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+    expect(latestStatusOverrides.r1).toBe("pending");
+
+    await act(async () => {
+      ws.triggerMessage('{"type":"node.status","node":"r1","status":"running","ts":"fixture"}');
+    });
+    expect(latestStatusOverrides.r1).toBe("running");
+    expect(screen.getByRole("listitem")).toHaveTextContent("node.status r1 running");
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
   it("hiển thị tiến độ provision.step -> provision.done và provision.failed", async () => {
     currentTopoState = {
       ...currentTopoState,
