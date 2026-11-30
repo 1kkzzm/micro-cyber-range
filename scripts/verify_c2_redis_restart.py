@@ -75,7 +75,7 @@ def verify(compose, password, contract):
     def migrate(*args):
         return compose("run", "--rm", "--no-deps", "-T", "api", "alembic", *args)
 
-    migrate("upgrade", "head")
+    migrate("upgrade", FIX_REV)
     require(query("SELECT version_num FROM alembic_version") == FIX_REV, f"revision {FIX_REV}")
     require(query("SELECT id FROM users WHERE username = 'admin'") == admin_before, "giữ user cũ")
     require(
@@ -86,18 +86,33 @@ def verify(compose, password, contract):
         == ["ix_used_refresh_tokens_expires_at", "pk_used_refresh_tokens"],
         "bảng thu hồi có khóa chính và index hạn dùng",
     )
-    migrate("check")
-    require(True, "Alembic: schema PostgreSQL khớp metadata")
     migrate("downgrade", INITIAL_REV)
     require(
-        query("SELECT to_regclass('used_refresh_tokens') IS NULL") == "t"
+        query("SELECT version_num FROM alembic_version") == INITIAL_REV
+        and query("SELECT to_regclass('used_refresh_tokens') IS NULL") == "t"
         and query("SELECT id FROM users WHERE username = 'admin'") == admin_before,
-        "downgrade chỉ bỏ bảng thu hồi và giữ user",
+        "downgrade C2 trên DB thử: bỏ bảng thu hồi và giữ user",
     )
+    migrate("upgrade", FIX_REV)
+    query(
+        "INSERT INTO used_refresh_tokens (jti_hash, expires_at) "
+        "VALUES (repeat('0', 64), now() + interval '1 day')"
+    )
+    heads = migrate("heads").splitlines()
+    require(len(heads) == 1 and heads[0].endswith(" (head)"), "Alembic có đúng một head")
+    head = heads[0].split()[0]
     migrate("upgrade", "head")
     require(
-        query("SELECT version_num FROM alembic_version") == FIX_REV, "upgrade lại sau downgrade"
+        query("SELECT version_num FROM alembic_version") == head, f"Alembic head hiện hành: {head}"
     )
+    require(query("SELECT id FROM users WHERE username = 'admin'") == admin_before, "head giữ user")
+    require(
+        query("SELECT count(*) FROM used_refresh_tokens WHERE jti_hash = repeat('0', 64)") == "1",
+        "head giữ dấu vết thu hồi đã có ở revision C2",
+    )
+    migrate("check")
+    require(True, "Alembic: schema PostgreSQL khớp metadata")
+    query("DELETE FROM used_refresh_tokens WHERE jti_hash = repeat('0', 64)")
     compose("up", "-d", "--wait", "--wait-timeout", "90", "api")
     port = int(compose("port", "api", "8000").rsplit(":", 1)[1])
     print(f"API loopback port: {port}", flush=True)
@@ -250,7 +265,9 @@ def main():
     services["api"]["ports"] = [{"host_ip": "127.0.0.1", "target": 8000}]
     del services["api"]["image"]  # Compose tạo image theo project và dọn bằng --rmi local.
     # Bảo đảm tên Compose resources thuộc đúng project tạm.
-    spec["volumes"] = {"pgdata": {"name": f"{project}_pgdata"}}
+    spec["volumes"] = {
+        name: {**volume, "name": f"{project}_{name}"} for name, volume in spec["volumes"].items()
+    }
     spec["networks"] = {
         name: {**network, "name": f"{project}_{name}"}
         for name, network in spec["networks"].items()
