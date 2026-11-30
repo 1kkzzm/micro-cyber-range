@@ -1478,6 +1478,7 @@ export interface components {
         TopologyGraph: {
             /** Sandbox Id */
             sandbox_id?: string | null;
+            sandbox_status?: components["schemas"]["SandboxStatus"] | null;
             /** Layout Key */
             layout_key?: string | null;
             /** Vpn Config Status */

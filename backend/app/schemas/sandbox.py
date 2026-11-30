@@ -84,6 +84,7 @@ class GraphEdge(BaseModel):
 
 class TopologyGraph(BaseModel):
     sandbox_id: uuid.UUID | None = None
+    sandbox_status: SandboxStatus | None = None
     layout_key: str | None = None
     vpn_config_status: Literal["pending", "ready", "unavailable"] | None = None
     nodes: list[GraphNode]

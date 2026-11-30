@@ -191,6 +191,7 @@ async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUs
             if node.console == "vnc":
                 node.accessible = False
     graph.sandbox_id = sandbox.id
+    graph.sandbox_status = sandbox.status
     graph.layout_key = f"{scenario.id}:{sandbox.scenario_version}"
     return graph
 

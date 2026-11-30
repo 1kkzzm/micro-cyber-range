@@ -106,11 +106,19 @@ async def _open(
     return user
 
 
-async def _forward(ws: WebSocket, channel: str, *, staff_only_filter: bool = False) -> None:
+async def _forward(
+    ws: WebSocket, channel: str, *, staff_only_filter: bool = False, stream_ready: bool = False
+) -> None:
     """Redis -> client. Kết thúc khi Redis lỗi hoặc gửi cho client thất bại."""
-    # Dùng aclosing để đóng pubsub ngay nếu client ngắt đúng lúc đang gửi frame.
-    async with aclosing(event_bus.subscribe(channel)) as messages:
-        try:
+
+    async def send_ready() -> None:
+        await ws.send_json({"type": "stream.ready"})
+
+    try:
+        # Dùng aclosing để đóng pubsub ngay nếu client ngắt đúng lúc đang gửi frame.
+        async with aclosing(
+            event_bus.subscribe(channel, on_ready=send_ready if stream_ready else None)
+        ) as messages:
             async for msg in messages:
                 if staff_only_filter:
                     try:
@@ -120,8 +128,8 @@ async def _forward(ws: WebSocket, channel: str, *, staff_only_filter: bool = Fal
                     if not isinstance(kind, str) or kind.startswith(("attack.", "campaign.")):
                         continue
                 await ws.send_text(msg)
-        except WebSocketDisconnect:
-            return
+    except WebSocketDisconnect:
+        return
 
 
 async def _drain(ws: WebSocket) -> None:
@@ -136,13 +144,18 @@ async def _drain(ws: WebSocket) -> None:
         return
 
 
-async def _stream(ws: WebSocket, channel: str, *, staff_only_filter: bool = False) -> None:
+async def _stream(
+    ws: WebSocket, channel: str, *, staff_only_filter: bool = False, stream_ready: bool = False
+) -> None:
     """Đẩy event của `channel` xuống client tới khi một trong hai chiều kết thúc.
 
     Client ngắt: `_drain` trả về, `pump` hủy `_forward` và chờ nó unsubscribe xong.
     Redis lỗi: `_forward` ném exception, đóng socket với 1011 để client biết mà kết nối lại.
     """
-    error = await pump(_forward(ws, channel, staff_only_filter=staff_only_filter), _drain(ws))
+    error = await pump(
+        _forward(ws, channel, staff_only_filter=staff_only_filter, stream_ready=stream_ready),
+        _drain(ws),
+    )
     if error is not None:
         log.warning("ws_stream_failed", channel=channel, error=repr(error))
         try:
@@ -152,7 +165,12 @@ async def _stream(ws: WebSocket, channel: str, *, staff_only_filter: bool = Fals
 
 
 @router.websocket("/sandboxes/{sandbox_id}/events")
-async def sandbox_events(ws: WebSocket, sandbox_id: uuid.UUID, ticket: str | None = Query(None)):
+async def sandbox_events(
+    ws: WebSocket,
+    sandbox_id: uuid.UUID,
+    ticket: str | None = Query(None),
+    stream_ready: bool = Query(False),
+):
     user = await _open(ws, ticket, sandbox_id)
     if user is None:
         return
@@ -160,6 +178,7 @@ async def sandbox_events(ws: WebSocket, sandbox_id: uuid.UUID, ticket: str | Non
         ws,
         event_bus.sandbox_channel(str(sandbox_id)),
         staff_only_filter=user.role == UserRole.STUDENT,
+        stream_ready=stream_ready,
     )
 
 
@@ -329,7 +348,9 @@ async def node_desktop(
 
 
 @router.websocket("/scoreboard")
-async def scoreboard_ws(ws: WebSocket, ticket: str | None = Query(None)):
+async def scoreboard_ws(
+    ws: WebSocket, ticket: str | None = Query(None), stream_ready: bool = Query(False)
+):
     if await _open(ws, ticket) is None:
         return
-    await _stream(ws, event_bus.SCOREBOARD_CHANNEL)
+    await _stream(ws, event_bus.SCOREBOARD_CHANNEL, stream_ready=stream_ready)

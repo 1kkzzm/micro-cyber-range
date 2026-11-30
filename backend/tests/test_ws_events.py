@@ -137,6 +137,19 @@ def _connect_then_disconnect(url: str, server, channel: str) -> tuple[bool, bool
     return subscribed, released
 
 
+async def test_stream_ready_follows_redis_subscription(fake_redis):
+    owner = await _user("sv1")
+    sb = await _sandbox(owner)
+    channel = event_bus.sandbox_channel(str(sb.id))
+    url = _events_url(sb.id, await ws_ticket.issue(owner.id)) + "&stream_ready=true"
+    payload = '{"type":"node.status","node":"h1","status":"running"}'
+    with TestClient(app).websocket_connect(url) as ws:
+        assert ws.receive_json() == {"type": "stream.ready"}
+        assert fakeredis.FakeRedis(server=fake_redis).publish(channel, payload) == 1
+        assert ws.receive_text() == payload
+        _close_gracefully(ws, fake_redis, channel)
+
+
 async def test_disconnect_releases_subscription(fake_redis):
     owner = await _user("sv1")
     sb = await _sandbox(owner)
@@ -159,7 +172,7 @@ async def test_redis_failure_closes_socket_1011(monkeypatch):
     sb = await _sandbox(owner)
     url = _events_url(sb.id, await ws_ticket.issue(owner.id))
 
-    async def broken_subscribe(channel: str):
+    async def broken_subscribe(channel: str, *, on_ready=None):
         raise RedisConnectionError("redis down")
         yield  # pragma: no cover — biến hàm thành async generator
 
@@ -251,7 +264,7 @@ async def test_attack_output_is_staff_only(monkeypatch):
 
     from app.api.ws.routes import _forward
 
-    async def events(channel):
+    async def events(channel, *, on_ready=None):
         yield '{"type":"attack.output","line":"fixture"}'
         yield '{"type":"campaign.started"}'
         yield '{"type":"ids.alert"}'
