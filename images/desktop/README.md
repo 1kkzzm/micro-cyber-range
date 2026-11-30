@@ -27,3 +27,20 @@ desktop and ~17.79 MiB for guacd. The built image reported 684,596,373 bytes.
 The application tunnel, browser tab, credential provisioning and cleanup with
 B8 are later phases. The prototype is evidence for desktop/VNC compatibility.
 [Guacamole protocol reference](https://guacamole.apache.org/doc/1.5.5/gug/protocol-reference.html)
+
+## Managed lab
+
+On the Linux bridge driver, build the desktop image, configure a dedicated
+random `CR_DESKTOP_VNC_SECRET` of at least 32 characters in the deployment
+environment, and start Compose with the `gui` profile. Provision the
+`topologies/examples/managed-desktop.yaml` scenario through the normal
+scenario assignment and lab API. The worker writes a per-container
+credential before launch, and the gateway derives the same value from the
+committed runtime identity. The managed image drops the desktop process to
+UID 1000 and the VNC listener to UID 1001. The password file has mode
+`0400` and belongs to UID 1001. The unprivileged relay only connects to the
+fixed loopback listener through the existing Docker exec ACL.
+
+Keep the secret unchanged while managed desktops are active. To disable
+GUI, destroy those labs, remove the secret from the API/worker environment,
+and stop `guacd`. The shell and routing lab paths keep the same policy.

@@ -51,6 +51,14 @@ class Settings(BaseSettings):
     # --- web ------------------------------------------------------------- #
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]
 
+    # --- managed desktop ------------------------------------------------ #
+    desktop_vnc_secret: SecretStr = SecretStr("")
+    guacd_host: str = "guacd"
+
+    @property
+    def desktop_enabled(self) -> bool:
+        return len(self.desktop_vnc_secret.get_secret_value()) >= 32
+
     @property
     def vpn_enabled(self) -> bool:
         return bool(self.vpn_public_host) and len(self.vpn_peer_secret.get_secret_value()) >= 32

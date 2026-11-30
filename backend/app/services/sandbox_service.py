@@ -109,6 +109,7 @@ async def create_sandbox(
     if not routing_policy.supports_runtime(
         topo,
         network_driver=settings.network_driver,
+        desktop_enabled=settings.desktop_enabled,
         vpn_endpoint=settings.vpn_public_host if settings.vpn_enabled else None,
     ):
         raise HTTPException(422, "Topology không thuộc cấu hình lab định tuyến được hỗ trợ")

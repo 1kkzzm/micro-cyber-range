@@ -10,6 +10,7 @@ IMAGES = {
     NodeKind.ROUTER: "cyberrange/router:latest",
     NodeKind.SERVER: "cyberrange/server:latest",
     NodeKind.IDS: "cyberrange/ids:latest",
+    NodeKind.DESKTOP: "cyberrange/desktop:latest",
     NodeKind.VPN: "cyberrange/vpn:latest",
 }
 
@@ -43,7 +44,11 @@ def _supports_vpn(node: Node, topo: Topology, endpoint: str) -> bool:
 
 
 def supports_runtime(
-    topo: Topology, *, network_driver: str, vpn_endpoint: str | None = None
+    topo: Topology,
+    *,
+    network_driver: str,
+    desktop_enabled: bool = False,
+    vpn_endpoint: str | None = None,
 ) -> bool:
     if topo.attacks or topo.traffic:
         return False
@@ -64,6 +69,12 @@ def supports_runtime(
         return False
     for node in topo.nodes:
         if IMAGES.get(node.kind) != node.image or node.exec or node.env:
+            return False
+        if node.kind == NodeKind.DESKTOP and (
+            not desktop_enabled
+            or network_driver != "linux-bridge"
+            or node.console.type != ConsoleType.VNC
+        ):
             return False
         if node.kind == NodeKind.IDS:
             if (

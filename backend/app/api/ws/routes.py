@@ -2,6 +2,7 @@
 
 /ws/sandboxes/{id}/events            : stream event của sandbox (node status, attack, check...)
 /ws/sandboxes/{id}/nodes/{node}/terminal : web terminal (xterm.js)
+/ws/sandboxes/{id}/nodes/{node}/desktop  : managed VNC over Guacamole
 /ws/scoreboard                       : leaderboard realtime
 
 Khi từ chối, luôn `accept()` trước rồi mới `close(4401|4403)`. Nếu đóng trước khi accept,
@@ -14,20 +15,34 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 
 import structlog
+from docker.errors import DockerException
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.config import settings
 from app.db.session import AsyncSessionLocal
 from app.models import Sandbox, SandboxNode, SandboxStatus, Scenario, User, UserRole
-from app.services import audit, event_bus, terminal_proxy, ws_ticket
+from app.services import (
+    audit,
+    desktop_access,
+    desktop_session,
+    event_bus,
+    lab_operations,
+    terminal_proxy,
+    ws_ticket,
+)
 from app.services.sandbox_service import get_sandbox_for_user
 from app.services.ws_pump import pump
 from orchestrator.exceptions import TopologyValidationError
+from orchestrator.naming import container_name
+from orchestrator.state import SandboxState
+from orchestrator.topology import parse_topology
+from orchestrator.topology.schema import ConsoleType, NodeKind
 
 router = APIRouter(prefix="/ws")
 log = structlog.get_logger()
@@ -60,13 +75,17 @@ async def _can_open_sandbox(user: User, sandbox_id: uuid.UUID) -> bool:
     return True
 
 
-async def _reject(ws: WebSocket, code: int) -> None:
-    await ws.accept()
+async def _reject(ws: WebSocket, code: int, subprotocol: str | None = None) -> None:
+    await ws.accept(subprotocol=subprotocol)
     await ws.close(code=code)
 
 
 async def _open(
-    ws: WebSocket, ticket: str | None, sandbox_id: uuid.UUID | None = None
+    ws: WebSocket,
+    ticket: str | None,
+    sandbox_id: uuid.UUID | None = None,
+    *,
+    subprotocol: str | None = None,
 ) -> User | None:
     """Xác thực và phân quyền rồi accept. Thất bại thì socket đã được đóng và trả None.
 
@@ -75,15 +94,15 @@ async def _open(
     try:
         user = await _authenticate(ticket)
         if user is None:
-            await _reject(ws, WS_UNAUTHORIZED)
+            await _reject(ws, WS_UNAUTHORIZED, subprotocol)
             return None
         if sandbox_id is not None and not await _can_open_sandbox(user, sandbox_id):
-            await _reject(ws, WS_FORBIDDEN)
+            await _reject(ws, WS_FORBIDDEN, subprotocol)
             return None
     except (RedisError, SQLAlchemyError):
-        await _reject(ws, WS_INTERNAL_ERROR)
+        await _reject(ws, WS_INTERNAL_ERROR, subprotocol)
         return None
-    await ws.accept()
+    await ws.accept(subprotocol=subprotocol)
     return user
 
 
@@ -215,6 +234,98 @@ async def node_terminal(
         user=console_user,
         close_api=True,
     )
+
+
+@router.websocket("/sandboxes/{sandbox_id}/nodes/{node}/desktop")
+async def node_desktop(
+    ws: WebSocket, sandbox_id: uuid.UUID, node: str, ticket: str | None = Query(None)
+):
+    if "guacamole" not in ws.scope["subprotocols"]:
+        await _reject(ws, WS_NOT_FOUND)
+        return
+    user = await _open(ws, ticket, sandbox_id, subprotocol="guacamole")
+    if user is None:
+        return
+    if not settings.desktop_enabled:
+        await ws.close(code=WS_NOT_FOUND)
+        return
+
+    async with AsyncSessionLocal() as db:
+        row = (
+            await db.execute(
+                select(SandboxNode, Sandbox, Scenario.topology_yaml)
+                .join(Sandbox, SandboxNode.sandbox_id == Sandbox.id)
+                .join(Scenario, Sandbox.scenario_id == Scenario.id)
+                .where(SandboxNode.sandbox_id == sandbox_id, SandboxNode.name == node)
+            )
+        ).first()
+        if row is None:
+            await ws.close(code=WS_NOT_FOUND)
+            return
+        target, sandbox, topology_yaml = row
+        if user.role == UserRole.STUDENT and not target.student_access:
+            await ws.close(code=WS_FORBIDDEN)
+            return
+        if target.kind != NodeKind.DESKTOP:
+            await ws.close(code=WS_NOT_FOUND)
+            return
+        pending = await db.scalar(lab_operations.pending_for(sandbox_id))
+        if (
+            sandbox.status != SandboxStatus.RUNNING
+            or target.status != "running"
+            or lab_operations.is_expired(sandbox.expires_at)
+            or (pending is not None and pending.node in (None, node))
+        ):
+            await ws.close(code=WS_NOT_RUNNING)
+            return
+        try:
+            spec = parse_topology(topology_yaml).node(node)
+            runtime = SandboxState.from_dict(sandbox.runtime_state).nodes[node]
+        except (TopologyValidationError, KeyError, TypeError, ValueError):
+            await ws.close(code=WS_NOT_FOUND)
+            return
+        container = container_name(str(sandbox_id), node)
+        if (
+            spec.kind != NodeKind.DESKTOP
+            or spec.console.type != ConsoleType.VNC
+            or runtime.status != "running"
+            or target.container_name != container
+            or runtime.container_name != container
+        ):
+            await ws.close(code=WS_NOT_FOUND)
+            return
+        password = desktop_access.desktop_password(str(sandbox_id), node, runtime.container_id)
+        audit.record(
+            db,
+            action="desktop.open",
+            user_id=user.id,
+            target_type="sandbox_node",
+            target_id=str(target.id),
+            detail={"sandbox_id": str(sandbox_id), "node": node},
+        )
+        await db.commit()
+
+    code = 1000
+    try:
+        api = await asyncio.to_thread(terminal_proxy.docker_api)
+        try:
+            await desktop_session.serve_vnc_desktop(
+                ws, api, container, guacd_host=settings.guacd_host, password=password
+            )
+        finally:
+            await asyncio.to_thread(api.close)
+    except WebSocketDisconnect:
+        return
+    except (DockerException, OSError, desktop_session.DesktopProtocolError) as exc:
+        log.warning(
+            "desktop_session_failed",
+            sandbox_id=str(sandbox_id),
+            node=node,
+            error_type=type(exc).__name__,
+        )
+        code = WS_INTERNAL_ERROR
+    with suppress(RuntimeError, WebSocketDisconnect):
+        await ws.close(code=code)
 
 
 @router.websocket("/scoreboard")
