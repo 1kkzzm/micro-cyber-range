@@ -49,12 +49,13 @@ tạm bằng `cyberrange/server` (`--image waf=cyberrange/server:latest`) vì ta
 |---|---|---|---|
 | 1 | scenario-01 `--network-only`, 5 lần, nền tảng chưa chạy | mean 0.35 s, max 0.37 s | < 15 s ✅ |
 | 1 | như trên, chạy trong container worker khi cả nền tảng đang chạy, có hardening node (seccomp + AppArmor) | mean 0.83 s ± 0.13, max 0.95 s | < 15 s ✅ |
+| 1 | **full** (copy file/flag, `exec`, IDS mirror), image `waf` thật, 5 lần, 30/11/2026 | scenario-01 (5 node): mean 5.83 s ± 0.74, max 6.71 s · scenario-02-ospf-ids (7 node): 2.57 s ± 0.14, max 2.74 s · scenario-02-routing-monitor (6 node): 0.84 s, max 1.07 s | < 15 s ✅ |
 | 2 | 1 sandbox 5 node idle 60 s + 6 service nền tảng, 3 lần cách 20 s | tổng 491 MB ± 8 (sandbox 45.7 MB, nền tảng ≈ 445 MB, riêng worker 324 MB) | < 2560 MB ✅ |
 | 2b | `test_resource_limits.sh` | PASS: fork bomb dừng ở `pids.max=128`, OOM-kill đúng 64 MiB (`CONSTRAINT_MEMCG`), CPU ≈ 0.25 | = DSL ✅ |
 | VM | `test_vm_node.sh` (`vm-node.yaml`, `vm.memory=128m`) | guest trả lời ping sau 4.2 s (KVM) / 18.6 s (TCG); RAM container 157 / 194 MiB; ping 2 chiều PASS | ≤ 512m/VM ✅ |
 
-Chưa đo: chế độ `full` của chỉ số 1 (copy file/flag, IDS mirror — phần SEC chưa hiện thực) và image
-`waf` thật. Worker dùng 324/384 MB (`mem_limit`) ngay khi idle — cần theo dõi khi chạy nhiều task song song.
+Hai dòng `--network-only` đo lúc phần SEC chưa xong (`waf` thay bằng `server`); dòng **full** đo lại
+sau khi có copy file/flag + IDS mirror và image `waf` thật (`bench_provision.py` tự sinh flag giả). Worker dùng 324/384 MB (`mem_limit`) ngay khi idle — cần theo dõi khi chạy nhiều task song song.
 
 ## 3. Môi trường đo (ghi vào báo cáo)
 
