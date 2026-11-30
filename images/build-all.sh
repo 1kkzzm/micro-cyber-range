@@ -4,7 +4,7 @@
 #   ./images/build-all.sh router ids # build một số
 set -euo pipefail
 cd "$(dirname "$0")"
-ALL=(router host server attacker traffic ids webapp waf vm)
+ALL=(router host server attacker attacker-msf traffic ids webapp waf vm)
 TARGETS=("${@:-${ALL[@]}}")
 for img in "${TARGETS[@]}"; do
   echo "==> cyberrange/${img}:latest"

@@ -165,9 +165,11 @@ LOGIN=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/jso
 "${COMPOSE[@]}" ps --format '{{.Service}}: {{.State}}' | sed 's/^/   /'
 
 echo "== 7/7 Seed dữ liệu mẫu =="
-# TODO(LAB): scripts/seed.py — tạo instructor/student demo + import 2 scenario mẫu
-"${COMPOSE[@]}" exec -T api python /srv/scripts/seed.py 2>/dev/null \
-  || c_warn "Chưa có seed.py (chưa hiện thực) — import scenario thủ công trên UI"
+if [[ "${CR_SEED_DEMO:-0}" == 1 ]]; then
+  "${COMPOSE[@]}" exec -T api python /srv/scripts/seed.py
+else
+  echo "   Bỏ qua tài khoản demo (CR_SEED_DEMO=1 để bật)."
+fi
 
 cat <<EOF
 

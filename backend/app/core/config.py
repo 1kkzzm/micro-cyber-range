@@ -39,6 +39,7 @@ class Settings(BaseSettings):
 
     # --- sandboxes / orchestrator ---------------------------------------- #
     topologies_dir: Path = Path("/srv/topologies")
+    readiness_requires_docker: bool = True
     network_driver: Literal["linux-bridge", "docker"] = "linux-bridge"
     max_active_sandboxes_per_user: int = 1
     max_active_sandboxes_total: int = 4  # 16GB RAM host -> giữ an toàn

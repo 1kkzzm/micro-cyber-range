@@ -266,14 +266,18 @@ export interface paths {
         };
         /** Get Scenario */
         get: operations["get_scenario_api_v1_scenarios__scenario_id__get"];
-        /** Update Scenario */
+        /**
+         * Update Scenario
+         * @deprecated
+         */
         put: operations["update_scenario_api_v1_scenarios__scenario_id__put"];
         post?: never;
         /** Delete Scenario */
         delete: operations["delete_scenario_api_v1_scenarios__scenario_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update Scenario */
+        patch: operations["update_scenario_api_v1_scenarios__scenario_id__patch"];
         trace?: never;
     };
     "/api/v1/scenarios/{scenario_id}/graph": {
@@ -305,6 +309,23 @@ export interface paths {
         put?: never;
         /** Assign */
         post: operations["assign_api_v1_assignments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Eligible Students */
+        get: operations["eligible_students_api_v1_assignments_students_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -357,7 +378,7 @@ export interface paths {
         get: operations["get_sandbox_api_v1_sandboxes__sandbox_id__get"];
         put?: never;
         post?: never;
-        /** Destroy sandbox */
+        /** Destroy Sandbox */
         delete: operations["destroy_sandbox_api_v1_sandboxes__sandbox_id__delete"];
         options?: never;
         head?: never;
@@ -381,6 +402,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{sandbox_id}/operations/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sandbox Operation */
+        get: operations["get_sandbox_operation_api_v1_sandboxes__sandbox_id__operations__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sandboxes/{sandbox_id}/actions/{action}": {
         parameters: {
             query?: never;
@@ -390,7 +428,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** start | stop | reset sandbox */
+        /** Sandbox Action */
         post: operations["sandbox_action_api_v1_sandboxes__sandbox_id__actions__action__post"];
         delete?: never;
         options?: never;
@@ -407,7 +445,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** start | stop | restart 1 node */
+        /** Node Action */
         post: operations["node_action_api_v1_sandboxes__sandbox_id__nodes__node__actions__action__post"];
         delete?: never;
         options?: never;
@@ -422,7 +460,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh mục attack định nghĩa trong scenario */
+        /**
+         * Danh mục attack định nghĩa trong scenario
+         * @description D5: đọc topo.attacks — chỉ giảng viên/admin thấy catalog (học viên không tự chạy attack).
+         */
         get: operations["attack_catalog_api_v1_sandboxes__sandbox_id__attacks_get"];
         put?: never;
         post?: never;
@@ -441,8 +482,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Kích hoạt attack (Red Team) */
+        /**
+         * Kích hoạt attack (Red Team)
+         * @description D5: tạo AttackRun(QUEUED) -> run_attack.delay(run_id). Chỉ instructor/admin.
+         */
         post: operations["run_attack_api_v1_sandboxes__sandbox_id__attacks__attack_key__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{sandbox_id}/campaign/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chạy chiến dịch tấn công theo lịch (D15, on-demand)
+         * @description D15: enqueue 1 campaign (mọi attack trong topology, theo thứ tự YAML).
+         *
+         *     Campaign tự động theo lịch Beat thì do ``CR_CAMPAIGN_ENABLED`` quyết định;
+         *     endpoint này là cách giảng viên kích hoạt thủ công cho 1 sandbox.
+         */
+        post: operations["run_campaign_now_api_v1_sandboxes__sandbox_id__campaign_run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -692,6 +759,18 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** AssignmentStudent */
+        AssignmentStudent: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Username */
+            username: string;
+            /** Full Name */
+            full_name: string;
         };
         /** AttackCatalogItem */
         AttackCatalogItem: {
@@ -999,6 +1078,17 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** Page[AssignmentStudent] */
+        Page_AssignmentStudent_: {
+            /** Items */
+            items: components["schemas"]["AssignmentStudent"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** Page[IdsAlertOut] */
         Page_IdsAlertOut_: {
             /** Items */
@@ -1043,6 +1133,60 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** SandboxAccepted */
+        SandboxAccepted: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Scenario Id
+             * Format: uuid
+             */
+            scenario_id: string;
+            /**
+             * Scenario Version
+             * @default 1
+             */
+            scenario_version: number;
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            status: components["schemas"]["SandboxStatus"];
+            /** Provision Seconds */
+            provision_seconds: number | null;
+            /** Error Message */
+            error_message: string | null;
+            /**
+             * Cleanup Blocked
+             * @default false
+             */
+            cleanup_blocked: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /**
+             * Nodes
+             * @default []
+             */
+            nodes: components["schemas"]["SandboxNodeOut"][];
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Status Url */
+            status_url: string;
+        };
         /** SandboxCreate */
         SandboxCreate: {
             /**
@@ -1064,6 +1208,47 @@ export interface components {
             /** Student Access */
             student_access: boolean;
         };
+        /** SandboxOperationAccepted */
+        SandboxOperationAccepted: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            status: components["schemas"]["JobStatus"];
+            /** Status Url */
+            status_url: string;
+        };
+        /** SandboxOperationOut */
+        SandboxOperationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Sandbox Id
+             * Format: uuid
+             */
+            sandbox_id: string;
+            /** Action */
+            action: string;
+            /** Node */
+            node: string | null;
+            status: components["schemas"]["JobStatus"];
+            /** Error Message */
+            error_message: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** SandboxOut */
         SandboxOut: {
             /**
@@ -1077,6 +1262,11 @@ export interface components {
              */
             scenario_id: string;
             /**
+             * Scenario Version
+             * @default 1
+             */
+            scenario_version: number;
+            /**
              * Owner Id
              * Format: uuid
              */
@@ -1086,6 +1276,11 @@ export interface components {
             provision_seconds: number | null;
             /** Error Message */
             error_message: string | null;
+            /**
+             * Cleanup Blocked
+             * @default false
+             */
+            cleanup_blocked: boolean;
             /**
              * Created At
              * Format: date-time
@@ -1144,8 +1339,38 @@ export interface components {
             created_at: string;
             /** Description */
             description: string;
+            /**
+             * Challenges
+             * @default []
+             */
+            challenges: components["schemas"]["ChallengeOut"][];
             /** Topology Yaml */
             topology_yaml: string;
+        };
+        /** ScenarioPublic */
+        ScenarioPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+            /** Difficulty */
+            difficulty: string;
+            /** Version */
+            version: number;
+            /** Is Published */
+            is_published: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
             /**
              * Challenges
              * @default []
@@ -1217,6 +1442,10 @@ export interface components {
             load_avg: number[];
             /** Active Sandboxes */
             active_sandboxes: number;
+            /** Reserved Sandboxes */
+            reserved_sandboxes: number;
+            /** Blocked Sandbox Cleanups */
+            blocked_sandbox_cleanups: number;
             /** Containers */
             containers: number | null;
             /** Containers Running */
@@ -1232,6 +1461,8 @@ export interface components {
         TopologyGraph: {
             /** Sandbox Id */
             sandbox_id?: string | null;
+            /** Layout Key */
+            layout_key?: string | null;
             /** Nodes */
             nodes: components["schemas"]["GraphNode"][];
             /** Edges */
@@ -1317,6 +1548,11 @@ export interface components {
              * @default []
              */
             errors: string[];
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
             /** Node Count */
             node_count?: number | null;
             /** Network Count */
@@ -1826,6 +2062,9 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description Strong scenario entity tag */
+                    ETag?: string;
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1859,6 +2098,9 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description Strong scenario entity tag */
+                    ETag?: string;
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1890,10 +2132,12 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description Strong scenario entity tag */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScenarioOut"];
+                    "application/json": components["schemas"]["ScenarioOut"] | components["schemas"]["ScenarioPublic"];
                 };
             };
             /** @description Validation Error */
@@ -1910,7 +2154,10 @@ export interface operations {
     update_scenario_api_v1_scenarios__scenario_id__put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description ETag theo phiên bản từ GET scenario; cần cho sửa và xóa */
+                "If-Match"?: string[] | null;
+            };
             path: {
                 scenario_id: string;
             };
@@ -1931,6 +2178,20 @@ export interface operations {
                     "application/json": components["schemas"]["ScenarioOut"];
                 };
             };
+            /** @description If-Match không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ETag không khớp phiên bản hiện tại */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1940,12 +2201,22 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Cần If-Match với ETag của phiên bản */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     delete_scenario_api_v1_scenarios__scenario_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description ETag theo phiên bản từ GET scenario; cần cho sửa và xóa */
+                "If-Match"?: string[] | null;
+            };
             path: {
                 scenario_id: string;
             };
@@ -1960,6 +2231,20 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description If-Match không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ETag không khớp phiên bản hiện tại */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1968,6 +2253,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Cần If-Match với ETag của phiên bản */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_scenario_api_v1_scenarios__scenario_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag theo phiên bản từ GET scenario; cần cho sửa và xóa */
+                "If-Match"?: string[] | null;
+            };
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Strong scenario entity tag */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioOut"];
+                };
+            };
+            /** @description If-Match không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ETag không khớp phiên bản hiện tại */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Cần If-Match với ETag của phiên bản */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2066,6 +2419,39 @@ export interface operations {
             };
         };
     };
+    eligible_students_api_v1_assignments_students_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AssignmentStudent_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     unassign_api_v1_assignments__assignment_id__delete: {
         parameters: {
             query?: never;
@@ -2101,6 +2487,7 @@ export interface operations {
                 status?: components["schemas"]["SandboxStatus"] | null;
                 owner_id?: string | null;
                 scenario_id?: string | null;
+                cleanup_blocked?: boolean | null;
                 limit?: number;
                 offset?: number;
             };
@@ -2146,10 +2533,12 @@ export interface operations {
             /** @description Successful Response */
             202: {
                 headers: {
+                    /** @description URL tra cứu trạng thái job */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SandboxOut"];
+                    "application/json": components["schemas"]["SandboxAccepted"];
                 };
             };
             /** @description Validation Error */
@@ -2208,10 +2597,12 @@ export interface operations {
             /** @description Successful Response */
             202: {
                 headers: {
+                    /** @description URL tra cứu trạng thái job */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["JobAccepted"];
+                    "application/json": components["schemas"]["SandboxOperationAccepted"];
                 };
             };
             /** @description Validation Error */
@@ -2256,6 +2647,38 @@ export interface operations {
             };
         };
     };
+    get_sandbox_operation_api_v1_sandboxes__sandbox_id__operations__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandbox_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxOperationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     sandbox_action_api_v1_sandboxes__sandbox_id__actions__action__post: {
         parameters: {
             query?: never;
@@ -2271,10 +2694,12 @@ export interface operations {
             /** @description Successful Response */
             202: {
                 headers: {
+                    /** @description URL tra cứu trạng thái job */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["JobAccepted"];
+                    "application/json": components["schemas"]["SandboxOperationAccepted"];
                 };
             };
             /** @description Validation Error */
@@ -2304,10 +2729,12 @@ export interface operations {
             /** @description Successful Response */
             202: {
                 headers: {
+                    /** @description URL tra cứu trạng thái job */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["JobAccepted"];
+                    "application/json": components["schemas"]["SandboxOperationAccepted"];
                 };
             };
             /** @description Validation Error */
@@ -2375,6 +2802,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttackRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_campaign_now_api_v1_sandboxes__sandbox_id__campaign_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandbox_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
                 };
             };
             /** @description Validation Error */

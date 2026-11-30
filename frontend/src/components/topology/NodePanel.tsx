@@ -2,6 +2,7 @@ import { Monitor, Play, RotateCcw, Square, TerminalSquare } from "lucide-react";
 import { useNodeAction } from "../../api/hooks";
 import type { GraphNode } from "../../api/types";
 import ApiErrorBox from "../ApiErrorBox";
+import LabOperationStatus from "./LabOperationStatus";
 import { KIND_STYLE, STATUS_COLOR } from "./graphStyle";
 
 /** Interactive Node Control Panel (Step 5): Start / Stop / Restart / Shell. */
@@ -18,6 +19,7 @@ export default function NodePanel({
 }) {
   const action = useNodeAction(sandboxId);
   const status = node.status ?? "unknown";
+  const canChange = node.accessible && !action.isPending && !action.tracking;
   return (
     <div className="card space-y-3">
       <div className="flex items-center justify-between">
@@ -60,26 +62,30 @@ export default function NodePanel({
         ) : (
           <button
             className="btn-primary"
-            disabled={!node.accessible || node.console === "none"}
+            disabled={!node.accessible || node.console === "none" || status !== "running"}
             onClick={() => onOpenShell(node.id)}
           >
             <TerminalSquare size={14} /> Shell
           </button>
         )}
-        <button className="btn-ghost" onClick={() => action.mutate({ node: node.id, action: "start" })}>
+        <button className="btn-ghost" disabled={!canChange || !["stopped", "error"].includes(status)}
+          onClick={() => action.mutate({ node: node.id, action: "start" })}>
           <Play size={14} /> Start
         </button>
-        <button className="btn-ghost" onClick={() => action.mutate({ node: node.id, action: "stop" })}>
+        <button className="btn-ghost" disabled={!canChange || status !== "running"}
+          onClick={() => action.mutate({ node: node.id, action: "stop" })}>
           <Square size={14} /> Stop
         </button>
         <button
           className="btn-ghost"
+          disabled={!canChange || status !== "running"}
           onClick={() => action.mutate({ node: node.id, action: "restart" })}
         >
           <RotateCcw size={14} /> Restart
         </button>
       </div>
       <ApiErrorBox error={action.error} />
+      <LabOperationStatus operation={action.operation} tracking={action.tracking} error={action.trackingError} />
     </div>
   );
 }

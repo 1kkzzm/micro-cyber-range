@@ -1,0 +1,71 @@
+........................................................................ [ 35%]
+........................................................................ [ 70%]
+............................................................             [100%]
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.13.5-final-0 ________________
+
+Name                               Stmts   Miss  Cover   Missing
+----------------------------------------------------------------
+app/__init__.py                        0      0   100%
+app/api/__init__.py                    0      0   100%
+app/api/deps.py                       35      3    91%   32-33, 36
+app/api/router.py                      5      0   100%
+app/api/routes/__init__.py             0      0   100%
+app/api/routes/admin.py               32      0   100%
+app/api/routes/assignments.py         15      3    80%   15, 21, 26
+app/api/routes/attacks.py            110     34    69%   25, 40, 77-78, 92, 106, 108-112, 121-127, 129, 154, 162, 167-168, 183-212
+app/api/routes/auth.py                95      4    96%   136, 140, 181-182
+app/api/routes/health.py              42      1    98%   35
+app/api/routes/sandboxes.py           29      7    76%   29, 43, 48, 59, 71, 81, 93
+app/api/routes/scenarios.py           42      8    81%   48-49, 67, 74, 79, 84, 91, 96
+app/api/routes/scoring.py             49     18    63%   22, 24, 66-69, 79-91, 96
+app/api/routes/users.py               61      8    87%   33-34, 68, 71, 79, 82, 94, 97
+app/api/ws/__init__.py                 0      0   100%
+app/api/ws/routes.py                 138     39    72%   17, 23, 30, 33, 39-42, 46, 50-53, 60, 65, 87-90, 97-99, 101, 105, 110-111, 114-117, 126, 132, 137, 168, 189, 193-194, 204-206, 220-224
+app/core/__init__.py                   0      0   100%
+app/core/config.py                    39      0   100%
+app/core/logging.py                   17      0   100%
+app/core/security.py                  30      2    93%   25-26
+app/db/__init__.py                     0      0   100%
+app/db/base.py                        14      0   100%
+app/db/session.py                     28      3    89%   43-45
+app/main.py                           37      9    76%   41-56, 63
+app/models/__init__.py                 8      0   100%
+app/models/activity.py                42      0   100%
+app/models/enums.py                   29      0   100%
+app/models/refresh_token.py            8      0   100%
+app/models/sandbox.py                 30      0   100%
+app/models/scenario.py                39      0   100%
+app/models/scoring.py                 32      0   100%
+app/models/user.py                    13      0   100%
+app/schemas/__init__.py                0      0   100%
+app/schemas/activity.py               57      0   100%
+app/schemas/auth.py                   11      0   100%
+app/schemas/common.py                 16      0   100%
+app/schemas/sandbox.py                45      0   100%
+app/schemas/scenario.py               47      0   100%
+app/schemas/scoring.py                35      0   100%
+app/schemas/user.py                   26      0   100%
+app/services/__init__.py               0      0   100%
+app/services/audit.py                  7      0   100%
+app/services/checks.py                52      5    90%   42, 72-73, 93, 100
+app/services/desktop_relay.py        107     11    90%   33-35, 53, 59, 63, 88, 96, 101-102, 152
+app/services/desktop_session.py      126     28    78%   39, 58-59, 65, 89, 114, 133, 142, 146, 148, 154, 174-193
+app/services/event_bus.py             35      6    83%   42-44, 53-55
+app/services/flag_service.py          13      1    92%   30
+app/services/graph_service.py         14      0   100%
+app/services/ids_service.py           64     64     0%   3-88
+app/services/refresh_tokens.py        31      0   100%
+app/services/sandbox_service.py       22      4    82%   39-41, 55
+app/services/scenario_service.py      30      2    93%   61, 67
+app/services/scoring_service.py       79     41    48%   75-76, 82-131, 144, 176-189, 195-213
+app/services/system_service.py        70     14    80%   73-82, 99-103, 124
+app/services/terminal_proxy.py       178     15    92%   72, 140, 161-162, 176, 188-189, 205-206, 212-213, 243, 260-261, 286
+app/services/traffic_service.py       19     12    37%   13-27
+app/services/ws_pump.py               15      0   100%
+app/services/ws_ticket.py             25      3    88%   31, 44-45
+----------------------------------------------------------------
+TOTAL                               2143    345    84%
+Coverage XML written to file /mnt/data/backend-role-d-coverage.xml
+Required test coverage of 70.0% reached. Total coverage: 83.90%
+204 passed in 78.79s (0:01:18)

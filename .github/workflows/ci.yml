@@ -67,3 +67,7 @@ jobs:
         run: docker compose build api web
       - name: Build node images
         run: ./images/build-all.sh host router attacker
+      - name: Validate passive sensor configuration
+        run: |
+          ./images/build-all.sh ids
+          docker run --rm --entrypoint suricata cyberrange/ids:latest -T -c /etc/suricata/suricata.yaml
