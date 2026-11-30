@@ -2403,6 +2403,15 @@ components:
           type: integer
           title: Scenario Version
           default: 1
+        lifecycle_revision:
+          type: integer
+          title: Lifecycle Revision
+          default: 0
+        runtime_generation:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Runtime Generation
         owner_id:
           type: string
           format: uuid
@@ -2578,6 +2587,15 @@ components:
           type: integer
           title: Scenario Version
           default: 1
+        lifecycle_revision:
+          type: integer
+          title: Lifecycle Revision
+          default: 0
+        runtime_generation:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Runtime Generation
         owner_id:
           type: string
           format: uuid
@@ -2911,6 +2929,21 @@ components:
           anyOf:
           - $ref: '#/components/schemas/SandboxStatus'
           - type: 'null'
+        lifecycle_revision:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Lifecycle Revision
+        runtime_generation:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Runtime Generation
+        provision_seconds:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Provision Seconds
         layout_key:
           anyOf:
           - type: string

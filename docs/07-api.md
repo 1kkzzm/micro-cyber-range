@@ -79,6 +79,7 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 
 - Provision, start, stop, reset, destroy và thao tác node trả 202, `job_id` và `status_url`. `Location` trỏ tới cùng URL. Tạo sandbox vẫn trả thông tin sandbox trong body.
 - `GET /sandboxes/{id}/operations/{job_id}` trả trạng thái theo job (`queued`, `running`, `succeeded`, `failed`, `cancelled`). Chỉ chủ sandbox và staff được đọc. Kết quả là snapshot từ PostgreSQL, không cần Redis Pub/Sub.
+- Danh sách, chi tiết và topology của sandbox trả `lifecycle_revision` và `runtime_generation`. Revision tăng theo thao tác B8 của từng sandbox. Generation đổi sau mỗi lần provision hoặc reset thành công; sandbox cũ có thể trả null. Topology đọc trạng thái node và revision trong cùng một truy vấn.
 - `GET /sandboxes?cleanup_blocked=true` liệt kê lab đã hết retry dọn. Admin xem số slot đang giữ và số lab cần dọn trên trang System; dùng Destroy để thử lại. Dọn thất bại không giải phóng quota.
 
 ## 4. WebSocket
@@ -88,14 +89,20 @@ Server → client, mỗi message 1 JSON có `type` và `ts` (ISO-8601):
 
 | `type` | Payload | Phát bởi |
 |---|---|---|
-| `provision.step` | `step`, `count` | engine |
-| `provision.done` / `provision.failed` | `seconds` | engine / worker |
-| `node.status` | `node`, `status` (`running\|stopped\|error\|…`) | engine / node_action |
+| `sandbox.status` | `lifecycle_revision`, `status`, `runtime_generation`, `provision_seconds` | Worker sau commit trạng thái nhận job hoặc kết quả |
+| `provision.step` | `lifecycle_revision`, `step_order`, `step`, `count` | Worker trong lúc provision/reset |
+| `provision.done` / `provision.failed` | `lifecycle_revision`, `seconds` nếu thành công | Worker sau commit kết quả |
+| `node.status` | `lifecycle_revision`, `node`, `status` (`running\|stopped\|error\|…`) | Worker sau commit trạng thái node |
 | `attack.output` | `run_id`, `line` | run_attack |
 | `attack.finished` | `run_id`, `exit_code` | run_attack |
 | `check.result` | `challenge`, `passed` | run_checks |
 | `ids.alert` | `signature`, `src_ip`, `dest_ip`, … | ingest_ids_alerts |
-| `sandbox.destroyed` | — | teardown |
+| `sandbox.destroyed` | `lifecycle_revision` | Worker sau commit destroy |
+
+Client mở với `stream_ready=true` sẽ nhận frame điều khiển `{"type":"stream.ready"}`
+ngay khi Redis xác nhận subscription. Sau đó client lấy snapshot REST để
+bù event đã bỏ lỡ. So revision trước khi áp thay đổi. Progress trong
+cùng revision dùng `step_order`. `ts` phục vụ hiển thị và đo thời gian.
 
 Client có thể gửi `"ping"` để giữ kết nối. Đóng với code `4401` = ticket sai/hết hạn, `4403` = không đủ quyền. `1011` = server mất kết nối Redis (client nên kết nối lại với vé mới).
 

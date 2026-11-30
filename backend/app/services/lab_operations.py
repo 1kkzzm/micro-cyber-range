@@ -38,6 +38,7 @@ def pending_for(sandbox_id: uuid.UUID | ColumnElement[uuid.UUID]):
 def new_operation(sb: Sandbox, action: str, node: str | None = None) -> LabOperation:
     op = LabOperation(id=uuid.uuid4(), sandbox_id=sb.id, action=action, node=node)
     sb.celery_task_id = str(op.id)
+    sb.lifecycle_revision += 1
     return op
 
 
