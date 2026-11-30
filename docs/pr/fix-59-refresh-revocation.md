@@ -80,3 +80,28 @@ Preflight Ubuntu đạt 85 backend (90,15% coverage), 71 orchestrator, 7 fronten
 Ruff, ESLint, typecheck, frontend build và validate topology mẫu đều qua.
 OpenAPI và types sinh lại khớp từng byte với artifact trên tree thử. Khi #106
 đổi nền sang main sau C3, kiểm lại migration và CI trên bản ghép sẽ merge.
+
+### Migration trên nền B8 (30/11/2026)
+
+Trên `main` tại `44decac`, hai migration vòng đời lab nằm sau revision C2.
+Bài kiểm nâng riêng tới `c2d4e6f80123` để kiểm PK, index và downgrade của C2
+trong cơ sở dữ liệu mới. Sau khi nâng lại tới C2, bài kiểm thêm một bản ghi
+thu hồi thử, đọc head duy nhất từ Alembic, rồi nâng tới head. Cả user lẫn
+bản ghi thu hồi phải còn ở head. `alembic check` kiểm lược đồ PG với metadata
+hiện hành. Downgrade C2 xóa bảng thu hồi và chỉ chạy trong DB thử. Trình tự
+này giới hạn downgrade ở cặp revision C2 và revision ngay trước nó.
+
+API hiện dùng cả volume `scenario-bundles` để lưu bundle của B. Script giữ
+khai báo volume của Compose và đặt tên theo project tạm cùng với mạng. Nhờ
+vậy, bài kiểm chạy được với cấu hình hiện hành và có thể dọn cả hai volume.
+
+Lệnh `python3 scripts/verify_c2_redis_restart.py --contract cookie` qua trên
+Ubuntu 24.04.5 LTS, PostgreSQL 17.12 và Redis 7.4.12:
+
+| Ca kiểm | Kết quả |
+|---|---|
+| Nâng từ schema gốc đến C2, hạ rồi nâng lại | Đúng revision, giữ ID user và kiểm đúng PK/index. |
+| Nâng C2 đến head `b4c6e8a01234` | Giữ user và bản ghi thu hồi, `alembic check` qua. |
+| Restart Redis | Redis đổi run ID và mất sentinel. PostgreSQL giữ số bản ghi. Refresh cookie đã xoay và cookie đã logout đều trả 401. |
+| Refresh đồng thời, Redis dừng | Cùng một cookie có kết quả 200/401/401. Khi Redis dừng, readiness trả 503 nhưng cookie hợp lệ vẫn refresh được. |
+| Restart PostgreSQL và API, kiểm audit | Readiness trở về 200, cookie cũ vẫn trả 401. Audit ghi hai loại login và không chứa credential thử. |
