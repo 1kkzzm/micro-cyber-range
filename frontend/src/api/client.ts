@@ -20,10 +20,12 @@ export class ApiError extends Error {
  */
 export type RefreshResult = "ok" | "unauthorized" | "unavailable";
 
-const REFRESH_LOCK = "cr-refresh";
+const SESSION_LOCK = "cr-refresh";
 let refreshing: Promise<RefreshResult> | null = null;
+let loggingOut: Promise<void> | null = null;
 
 async function doRefresh(): Promise<RefreshResult> {
+  if (loggingOut) return "unauthorized";
   let res: Response;
   try {
     // Cookie cr_refresh (HttpOnly, Path=/api/v1/auth) được trình duyệt tự gửi kèm.
@@ -31,6 +33,7 @@ async function doRefresh(): Promise<RefreshResult> {
   } catch {
     return "unavailable";
   }
+  if (loggingOut) return "unauthorized";
   if (res.status === 401 || res.status === 403) {
     useAuth.getState().clear();
     return "unauthorized";
@@ -43,15 +46,16 @@ async function doRefresh(): Promise<RefreshResult> {
     // Proxy/server có thể trả 200 kèm HTML hoặc body rỗng; tránh reject làm RequireRole kẹt.
     return "unavailable";
   }
+  if (loggingOut) return "unauthorized";
   if (!t || typeof t.access_token !== "string" || !t.access_token) return "unavailable";
   useAuth.getState().setAccessToken(t.access_token);
   return "ok";
 }
 
-/** Web Locks API: chỉ một tab refresh tại một thời điểm (trình duyệt không hỗ trợ thì bỏ qua). */
-async function withTabLock(fn: () => Promise<RefreshResult>): Promise<RefreshResult> {
+/** Web Locks API: các tab tuần tự hóa thao tác refresh và logout trên cùng cookie. */
+async function withSessionLock<T>(fn: () => Promise<T>): Promise<T> {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-  return locks ? await locks.request(REFRESH_LOCK, fn) : fn();
+  return locks ? await locks.request(SESSION_LOCK, fn) : fn();
 }
 
 /**
@@ -63,20 +67,31 @@ async function withTabLock(fn: () => Promise<RefreshResult>): Promise<RefreshRes
  * xong rồi mới gửi, lúc đó trình duyệt đã có cookie mới.
  */
 export function refreshSession(): Promise<RefreshResult> {
-  refreshing ??= withTabLock(doRefresh).finally(() => {
+  if (loggingOut) return Promise.resolve("unauthorized");
+  refreshing ??= withSessionLock(doRefresh).finally(() => {
     refreshing = null;
   });
   return refreshing;
 }
 
-/** Đăng xuất: server thu hồi refresh cookie; dù lỗi mạng vẫn xóa phiên phía client. */
-export async function logout(): Promise<void> {
+async function revokeSession(): Promise<void> {
   try {
-    await fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "same-origin" });
+    // Chờ response refresh để gửi đúng cookie mới, kể cả khi trình duyệt thiếu Web Locks.
+    await refreshing?.catch(() => undefined);
+    await withSessionLock(async () => {
+      await fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "same-origin" });
+    });
   } catch {
-    /* mất mạng: cookie hết hạn sau 7 ngày hoặc bị thu hồi ở lần đăng nhập sau */
+    // Vẫn xóa phiên trong bộ nhớ khi không gửi được yêu cầu tới server.
+  } finally {
+    useAuth.getState().clear();
+    loggingOut = null;
   }
-  useAuth.getState().clear();
+}
+
+export function logout(): Promise<void> {
+  loggingOut ??= revokeSession();
+  return loggingOut;
 }
 
 /**
