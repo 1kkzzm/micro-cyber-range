@@ -2,7 +2,7 @@ import { Flag, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAlerts, useChallenges, useSubmitFlag, useTopology } from "../api/hooks";
-import type { SandboxEvent } from "../api/types";
+import { isGuacamoleConsole, type SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import RemoteDesktop from "../components/desktop/RemoteDesktop";
 import WebTerminal from "../components/terminal/WebTerminal";
@@ -15,7 +15,7 @@ import { useSandboxEvents } from "../lib/ws";
 import { useAuth } from "../store/auth";
 import AttackPanel from "./instructor/AttackPanel";
 
-type ConsoleTab = { node: string; kind: "shell" | "vnc"; desktopEpoch: number };
+type ConsoleTab = { node: string; kind: "shell" | "desktop"; desktopEpoch: number };
 type ConsoleTabs = { tabs: ConsoleTab[]; active: string | null; generation?: string | null };
 
 function removeConsole(state: ConsoleTabs, node: string): ConsoleTabs {
@@ -139,7 +139,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
                   </button>
                   <button
                     type="button"
-                    aria-label={`Đóng ${kind === "vnc" ? "desktop" : "terminal"} ${node}`}
+                    aria-label={`Đóng ${kind === "desktop" ? "desktop" : "terminal"} ${node}`}
                     onClick={() => setConsoleTabs((s) => removeConsole(s, node))}
                     className="rounded p-0.5 hover:bg-slate-700"
                   >
@@ -151,7 +151,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             {/* Giữ phiên khi chuyển tab. */}
             {consoles.map(({ node, kind }) => {
               const target = graph?.nodes.find((item) => item.id === node);
-              const canViewDesktop = target?.console === "vnc" && target.accessible
+              const canViewDesktop = target && isGuacamoleConsole(target.console) && target.accessible
                 && (sync.statuses[node] ?? target.status) === "running";
               return (
                 <div key={node} className={node === active ? "min-w-0 flex-1" : "hidden"}>
@@ -184,7 +184,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
               accessible: selectedNode.accessible && consoleAvailable,
             }}
             onOpenShell={(node) => openConsole(node, "shell")}
-            onOpenDesktop={(node) => openConsole(node, "vnc")}
+            onOpenDesktop={(node) => openConsole(node, "desktop")}
           />
         ) : (
           <div className="card text-sm text-slate-500">Chọn một node trên sơ đồ.</div>

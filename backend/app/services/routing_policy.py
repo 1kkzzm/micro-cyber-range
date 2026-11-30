@@ -2,7 +2,14 @@
 
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 
-from orchestrator.topology.schema import CheckKind, ConsoleType, Node, NodeKind, Topology
+from orchestrator.topology.schema import (
+    DESKTOP_PORTS,
+    CheckKind,
+    ConsoleType,
+    Node,
+    NodeKind,
+    Topology,
+)
 from orchestrator.wireguard import MANAGED_PEER_IPV4, MANAGED_SERVER_IPV4, validate_endpoint
 
 IMAGES = {
@@ -70,11 +77,14 @@ def supports_runtime(
     for node in topo.nodes:
         if IMAGES.get(node.kind) != node.image or node.exec or node.env:
             return False
-        if node.kind == NodeKind.DESKTOP and (
-            not desktop_enabled
-            or network_driver != "linux-bridge"
-            or node.console.type != ConsoleType.VNC
-        ):
+        if node.kind == NodeKind.DESKTOP:
+            if (
+                not desktop_enabled
+                or network_driver != "linux-bridge"
+                or node.console.type not in DESKTOP_PORTS
+            ):
+                return False
+        elif node.console.type in DESKTOP_PORTS:
             return False
         if node.kind == NodeKind.IDS:
             if (

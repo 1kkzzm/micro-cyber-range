@@ -1,5 +1,5 @@
 import { useCallback, useReducer } from "react";
-import type { Sandbox, SandboxEvent, TopologyGraph } from "../api/types";
+import { isGuacamoleConsole, type Sandbox, type SandboxEvent, type TopologyGraph } from "../api/types";
 
 export interface ProvisionState {
   phase: "idle" | "running" | "done" | "failed";
@@ -97,7 +97,7 @@ export function reconcileSnapshot(state: SandboxSyncState, graph: TopologyGraph)
     const pending = revision === undefined && !destroyed ? state.pendingNodeStatuses?.get(node.id) : undefined;
     const status = pending ?? node.status;
     if (status) statuses.set(node.id, status);
-    if (node.console === "vnc" && status !== "running" && state.statuses[node.id] === "running") {
+    if (isGuacamoleConsole(node.console) && status !== "running" && state.statuses[node.id] === "running") {
       desktopEpochs.set(node.id, (desktopEpochs.get(node.id) ?? 0) + 1);
     }
   }
@@ -151,7 +151,7 @@ export function applySandboxEvent(state: SandboxSyncState, event: SandboxEvent):
       if (state.destroyed) break;
       next.statuses = { ...state.statuses, [event.node]: event.status };
       if (event.status !== "running" && state.graph?.nodes.some(
-        (node) => node.id === event.node && node.console === "vnc",
+        (node) => node.id === event.node && isGuacamoleConsole(node.console),
       )) {
         const epochs = new Map(state.desktopEpochs);
         epochs.set(event.node, (epochs.get(event.node) ?? 0) + 1);

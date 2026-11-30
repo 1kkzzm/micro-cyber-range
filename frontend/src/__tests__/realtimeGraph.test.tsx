@@ -199,6 +199,18 @@ describe("sandboxSync unit", () => {
     expect(state.statuses.r1).toBe("running");
   });
 
+  it.each(["vnc", "ssh", "rdp"])("closes %s tabs when a node stops", (console) => {
+    const node = { ...MOCK_GRAPH.nodes[0], kind: "desktop", console, status: "running" };
+    const graph: TopologyGraph = { ...MOCK_GRAPH, nodes: [node] };
+    const running = reconcileSnapshot(resetForSandbox("sb-1"), graph);
+    const fromEvent = applySandboxEvent(running, {
+      type: "node.status", node: node.id, status: "stopped", ts: new Date().toISOString(),
+    });
+    const fromSnapshot = reconcileSnapshot(running, { ...graph, nodes: [{ ...node, status: "stopped" }] });
+    expect(fromEvent.desktopEpochs.get(node.id)).toBe(1);
+    expect(fromSnapshot.desktopEpochs.get(node.id)).toBe(1);
+  });
+
   it("snapshot chậm không ghi đè trạng thái nhận trong lúc fetch và bỏ qua sandbox khác", () => {
     let state = resetForSandbox("sb-1");
     state = markSnapshotRequested(state);

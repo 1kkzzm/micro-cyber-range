@@ -2,6 +2,32 @@
 set -euo pipefail
 umask 077
 
+protocol=${CR_DESKTOP_PROTOCOL:-vnc}
+case "$protocol" in
+  ssh)
+    install -d -m 0755 /run/desktop
+    mapfile -t credential </run/secrets/desktop_ssh_password
+    if (( ${#credential[@]} != 1 )) || [[ ! ${credential[0]} =~ ^[A-Z2-7]{32}$ ]]; then
+      printf '%s\n' 'desktop: invalid SSH credential' >&2
+      exit 1
+    fi
+    printf 'student:%s\n' "${credential[0]}" | chpasswd
+    unset credential
+    if [[ ! -s /run/desktop/ssh_host_ed25519_key ]]; then
+      dropbearkey -t ed25519 -f /run/desktop/ssh_host_ed25519_key >/dev/null
+    fi
+    if [[ ! -s /run/desktop/ssh_host_ed25519_key.pub ]]; then
+      dropbearkey -y -f /run/desktop/ssh_host_ed25519_key | \
+        grep '^ssh-ed25519 ' >/run/desktop/ssh_host_ed25519_key.pub
+      chmod 0644 /run/desktop/ssh_host_ed25519_key.pub
+    fi
+    exec /usr/sbin/dropbear -F -E -w -j -k -T 3 \
+      -p 127.0.0.1:2222 -r /run/desktop/ssh_host_ed25519_key
+    ;;
+  vnc|rdp) ;;
+  *) exit 1 ;;
+esac
+
 as_student=()
 as_vnc=()
 if [[ $(id -u) == 0 ]]; then
@@ -54,5 +80,16 @@ pids+=("$!")
   -passwdfile "$auth_file" -forever -shared -quiet &
 pids+=("$!")
 
-# If one of the three services stops, shut down the other two.
+if [[ $protocol == rdp ]]; then
+  install -d -m 0755 /run/desktop /run/xrdp
+  if [[ ! -s /run/desktop/rdp.key ]]; then
+    openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj '/CN=cyberrange-desktop' \
+      -keyout /run/desktop/rdp.key -out /run/desktop/rdp.crt >/dev/null 2>&1
+    chmod 0644 /run/desktop/rdp.crt
+  fi
+  /usr/sbin/xrdp --nodaemon --config /etc/xrdp/cyberrange.ini &
+  pids+=("$!")
+fi
+
+# Retire the session when one of its services stops.
 wait -n "${pids[@]}"

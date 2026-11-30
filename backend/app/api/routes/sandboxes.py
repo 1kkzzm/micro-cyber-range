@@ -21,7 +21,7 @@ from app.schemas.sandbox import (
 )
 from app.services import audit, graph_service, lab_operations, sandbox_service, vpn_keys
 from orchestrator.topology import parse_topology
-from orchestrator.topology.schema import NodeKind
+from orchestrator.topology.schema import DESKTOP_PORTS, NodeKind
 
 router = APIRouter(prefix="/sandboxes", tags=["sandboxes"])
 ACCEPTED = {
@@ -188,7 +188,7 @@ async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUs
                 graph.vpn_config_status = "unavailable"
     if not settings.desktop_enabled:
         for node in graph.nodes:
-            if node.console == "vnc":
+            if node.console in DESKTOP_PORTS:
                 node.accessible = False
     graph.sandbox_id = sandbox.id
     graph.sandbox_status = sandbox.status
