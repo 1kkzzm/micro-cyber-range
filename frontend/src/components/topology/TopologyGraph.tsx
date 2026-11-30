@@ -136,10 +136,10 @@ export default function TopologyGraph({
       <div ref={container} data-testid="topology-graph"
         className="w-full rounded-lg border border-slate-800 bg-slate-950" style={{ height }} />
       <div className="flex gap-4 px-2 py-1 text-xs text-slate-400">
-        <span className="text-green-400">● Đang chạy</span>
-        <span className="text-amber-300">● Chờ</span>
-        <span>● Đã dừng</span>
-        <span className="text-rose-300">● Lỗi</span>
+        <span className="text-green-400">● Running</span>
+        <span className="text-amber-300">● Pending</span>
+        <span>● Stopped</span>
+        <span className="text-rose-300">● Error</span>
       </div>
     </div>
   );

@@ -13,7 +13,7 @@ function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
     <div className="space-y-3 p-8 text-slate-300">
       <p>{message}</p>
       <button className="btn-primary" onClick={onRetry}>
-        Thử lại
+        Retry
       </button>
     </div>
   );
@@ -50,10 +50,10 @@ export default function RequireRole({ roles }: { roles?: Role[] }) {
   };
 
   if (!accessToken) {
-    if (boot === "pending") return <div className="p-8 text-slate-400">Đang tải…</div>;
+    if (boot === "pending") return <div className="p-8 text-slate-400">Loading…</div>;
     if (boot === "unavailable") {
       return (
-        <Retry message="Không kết nối được máy chủ để khôi phục phiên." onRetry={retryRefresh} />
+        <Retry message="Could not reach the server to restore your session." onRetry={retryRefresh} />
       );
     }
     return <Navigate to="/login" state={{ from: location }} replace />;
@@ -64,12 +64,12 @@ export default function RequireRole({ roles }: { roles?: Role[] }) {
         <div className="space-y-3 p-8">
           <ApiErrorBox error={me.error} />
           <button className="btn-primary" onClick={() => void me.refetch()}>
-            Thử lại
+            Retry
           </button>
         </div>
       );
     }
-    return <div className="p-8 text-slate-400">Đang tải…</div>;
+    return <div className="p-8 text-slate-400">Loading…</div>;
   }
   if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />;
   return <Outlet />;

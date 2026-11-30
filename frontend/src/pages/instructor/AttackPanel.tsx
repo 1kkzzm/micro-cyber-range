@@ -43,7 +43,7 @@ export default function AttackPanel({ sandboxId, events }: { sandboxId: string; 
       <ApiErrorBox error={catalog.error ?? run.error} />
       <ApiErrorBox error={history.error} />
       {history.data?.map(item => (
-        <details key={item.id} open={item.status === "queued" || item.status === "running" ? true : undefined} aria-label={`Lượt chạy ${item.id}`}>
+        <details key={item.id} open={item.status === "queued" || item.status === "running" ? true : undefined} aria-label={`Run ${item.id}`}>
           <summary>
             {item.attack_key} · {item.status} ·{" "}
             <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleTimeString()}</time>
@@ -56,8 +56,8 @@ export default function AttackPanel({ sandboxId, events }: { sandboxId: string; 
         </details>
       ))}
       {[...liveOutput].filter(([id]) => !savedIds.has(id)).map(([id, lines]) => (
-        <details key={id} open aria-label={`Lượt chạy ${id}`}>
-          <summary>Lượt chạy {id}</summary>
+        <details key={id} open aria-label={`Run ${id}`}>
+          <summary>Run {id}</summary>
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap">{lines.join("\n")}</pre>
         </details>
       ))}
@@ -65,7 +65,7 @@ export default function AttackPanel({ sandboxId, events }: { sandboxId: string; 
         <div key={a.key} className="flex items-center justify-between text-sm">
           <div>
             <div>{a.title}</div>
-            <div className="text-xs text-slate-500">{a.mitre} · từ {a.source_node}</div>
+            <div className="text-xs text-slate-500">{a.mitre} · from {a.source_node}</div>
           </div>
           <button className="btn-danger" disabled={run.isPending}
             onClick={() => run.mutate(a.key, { onSuccess: () => { void refreshHistory(); } })}>

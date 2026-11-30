@@ -57,7 +57,7 @@ export function loadGuacamole(): Promise<GuacamoleLibrary> {
     script.src = "/vendor/guacamole-1.6.0/all.min.js";
     const unavailable = () => {
       script.remove();
-      reject(new Error("Không tải được thư viện Guacamole"));
+      reject(new Error("Could not load the Guacamole library"));
     };
     script.onload = () => {
       const guacamole = (window as Window & { Guacamole?: GuacamoleLibrary }).Guacamole;

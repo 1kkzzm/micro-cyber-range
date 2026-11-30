@@ -82,8 +82,8 @@ describe("RemoteDesktop", () => {
     await waitFor(() => expect(clients[0]?.connect).toHaveBeenCalledWith("ticket=example%26value"));
     expect(tunnels[0].path).toBe("/ws/sandboxes/lab%2Fexample/nodes/d%3F1/desktop");
     act(() => clients[0].onstatechange(Client.State.CONNECTED));
-    expect(screen.getByRole("status").textContent).toBe("Desktop đã kết nối");
-    expect(screen.getByRole("group", { name: "Màn hình từ xa của d?1" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Desktop connected");
+    expect(screen.getByRole("group", { name: "Remote screen of d?1" })).toBeTruthy();
     unmount();
     expect(clients[0].disconnect).toHaveBeenCalledTimes(1);
     expect(stopResize).toHaveBeenCalledTimes(1);
@@ -106,9 +106,9 @@ describe("RemoteDesktop", () => {
     render(<RemoteDesktop sandboxId="lab" node="desk" onAuthExpired={vi.fn()} />);
     await waitFor(() => expect(clients[0]?.connect).toHaveBeenCalledWith("ticket=first"));
     act(() => tunnels[0].onerror());
-    expect(screen.getByRole("status").textContent).toBe("Không mở được desktop");
+    expect(screen.getByRole("status").textContent).toBe("Could not open desktop");
     expect(clients[0].disconnect).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(clients[1]?.connect).toHaveBeenCalledWith("ticket=second"));
     expect(ticket).toHaveBeenCalledTimes(2);
   });

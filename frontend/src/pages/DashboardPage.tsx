@@ -15,16 +15,16 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Xin chào, {user?.full_name || user?.username}</h1>
+      <h1 className="text-2xl font-semibold">Hello, {user?.full_name || user?.username}</h1>
 
       <section className="card space-y-3">
-        <h2 className="font-semibold">Sandbox của tôi</h2>
+        <h2 className="font-semibold">My sandboxes</h2>
         <ApiErrorBox error={sandboxes.error} />
         {sandboxes.data?.items.map((sandbox) => <SandboxRow key={sandbox.id} sandbox={sandbox} />)}
       </section>
 
       <section className="card space-y-3">
-        <h2 className="font-semibold">Bài lab</h2>
+        <h2 className="font-semibold">Labs</h2>
         <ApiErrorBox error={scenarios.error ?? assignments.error ?? create.error} />
         <div className="grid gap-3 md:grid-cols-2">
           {scenarios.data?.items.map((sc) => {
@@ -36,17 +36,17 @@ export default function DashboardPage() {
               <div className="font-medium">{sc.title}</div>
               <div className="text-xs text-slate-500">{sc.difficulty} · v{sc.version}</div>
               {due && <p className="text-xs text-slate-400">
-                Hạn: {new Date(due).toLocaleString("vi-VN")}
-                {new Date(due) < new Date() && <span className="ml-2 text-amber-300">Quá hạn</span>}
+                Due: {new Date(due).toLocaleString("en-US")}
+                {new Date(due) < new Date() && <span className="ml-2 text-amber-300">Overdue</span>}
               </p>}
               {active ? (
-                <Link className="btn-primary mt-3" to={`/labs/${active.id}`}>Mở lab</Link>
+                <Link className="btn-primary mt-3" to={`/labs/${active.id}`}>Open lab</Link>
               ) : (
                 <button className="btn-primary mt-3" disabled={create.isPending}
                   onClick={() => create.mutate(sc.id, {
                     onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}`); },
                   })}>
-                  Bắt đầu lab
+                  Start lab
                 </button>
               )}
             </div>
@@ -71,8 +71,8 @@ function SandboxRow({ sandbox }: { sandbox: Sandbox }) {
         {canClose && (
           <button className="btn-danger" disabled={action.isPending || action.tracking}
             onClick={() => {
-              if (window.confirm("Đóng sandbox và xóa trạng thái hiện tại?")) action.mutate("destroy");
-            }}>Đóng lab</button>
+              if (window.confirm("Close the sandbox and discard its current state?")) action.mutate("destroy");
+            }}>Close lab</button>
         )}
       </div>
       {sandbox.error_message && <p className="text-sm text-rose-300">{sandbox.error_message}</p>}
