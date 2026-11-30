@@ -1151,6 +1151,13 @@ export interface components {
              */
             scenario_version: number;
             /**
+             * Lifecycle Revision
+             * @default 0
+             */
+            lifecycle_revision: number;
+            /** Runtime Generation */
+            runtime_generation?: string | null;
+            /**
              * Owner Id
              * Format: uuid
              */
@@ -1266,6 +1273,13 @@ export interface components {
              * @default 1
              */
             scenario_version: number;
+            /**
+             * Lifecycle Revision
+             * @default 0
+             */
+            lifecycle_revision: number;
+            /** Runtime Generation */
+            runtime_generation?: string | null;
             /**
              * Owner Id
              * Format: uuid
@@ -1462,6 +1476,12 @@ export interface components {
             /** Sandbox Id */
             sandbox_id?: string | null;
             sandbox_status?: components["schemas"]["SandboxStatus"] | null;
+            /** Lifecycle Revision */
+            lifecycle_revision?: number | null;
+            /** Runtime Generation */
+            runtime_generation?: string | null;
+            /** Provision Seconds */
+            provision_seconds?: number | null;
             /** Layout Key */
             layout_key?: string | null;
             /** Nodes */

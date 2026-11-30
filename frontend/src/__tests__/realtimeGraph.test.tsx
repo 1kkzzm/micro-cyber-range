@@ -166,6 +166,39 @@ function makeGraph(sandboxId: string, overrides: Record<string, string> = {}): T
 }
 
 describe("sandboxSync unit", () => {
+  it("chỉ giữ tiến độ mới nhất giữa hai lượt reset cùng sandbox", () => {
+    const running = {
+      ...makeGraph("sb-1", { r1: "running" }),
+      sandbox_status: "running" as const,
+      lifecycle_revision: 3,
+      runtime_generation: "first",
+      provision_seconds: 1,
+    };
+    let state = reconcileSnapshot(resetForSandbox("sb-1"), running);
+    const reset = { ...running, sandbox_status: "resetting" as const, lifecycle_revision: 5 };
+    state = reconcileSnapshot(state, reset);
+    state = applySandboxEvent(state, {
+      type: "provision.step", step: "interfaces", step_order: 2, lifecycle_revision: 5, ts: "older-clock",
+    });
+    const lateStep = {
+      type: "provision.step" as const, step: "networks", step_order: 1, lifecycle_revision: 5, ts: "newer-clock",
+    };
+    expect(applySandboxEvent(state, lateStep)).toBe(state);
+    expect(reconcileSnapshot(state, running)).toBe(state);
+    expect(reconcileSnapshot(state, reset).provision.step).toBe("interfaces");
+
+    state = reconcileSnapshot(state, {
+      ...running, lifecycle_revision: 6, runtime_generation: "second",
+    });
+    expect(state.runtimeGeneration).toBe("second");
+    expect(state.provision).toEqual({ phase: "done", seconds: 1 });
+    expect(applySandboxEvent(state, {
+      type: "node.status", node: "r1", status: "stopped", lifecycle_revision: 5, ts: "later-arrival",
+    })).toBe(state);
+    expect(applySandboxEvent(state, lateStep)).toBe(state);
+    expect(state.statuses.r1).toBe("running");
+  });
+
   it("snapshot chậm không ghi đè trạng thái nhận trong lúc fetch và bỏ qua sandbox khác", () => {
     let state = resetForSandbox("sb-1");
     state = markSnapshotRequested(state);

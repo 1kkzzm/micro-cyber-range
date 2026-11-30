@@ -27,6 +27,8 @@ class SandboxOut(ORMModel):
     id: uuid.UUID
     scenario_id: uuid.UUID
     scenario_version: int = 1
+    lifecycle_revision: int = 0
+    runtime_generation: str | None = None
     owner_id: uuid.UUID
     status: SandboxStatus
     provision_seconds: float | None
@@ -85,6 +87,9 @@ class GraphEdge(BaseModel):
 class TopologyGraph(BaseModel):
     sandbox_id: uuid.UUID | None = None
     sandbox_status: SandboxStatus | None = None
+    lifecycle_revision: int | None = None
+    runtime_generation: str | None = None
+    provision_seconds: float | None = None
     layout_key: str | None = None
     nodes: list[GraphNode]
     edges: list[GraphEdge]

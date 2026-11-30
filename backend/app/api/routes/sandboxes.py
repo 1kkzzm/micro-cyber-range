@@ -126,6 +126,9 @@ async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUs
     )
     graph.sandbox_id = sandbox.id
     graph.sandbox_status = sandbox.status
+    graph.lifecycle_revision = sandbox.lifecycle_revision
+    graph.runtime_generation = sandbox.runtime_generation
+    graph.provision_seconds = sandbox.provision_seconds
     graph.layout_key = f"{scenario.id}:{sandbox.scenario_version}"
     return graph
 
