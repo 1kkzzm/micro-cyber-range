@@ -1,6 +1,8 @@
 import { useScoreboard } from "../api/hooks";
 import ApiErrorBox from "../components/ApiErrorBox";
 import Leaderboard from "../components/scoreboard/Leaderboard";
+import PageHeader from "../components/ui/PageHeader";
+import { SkeletonRows } from "../components/ui/EmptyState";
 
 import { useEventStream } from "../lib/ws";
 export default function ScoreboardPage() {
@@ -10,12 +12,15 @@ export default function ScoreboardPage() {
     if (event.type === "score.updated") refresh();
   }, { onOpen: refresh });
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Scoreboard</h1>
-      <div className="card">
-        <ApiErrorBox error={lb.error} />
-        {lb.data && <Leaderboard data={lb.data} />}
-      </div>
+    <div className="w-full max-w-4xl space-y-4">
+      <PageHeader title="Scoreboard" description="Live ranking of students by points. Updates as flags are scored." />
+      <ApiErrorBox error={lb.error} />
+      {lb.isPending && <SkeletonRows rows={4} />}
+      {lb.data && (
+        <div className="card card-flush">
+          <Leaderboard data={lb.data} />
+        </div>
+      )}
     </div>
   );
 }

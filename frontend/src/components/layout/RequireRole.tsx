@@ -5,12 +5,13 @@ import { useMe } from "../../api/hooks";
 import type { Role } from "../../api/types";
 import { useAuth } from "../../store/auth";
 import ApiErrorBox from "../ApiErrorBox";
+import Loading from "../ui/Loading";
 
 type Boot = "pending" | RefreshResult;
 
 function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="space-y-3 p-8 text-slate-300">
+    <div className="mx-auto max-w-md space-y-3 p-8 text-muted">
       <p>{message}</p>
       <button className="btn-primary" onClick={onRetry}>
         Retry
@@ -50,7 +51,7 @@ export default function RequireRole({ roles }: { roles?: Role[] }) {
   };
 
   if (!accessToken) {
-    if (boot === "pending") return <div className="p-8 text-slate-400">Loading…</div>;
+    if (boot === "pending") return <Loading />;
     if (boot === "unavailable") {
       return (
         <Retry message="Could not reach the server to restore your session." onRetry={retryRefresh} />
@@ -61,7 +62,7 @@ export default function RequireRole({ roles }: { roles?: Role[] }) {
   if (!user) {
     if (me.isError) {
       return (
-        <div className="space-y-3 p-8">
+        <div className="mx-auto max-w-md space-y-3 p-8">
           <ApiErrorBox error={me.error} />
           <button className="btn-primary" onClick={() => void me.refetch()}>
             Retry
@@ -69,7 +70,7 @@ export default function RequireRole({ roles }: { roles?: Role[] }) {
         </div>
       );
     }
-    return <div className="p-8 text-slate-400">Loading…</div>;
+    return <Loading />;
   }
   if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />;
   return <Outlet />;

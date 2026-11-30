@@ -2,24 +2,24 @@ import type { GraphEdge, GraphNode } from "../../api/types";
 
 /** Màu & hình theo loại node — dùng chung cho graph và legend. */
 export const KIND_STYLE: Record<string, { color: string; shape: string; icon: string }> = {
-  router: { color: "#22d3ee", shape: "round-rectangle", icon: "R" },
-  host: { color: "#a3e635", shape: "ellipse", icon: "H" },
-  server: { color: "#818cf8", shape: "round-rectangle", icon: "S" },
-  attacker: { color: "#f43f5e", shape: "diamond", icon: "A" },
-  ids: { color: "#fbbf24", shape: "hexagon", icon: "I" },
-  traffic: { color: "#94a3b8", shape: "ellipse", icon: "T" },
-  desktop: { color: "#c084fc", shape: "round-rectangle", icon: "D" },
-  network: { color: "#334155", shape: "barrel", icon: "" },
+  router: { color: "#5ab4f2", shape: "round-rectangle", icon: "R" },
+  host: { color: "#8fd07a", shape: "ellipse", icon: "H" },
+  server: { color: "#a69cf5", shape: "round-rectangle", icon: "S" },
+  attacker: { color: "#f07f86", shape: "diamond", icon: "A" },
+  ids: { color: "#f0c056", shape: "hexagon", icon: "I" },
+  traffic: { color: "#8b92a3", shape: "ellipse", icon: "T" },
+  desktop: { color: "#c79bf0", shape: "round-rectangle", icon: "D" },
+  network: { color: "#3a4150", shape: "barrel", icon: "" },
 };
 
 export const STATUS_COLOR: Record<string, string> = {
-  running: "#22c55e",
-  up: "#22c55e",
-  created: "#eab308",
-  pending: "#eab308",
-  stopped: "#64748b",
-  error: "#ef4444",
-  unknown: "#475569",
+  running: "#4cc38a",
+  up: "#4cc38a",
+  created: "#e5b94a",
+  pending: "#e5b94a",
+  stopped: "#6f7787",
+  error: "#ef6b73",
+  unknown: "#4b5263",
 };
 
 /** GraphNode/GraphEdge (API) -> elements của Cytoscape. */

@@ -128,9 +128,9 @@ export default function RemoteDesktop({
 
   return (
     <div className="space-y-2 p-2">
-      <p role="status" className="text-sm text-slate-300">{STATUS_TEXT[status]}</p>
+      <p role="status" className="text-sm text-muted">{STATUS_TEXT[status]}</p>
       {(status === "closed" || status === "failed") && (
-        <button type="button" className="btn" onClick={() => {
+        <button type="button" className="btn-ghost btn-sm" onClick={() => {
           setStatus("connecting");
           setAttempt((value) => value + 1);
         }}>
@@ -139,16 +139,16 @@ export default function RemoteDesktop({
       )}
       {status === "online" && (
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn" ref={controls} onClick={() => {
+          <button type="button" className="btn-ghost btn-sm" ref={controls} onClick={() => {
             const screen = host.current?.firstElementChild;
             if (screen instanceof HTMLElement) screen.focus();
           }}>
             Desktop controls
           </button>
-          <span className="text-xs text-slate-400">Press Shift+Esc to return the keyboard to the lab page.</span>
+          <span className="text-xs text-muted">Press Shift+Esc to return the keyboard to the lab page.</span>
         </div>
       )}
-      <div ref={host} className="min-w-0 overflow-auto rounded bg-slate-950" />
+      <div ref={host} className="min-w-0 overflow-auto rounded-control border border-line bg-canvas" />
     </div>
   );
 }

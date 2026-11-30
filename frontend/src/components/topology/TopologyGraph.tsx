@@ -1,7 +1,8 @@
 import cytoscape, { type Core } from "cytoscape";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { TopologyGraph as Graph } from "../../api/types";
-import { STATUS_COLOR, toElements } from "./graphStyle";
+import { LayoutGrid, Network } from "lucide-react";
+import { KIND_STYLE, STATUS_COLOR, toElements } from "./graphStyle";
 
 interface Props {
   graph: Graph;
@@ -50,7 +51,11 @@ export default function TopologyGraph({
             shape: "data(shape)" as never,
             "border-width": 3,
             "border-color": "data(border)",
-            color: "#e2e8f0",
+            color: "#d7dae2",
+            "font-family": "ui-sans-serif, system-ui, sans-serif",
+            "text-background-color": "#12151c",
+            "text-background-opacity": 0.75,
+            "text-background-padding": "2px",
             "font-size": 11,
             "text-valign": "bottom",
             "text-margin-y": 4,
@@ -61,17 +66,24 @@ export default function TopologyGraph({
         },
         {
           selector: 'node[kind = "network"]',
-          style: { width: 70, height: 22, "border-width": 1, "font-size": 9, "text-valign": "center" },
+          style: {
+            width: 70,
+            height: 22,
+            "border-width": 1,
+            "font-size": 9,
+            "text-valign": "center",
+            "text-background-opacity": 0,
+          },
         },
-        { selector: "node:selected", style: { "overlay-color": "#22d3ee", "overlay-opacity": 0.25 } },
+        { selector: "node:selected", style: { "overlay-color": "#5ab4f2", "overlay-opacity": 0.25 } },
         {
           selector: "edge",
           style: {
             width: 2,
-            "line-color": "#475569",
+            "line-color": "#4b5263",
             label: "data(label)",
             "font-size": 8,
-            color: "#94a3b8",
+            color: "#8b92a3",
             "text-rotation": "autorotate",
             "curve-style": "bezier",
           },
@@ -128,19 +140,56 @@ export default function TopologyGraph({
     cy.current?.layout(autoLayout).run();
   };
 
+  const kinds = [...new Set(graph.nodes.map((node) => node.kind))].filter(
+    (kind) => KIND_STYLE[kind] && kind !== "network",
+  );
+
   return (
-    <div className="relative">
-      <button type="button" className="btn-ghost absolute right-2 top-2 z-10" onClick={resetLayout}>
-        Auto layout
-      </button>
-      <div ref={container} data-testid="topology-graph"
-        className="w-full rounded-lg border border-slate-800 bg-slate-950" style={{ height }} />
-      <div className="flex gap-4 px-2 py-1 text-xs text-slate-400">
-        <span className="text-green-400">● Running</span>
-        <span className="text-amber-300">● Pending</span>
-        <span>● Stopped</span>
-        <span className="text-rose-300">● Error</span>
+    <section className="card card-flush" aria-label="Network topology">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+        <h2 className="panel-title">
+          <Network size={16} aria-hidden="true" /> Topology
+        </h2>
+        <button type="button" className="btn-ghost btn-sm" onClick={resetLayout}>
+          <LayoutGrid size={14} aria-hidden="true" /> Auto layout
+        </button>
       </div>
-    </div>
+      <div ref={container} data-testid="topology-graph" className="graph-canvas w-full" style={{ height }} />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-4 py-2 text-xs text-muted">
+        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Node status legend">
+          {LEGEND.map(({ label, status }) => (
+            <li key={label} className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="inline-block size-2.5 rounded-full border-2 bg-transparent"
+                style={{ borderColor: STATUS_COLOR[status] }}
+              />
+              {label}
+            </li>
+          ))}
+        </ul>
+        {kinds.length > 0 && (
+          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Node type legend">
+            {kinds.map((kind) => (
+              <li key={kind} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-block size-2.5 rounded-sm"
+                  style={{ background: KIND_STYLE[kind].color }}
+                />
+                {kind}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }
+
+const LEGEND = [
+  { label: "Running", status: "running" },
+  { label: "Pending", status: "pending" },
+  { label: "Stopped", status: "stopped" },
+  { label: "Error", status: "error" },
+];

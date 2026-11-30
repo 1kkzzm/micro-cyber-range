@@ -571,12 +571,12 @@ describe("WebTerminal & ws reconnect", () => {
     }
 
     const tabPanelOf = (nodeId: string) =>
-      screen.getByRole("button", { name: `Đóng terminal ${nodeId}` }).parentElement!.parentElement!
+      screen.getByRole("button", { name: `Close terminal ${nodeId}` }).parentElement!.parentElement!
         .parentElement!.children[
         Array.from(
-          screen.getByRole("button", { name: `Đóng terminal ${nodeId}` }).parentElement!.parentElement!
+          screen.getByRole("button", { name: `Close terminal ${nodeId}` }).parentElement!.parentElement!
             .children,
-        ).indexOf(screen.getByRole("button", { name: `Đóng terminal ${nodeId}` }).parentElement!) + 1
+        ).indexOf(screen.getByRole("button", { name: `Close terminal ${nodeId}` }).parentElement!) + 1
       ];
 
     // Đổi qua lại giữa các tab -> vẫn giữ 3 phiên mở (không đóng socket)
@@ -586,13 +586,14 @@ describe("WebTerminal & ws reconnect", () => {
 
     // Đóng tab đang active (r1) -> chuyển sang tab kế cận hợp lệ (h1), đóng hẳn socket r1
     const r1Sock = termSockets().find((s) => s.url.includes("/nodes/r1/terminal"))!;
-    fireEvent.click(screen.getByRole("button", { name: "Đóng terminal r1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close terminal r1" }));
 
     expect(r1Sock.readyState).toBe(FakeWebSocket.CLOSED);
-    expect(screen.queryByRole("button", { name: "Đóng terminal r1" })).not.toBeInTheDocument();
-    // h1 phải active (tab button có bg-slate-800) và panel không hidden
-    expect(screen.getByRole("button", { name: "Đóng terminal h1" }).parentElement).toHaveClass(
-      "bg-slate-800",
+    expect(screen.queryByRole("button", { name: "Close terminal r1" })).not.toBeInTheDocument();
+    // h1 phải active (tab wrapper có data-active) và panel không hidden
+    expect(screen.getByRole("button", { name: "Close terminal h1" }).parentElement).toHaveAttribute(
+      "data-active",
+      "true",
     );
     expect(tabPanelOf("h1")).not.toHaveClass("hidden");
 
@@ -603,19 +604,21 @@ describe("WebTerminal & ws reconnect", () => {
 
     // Đóng tab cuối (r2) khi đang active -> chuyển sang tab cuối còn lại (h1)
     fireEvent.click(screen.getByRole("button", { name: "r2" }));
-    expect(screen.getByRole("button", { name: "Đóng terminal r2" }).parentElement).toHaveClass(
-      "bg-slate-800",
+    expect(screen.getByRole("button", { name: "Close terminal r2" }).parentElement).toHaveAttribute(
+      "data-active",
+      "true",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Đóng terminal r2" }));
-    expect(screen.getByRole("button", { name: "Đóng terminal h1" }).parentElement).toHaveClass(
-      "bg-slate-800",
+    fireEvent.click(screen.getByRole("button", { name: "Close terminal r2" }));
+    expect(screen.getByRole("button", { name: "Close terminal h1" }).parentElement).toHaveAttribute(
+      "data-active",
+      "true",
     );
     expect(FakeWebSocket.openCount()).toBe(2); // 1 events + 1 terminal (h1)
 
     // Đổi sandboxId -> reset tabs & đóng sạch socket cũ
     fireEvent.click(screen.getByRole("button", { name: "go-sb-2" }));
     await flushMicrotasks();
-    expect(screen.queryByRole("button", { name: "Đóng terminal h1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close terminal h1" })).not.toBeInTheDocument();
     expect(FakeWebSocket.openCount()).toBe(1); // chỉ còn 1 events socket của sb-2
   });
 });

@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Network } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api/client";
 import type { AccessToken, User } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
+import BrandMark from "../components/ui/BrandMark";
+import { KIND_STYLE } from "../components/topology/graphStyle";
 import { useAuth } from "../store/auth";
 
 export default function LoginPage() {
@@ -40,30 +42,126 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex h-screen items-center justify-center">
-      <form onSubmit={submit} className="card w-80 space-y-4">
-        <div className="flex items-center gap-2 text-lg font-semibold text-cyan-400">
-          <Network /> Micro Cyber Range
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <section
+        aria-hidden="true"
+        className="graph-canvas relative hidden items-center justify-center overflow-hidden border-r border-line lg:flex"
+      >
+        <RangeSketch />
+      </section>
+
+      <main className="flex items-center justify-center p-6">
+        <div className="w-full max-w-sm space-y-8">
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <BrandMark size={36} />
+              <span className="text-lg font-semibold tracking-tight">Micro Cyber Range</span>
+            </div>
+            <p className="text-muted">
+              Isolated network sandboxes for hands-on security training. Sign in to open your labs.
+            </p>
+          </div>
+
+          <form onSubmit={submit} className="space-y-4">
+            <label className="field">
+              <span className="field-label">Username</span>
+              <input
+                className="input"
+                name="username"
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoFocus
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Password</span>
+              <input
+                className="input"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <button className="btn-primary w-full" disabled={loading}>
+              {loading && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+              {loading ? "Signing in…" : "Sign in"}
+            </button>
+            <ApiErrorBox error={error} />
+          </form>
         </div>
-        <input
-          className="input"
-          placeholder="Username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          autoFocus
-        />
-        <input
-          className="input"
-          placeholder="Password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <button className="btn-primary w-full justify-center" disabled={loading}>
-          {loading ? "Signing in…" : "Sign in"}
-        </button>
-        <ApiErrorBox error={error} />
-      </form>
+      </main>
     </div>
+  );
+}
+
+/** Decorative drawing of a small range: a router joining two LANs, an IDS tap and an attacker. */
+function RangeSketch() {
+  const nodes = [
+    { id: "r", x: 300, y: 210, kind: "router", label: "r1" },
+    { id: "h1", x: 130, y: 120, kind: "host", label: "h1" },
+    { id: "h2", x: 130, y: 300, kind: "host", label: "h2" },
+    { id: "s", x: 480, y: 120, kind: "server", label: "web" },
+    { id: "i", x: 480, y: 300, kind: "ids", label: "ids" },
+    { id: "a", x: 300, y: 40, kind: "attacker", label: "red" },
+  ];
+  const edges = [
+    ["r", "h1"],
+    ["r", "h2"],
+    ["r", "s"],
+    ["r", "i"],
+    ["r", "a"],
+  ];
+  const at = (id: string) => nodes.find((n) => n.id === id)!;
+  return (
+    <svg viewBox="0 0 600 360" className="w-[80%] max-w-xl" role="presentation">
+      {edges.map(([a, b]) => (
+        <line
+          key={`${a}-${b}`}
+          x1={at(a).x}
+          y1={at(a).y}
+          x2={at(b).x}
+          y2={at(b).y}
+          stroke="oklch(0.42 0.018 255)"
+          strokeWidth="2"
+          strokeDasharray={b === "a" ? "5 6" : undefined}
+        />
+      ))}
+      {nodes.map((n) => (
+        <g key={n.id}>
+          <circle
+            cx={n.x}
+            cy={n.y}
+            r="22"
+            fill="oklch(0.21 0.014 255)"
+            stroke={KIND_STYLE[n.kind].color}
+            strokeWidth="3"
+          />
+          <text
+            x={n.x}
+            y={n.y + 4}
+            textAnchor="middle"
+            fontSize="12"
+            fontWeight="600"
+            fill={KIND_STYLE[n.kind].color}
+            fontFamily="var(--font-mono)"
+          >
+            {KIND_STYLE[n.kind].icon}
+          </text>
+          <text
+            x={n.x}
+            y={n.y + 42}
+            textAnchor="middle"
+            fontSize="12"
+            fill="oklch(0.78 0.012 255)"
+            fontFamily="var(--font-mono)"
+          >
+            {n.label}
+          </text>
+        </g>
+      ))}
+    </svg>
   );
 }

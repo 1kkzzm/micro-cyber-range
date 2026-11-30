@@ -9,6 +9,9 @@ import { qk, usePreviewYaml, useScenario, useValidateYaml } from "../../api/hook
 import type { Scenario } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 import TopologyGraph from "../../components/topology/TopologyGraph";
+import EmptyState from "../../components/ui/EmptyState";
+import Loading from "../../components/ui/Loading";
+import PageHeader from "../../components/ui/PageHeader";
 
 const TEMPLATE = `apiVersion: cyberrange.io/v1
 kind: Lab
@@ -34,7 +37,7 @@ export default function ScenarioEditorPage() {
   const { scenarioId } = useParams();
   const query = useScenario(scenarioId);
   if (scenarioId && !query.data) {
-    return query.isPending ? <p>Loading YAML…</p> : <ApiErrorBox error={query.error} />;
+    return query.isPending ? <Loading label="Loading YAML…" /> : <ApiErrorBox error={query.error} />;
   }
   return <Editor key={scenarioId ?? "new"} revision={query.data} />;
 }
@@ -59,50 +62,70 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
     },
   });
 
-  return (
-    <div className="grid h-full gap-4 lg:grid-cols-2">
-      <div className="flex min-h-0 flex-col gap-2">
-        <div className="flex gap-2">
-          <button className="btn-ghost" onClick={() => validate.mutate(text)}>
-            <CheckCircle2 size={14} /> Validate
-          </button>
-          <button className="btn-ghost" onClick={() => preview.mutate(text)}>
-            <Eye size={14} /> Preview
-          </button>
-          {base && revision && base.etag !== revision.etag && (
-            <button className="btn-ghost" onClick={() => {
-              if (window.confirm("Load the latest version and discard the current draft?")) {
-                setBase(revision);
-                setText(revision.scenario.topology_yaml);
-                save.reset();
-              }
-            }}>Load latest</button>
-          )}
-          <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>
-            <Save size={14} /> Save
-          </button>
-        </div>
-        <CodeMirror value={text} onChange={setText} extensions={[yaml()]} theme="dark"
-          height="calc(100vh - 140px)" className="overflow-hidden rounded-md text-sm" />
-      </div>
 
-      <div className="space-y-3 overflow-auto">
-        {validate.data &&
-          (validate.data.valid ? (
-            <div className="flex items-center gap-2 text-green-400">
-              <CheckCircle2 size={16} /> Valid — {validate.data.node_count} node,{" "}
-              {validate.data.network_count} network
-            </div>
-          ) : (
-            <ul className="space-y-1 text-sm text-rose-300">
-              {validate.data.errors?.map((e) => (
-                <li key={e} className="flex gap-2"><XCircle size={14} className="mt-0.5" /> {e}</li>
-              ))}
-            </ul>
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={base ? "Edit scenario" : "New scenario"}
+        description={base ? base.scenario.title : "Describe the lab topology in YAML. Validate and preview before saving."}
+        actions={
+          <>
+            <button className="btn-ghost" onClick={() => validate.mutate(text)}>
+              <CheckCircle2 size={14} aria-hidden="true" /> Validate
+            </button>
+            <button className="btn-ghost" onClick={() => preview.mutate(text)}>
+              <Eye size={14} aria-hidden="true" /> Preview
+            </button>
+            {base && revision && base.etag !== revision.etag && (
+              <button className="btn-ghost" onClick={() => {
+                if (window.confirm("Load the latest version and discard the current draft?")) {
+                  setBase(revision);
+                  setText(revision.scenario.topology_yaml);
+                  save.reset();
+                }
+              }}>Load latest</button>
+            )}
+            <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>
+              <Save size={14} aria-hidden="true" /> Save
+            </button>
+          </>
+        }
+      />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="min-w-0 overflow-hidden rounded-panel border border-line">
+          <CodeMirror value={text} onChange={setText} extensions={[yaml()]} theme="dark"
+            height="calc(100vh - 210px)" minHeight="420px" className="text-sm" aria-label="Scenario YAML" />
+        </div>
+
+        <div className="min-w-0 space-y-3">
+          {validate.data &&
+            (validate.data.valid ? (
+              <div className="notice notice-ok">
+                <CheckCircle2 size={16} aria-hidden="true" />
+                <span>Valid — {validate.data.node_count} node,{" "}
+                {validate.data.network_count} network</span>
+              </div>
+            ) : (
+              <ul className="notice notice-bad flex-col">
+                {validate.data.errors?.map((e) => (
+                  <li key={e} className="flex gap-2 text-sm"><XCircle size={14} className="mt-0.5 flex-none" aria-hidden="true" /> {e}</li>
+                ))}
+              </ul>
+            ))}
+          {validate.data?.warnings?.map((warning) => (
+            <p className="notice notice-warn" key={warning}>{warning}</p>
           ))}
-        {validate.data?.warnings?.map((warning) => <p className="text-amber-300" key={warning}>{warning}</p>)}
-        <ApiErrorBox error={validate.error ?? preview.error ?? save.error} />
-        {preview.data && <TopologyGraph graph={preview.data} height={600} />}
+          <ApiErrorBox error={validate.error ?? preview.error ?? save.error} />
+          {preview.data ? (
+            <TopologyGraph graph={preview.data} height={600} />
+          ) : (
+            <div className="card">
+              <EmptyState icon={Eye} title="No preview yet">
+                Select Preview to draw the topology described by your YAML.
+              </EmptyState>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

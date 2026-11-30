@@ -22,15 +22,15 @@ const STATUS_LABEL: Record<WsConnKind, string> = {
 };
 
 const STATUS_CLASS: Record<WsConnKind, string> = {
-  connecting: "text-amber-400",
-  open: "text-green-400",
-  reconnecting: "text-amber-400",
-  node_stopped: "text-amber-400",
-  unauthenticated: "text-rose-400",
-  unauthorized: "text-rose-400",
-  forbidden: "text-rose-400",
-  not_found: "text-rose-400",
-  closed: "text-slate-400",
+  connecting: "text-warn",
+  open: "text-ok",
+  reconnecting: "text-warn",
+  node_stopped: "text-warn",
+  unauthenticated: "text-bad",
+  unauthorized: "text-bad",
+  forbidden: "text-bad",
+  not_found: "text-bad",
+  closed: "text-muted",
 };
 
 const RECONNECTABLE_STATES = new Set<WsConnKind>(["closed", "node_stopped", "unauthorized"]);
@@ -129,7 +129,12 @@ export default function WebTerminal({
       cursorBlink: true,
       fontSize: 13,
       fontFamily: "var(--font-mono)",
-      theme: { background: "#020617" },
+      theme: {
+        background: "#12151c",
+        foreground: "#d7dae2",
+        cursor: "#5ab4f2",
+        selectionBackground: "#2c4a73",
+      },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -206,22 +211,18 @@ export default function WebTerminal({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between px-2 py-1 text-xs text-slate-400">
+      <div className="flex items-center justify-between gap-3 px-1 py-2 text-xs text-muted">
         <span className="font-mono">{node}</span>
         <div className="flex items-center gap-2">
           <span className={STATUS_CLASS[connState.kind]}>{STATUS_LABEL[connState.kind]}</span>
           {RECONNECTABLE_STATES.has(connState.kind) && (
-            <button
-              type="button"
-              onClick={handleManualReconnect}
-              className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-200 hover:bg-slate-800"
-            >
+            <button type="button" onClick={handleManualReconnect} className="btn-ghost btn-sm">
               Reconnect
             </button>
           )}
         </div>
       </div>
-      <div ref={el} className="min-h-[320px] flex-1 rounded-md bg-slate-950 p-1" />
+      <div ref={el} className="min-h-[320px] flex-1 rounded-control border border-line bg-canvas p-1.5" />
     </div>
   );
 }
