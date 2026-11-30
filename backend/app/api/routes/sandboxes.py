@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
+from app.core.config import settings
 from app.models import LabOperation, SandboxStatus, Scenario, User, UserRole
 from app.schemas.common import Page
 from app.schemas.sandbox import (
@@ -124,6 +125,10 @@ async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUs
         {node.name: node.status for node in sandbox.nodes},
         hide_restricted=user.role == UserRole.STUDENT,
     )
+    if not settings.desktop_enabled:
+        for node in graph.nodes:
+            if node.console == "vnc":
+                node.accessible = False
     graph.sandbox_id = sandbox.id
     graph.layout_key = f"{scenario.id}:{sandbox.scenario_version}"
     return graph

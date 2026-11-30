@@ -12,12 +12,13 @@ from app.core.config import settings
 from app.db.base import utcnow
 from app.db.session import sync_session
 from app.models import LabOperation, Sandbox, SandboxStatus, Scenario
-from app.services import event_bus, lab_operations, routing_policy, scenario_bundle
+from app.services import desktop_access, event_bus, lab_operations, routing_policy, scenario_bundle
 from app.services.sandbox_service import dispatch, transition
 from app.workers.celery_app import celery_app
 from app.workers.runtime_locks import runtime_lock
 from orchestrator.engine import Orchestrator
 from orchestrator.network import get_driver
+from orchestrator.runtime.docker_runtime import DockerRuntime
 from orchestrator.state import SandboxState
 from orchestrator.topology import parse_topology
 
@@ -29,7 +30,12 @@ RECOVER_AFTER = timedelta(seconds=150)
 
 
 def build_engine() -> Orchestrator:
-    return Orchestrator(network=get_driver(settings.network_driver))
+    runtime = (
+        DockerRuntime(desktop_password=desktop_access.desktop_password)
+        if settings.desktop_enabled
+        else None
+    )
+    return Orchestrator(runtime=runtime, network=get_driver(settings.network_driver))
 
 
 def _publish(sandbox_id: str, event: dict) -> None:
@@ -57,7 +63,9 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
 
     base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
     topo = parse_topology(scenario.topology_yaml, base_dir=base_dir)
-    if not routing_policy.supports_runtime(topo, network_driver=settings.network_driver):
+    if not routing_policy.supports_runtime(
+        topo, network_driver=settings.network_driver, desktop_enabled=settings.desktop_enabled
+    ):
         raise ValueError("Unsupported routing lab topology")
     if op.node is None and action in {"provision", "reset"}:
         if resumed or action == "reset":

@@ -173,9 +173,8 @@ class Orchestrator:
             return
         if not running or action == "restart":
             container.start()
-        pid = self.runtime.wait_pid(container)
-        current.pid = pid
         try:
+            current.pid = self.runtime.wait_pid(container)
             if not isinstance(self.net, DockerNetworkDriver):
                 for host_if in current.interfaces.values():
                     self.net.delete_link(host_if)

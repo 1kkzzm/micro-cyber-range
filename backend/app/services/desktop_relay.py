@@ -23,9 +23,9 @@ _DOCKER_HEADER = struct.Struct("!B3xI")
 def _start(api: DockerExecAPI, container_name: str) -> tuple[Any, socket.socket]:
     # Đường dẫn cố định. Docker proxy kiểm danh sách container được phép.
     cmd = ["socat", "-t", "1", "STDIO", "TCP:127.0.0.1:5900,connect-timeout=2"]
-    exec_id = api.exec_create(container_name, cmd, stdin=True, stdout=True, stderr=True, tty=False)[
-        "Id"
-    ]
+    exec_id = api.exec_create(
+        container_name, cmd, stdin=True, stdout=True, stderr=True, tty=False, user="1000:1000"
+    )["Id"]
     stream = api.exec_start(exec_id, socket=True, tty=False)
     raw = getattr(stream, "_sock", stream)
     try:

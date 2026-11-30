@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,6 +48,14 @@ class Settings(BaseSettings):
 
     # --- web ------------------------------------------------------------- #
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]
+
+    # --- managed desktop ------------------------------------------------ #
+    desktop_vnc_secret: SecretStr = SecretStr("")
+    guacd_host: str = "guacd"
+
+    @property
+    def desktop_enabled(self) -> bool:
+        return len(self.desktop_vnc_secret.get_secret_value()) >= 32
 
     @property
     def is_test(self) -> bool:

@@ -106,7 +106,9 @@ async def create_sandbox(
     topo = await run_in_threadpool(
         scenario_service.parse_for_storage, scenario.topology_yaml, base_dir
     )
-    if not routing_policy.supports_runtime(topo, network_driver=settings.network_driver):
+    if not routing_policy.supports_runtime(
+        topo, network_driver=settings.network_driver, desktop_enabled=settings.desktop_enabled
+    ):
         raise HTTPException(422, "Topology không thuộc cấu hình lab định tuyến được hỗ trợ")
     sandbox_id = uuid.uuid4()
     while short_id(str(sandbox_id)) in occupied:

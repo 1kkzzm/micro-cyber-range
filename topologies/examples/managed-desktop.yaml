@@ -1,0 +1,23 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: managed-desktop
+  title: Managed desktop
+  description: Two isolated XFCE desktops available from the lab page.
+defaults:
+  resources: { cpus: 0.5, memory: 384m, pids: 256 }
+networks:
+  - { name: desktops, subnet: 10.23.70.0/24 }
+nodes:
+  - name: desk-a
+    kind: desktop
+    image: cyberrange/desktop:latest
+    console: { type: vnc }
+    interfaces:
+      - { name: eth1, network: desktops, ip: 10.23.70.10/24 }
+  - name: desk-b
+    kind: desktop
+    image: cyberrange/desktop:latest
+    console: { type: vnc }
+    interfaces:
+      - { name: eth1, network: desktops, ip: 10.23.70.11/24 }
