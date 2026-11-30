@@ -42,7 +42,7 @@ from orchestrator.exceptions import TopologyValidationError
 from orchestrator.naming import container_name
 from orchestrator.state import SandboxState
 from orchestrator.topology import parse_topology
-from orchestrator.topology.schema import ConsoleType, NodeKind
+from orchestrator.topology.schema import DESKTOP_PORTS, NodeKind
 
 router = APIRouter(prefix="/ws")
 log = structlog.get_logger()
@@ -287,14 +287,17 @@ async def node_desktop(
         container = container_name(str(sandbox_id), node)
         if (
             spec.kind != NodeKind.DESKTOP
-            or spec.console.type != ConsoleType.VNC
+            or spec.console.type not in DESKTOP_PORTS
             or runtime.status != "running"
             or target.container_name != container
             or runtime.container_name != container
         ):
             await ws.close(code=WS_NOT_FOUND)
             return
-        password = desktop_access.desktop_password(str(sandbox_id), node, runtime.container_id)
+        protocol = spec.console.type
+        password = desktop_access.desktop_password(
+            str(sandbox_id), node, runtime.container_id, protocol
+        )
         audit.record(
             db,
             action="desktop.open",
@@ -309,8 +312,13 @@ async def node_desktop(
     try:
         api = await asyncio.to_thread(terminal_proxy.docker_api)
         try:
-            await desktop_session.serve_vnc_desktop(
-                ws, api, container, guacd_host=settings.guacd_host, password=password
+            await desktop_session.serve_desktop(
+                ws,
+                api,
+                container,
+                guacd_host=settings.guacd_host,
+                password=password,
+                protocol=protocol,
             )
         finally:
             await asyncio.to_thread(api.close)

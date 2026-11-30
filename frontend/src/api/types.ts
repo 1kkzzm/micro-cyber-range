@@ -15,6 +15,10 @@ export type Assignment = S["AssignmentOut"];
 export type AssignmentStudent = S["AssignmentStudent"];
 export type ValidationResult = S["ValidationResult"];
 export type Sandbox = S["SandboxOut"];
+
+export function isGuacamoleConsole(console?: string): boolean {
+  return console === "vnc" || console === "ssh" || console === "rdp";
+}
 export type SandboxAccepted = S["SandboxAccepted"];
 export type SandboxOperation = S["SandboxOperationOut"];
 export type SandboxOperationAccepted = S["SandboxOperationAccepted"];

@@ -2,7 +2,7 @@ import { Flag, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAlerts, useChallenges, useSubmitFlag, useTopology } from "../api/hooks";
-import type { SandboxEvent } from "../api/types";
+import { isGuacamoleConsole, type SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import RemoteDesktop from "../components/desktop/RemoteDesktop";
 import WebTerminal from "../components/terminal/WebTerminal";
@@ -150,7 +150,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             {/* Giữ phiên khi chuyển tab. */}
             {consoles.map(({ node, kind }) => {
               const target = graph?.nodes.find((item) => item.id === node);
-              const canViewDesktop = !sync.destroyed && target?.console === "vnc" && target.accessible
+              const canViewDesktop = !sync.destroyed && target && isGuacamoleConsole(target.console) && target.accessible
                 && (sync.statuses[node] ?? target.status) === "running";
               return (
                 <div key={node} className={node === active ? "min-w-0 flex-1" : "hidden"}>
@@ -180,7 +180,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             sandboxId={sandboxId}
             node={{
               ...selectedNode,
-              accessible: selectedNode.accessible && !(sync.destroyed && selectedNode.console === "vnc"),
+              accessible: selectedNode.accessible && !(sync.destroyed && isGuacamoleConsole(selectedNode.console)),
             }}
             onOpenShell={(node) => openConsole(node, "shell")}
             onOpenDesktop={(node) => openConsole(node, "vnc")}

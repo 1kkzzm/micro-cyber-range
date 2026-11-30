@@ -46,8 +46,13 @@ class NodeKind(StrEnum):
 
 class ConsoleType(StrEnum):
     SHELL = "shell"  # xterm.js <-> WS <-> docker exec
-    VNC = "vnc"  # guacd -> VNC (stretch goal)
+    VNC = "vnc"
+    SSH = "ssh"
+    RDP = "rdp"
     NONE = "none"
+
+
+DESKTOP_PORTS = {ConsoleType.VNC: 5900, ConsoleType.SSH: 2222, ConsoleType.RDP: 3389}
 
 
 # --------------------------------------------------------------------------- #

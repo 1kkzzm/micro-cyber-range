@@ -1,6 +1,6 @@
 import { Monitor, Play, RotateCcw, Square, TerminalSquare } from "lucide-react";
 import { useNodeAction } from "../../api/hooks";
-import type { GraphNode } from "../../api/types";
+import { isGuacamoleConsole, type GraphNode } from "../../api/types";
 import ApiErrorBox from "../ApiErrorBox";
 import LabOperationStatus from "./LabOperationStatus";
 import { KIND_STYLE, STATUS_COLOR } from "./graphStyle";
@@ -50,14 +50,14 @@ export default function NodePanel({
       </table>
 
       <div className="flex flex-wrap gap-2">
-        {node.console === "vnc" ? (
+        {isGuacamoleConsole(node.console) ? (
           <button
             type="button"
             className="btn-primary"
             disabled={!node.accessible || status !== "running"}
             onClick={() => onOpenDesktop(node.id)}
           >
-            <Monitor size={14} /> Desktop
+            <Monitor size={14} /> {node.console === "ssh" ? "SSH" : "Desktop"}
           </button>
         ) : (
           <button

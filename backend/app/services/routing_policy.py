@@ -1,6 +1,6 @@
 """Capabilities permitted on the managed routing-lab path."""
 
-from orchestrator.topology.schema import CheckKind, ConsoleType, NodeKind, Topology
+from orchestrator.topology.schema import DESKTOP_PORTS, CheckKind, ConsoleType, NodeKind, Topology
 
 IMAGES = {
     NodeKind.HOST: "cyberrange/host:latest",
@@ -24,11 +24,14 @@ def supports_runtime(topo: Topology, *, network_driver: str, desktop_enabled: bo
     for node in topo.nodes:
         if IMAGES.get(node.kind) != node.image or node.exec or node.env:
             return False
-        if node.kind == NodeKind.DESKTOP and (
-            not desktop_enabled
-            or network_driver != "linux-bridge"
-            or node.console.type != ConsoleType.VNC
-        ):
+        if node.kind == NodeKind.DESKTOP:
+            if (
+                not desktop_enabled
+                or network_driver != "linux-bridge"
+                or node.console.type not in DESKTOP_PORTS
+            ):
+                return False
+        elif node.console.type in DESKTOP_PORTS:
             return False
         if node.kind == NodeKind.IDS:
             if (

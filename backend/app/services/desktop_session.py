@@ -1,9 +1,10 @@
-"""Phiên Guacamole VNC cho WebSocket đã xác thực và cấp quyền."""
+"""Phiên Guacamole cho WebSocket đã xác thực và cấp quyền."""
 
 from __future__ import annotations
 
 import asyncio
 import codecs
+import re
 import socket
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from app.services.desktop_relay import open_vnc_relay
 from app.services.terminal_proxy import DockerExecAPI
 from app.services.ws_pump import pump
+from orchestrator.topology.schema import DESKTOP_PORTS, ConsoleType
 
 _SETUP_TIMEOUT = 10
 _INPUT_LIMIT = 8192
@@ -81,12 +83,19 @@ async def _negotiate(
     relay_host: str,
     relay_port: int,
     password: str,
+    protocol: ConsoleType = ConsoleType.VNC,
+    identity: str = "",
 ) -> None:
-    writer.write(_encode("select", "vnc").encode())
+    writer.write(_encode("select", protocol.value).encode())
     await writer.drain()
     args = await _read_instruction(reader, limit=_INPUT_LIMIT)
-    if args[0] != "args" or not {"hostname", "port", "password"}.issubset(args[1:]):
-        raise DesktopProtocolError("guacd thiếu tham số VNC")
+    required = {"hostname", "port", "password"}
+    if protocol == ConsoleType.SSH:
+        required.update({"username", "host-key"})
+    elif protocol == ConsoleType.RDP:
+        required.update({"username", "security", "cert-fingerprints"})
+    if args[0] != "args" or not required.issubset(args[1:]):
+        raise DesktopProtocolError("guacd thiếu tham số kết nối")
 
     # Chọn phiên bản tương thích thấp hơn nếu guacd cũ yêu cầu.
     versions = {"VERSION_1_0_0", "VERSION_1_1_0", "VERSION_1_3_0", "VERSION_1_5_0"}
@@ -97,6 +106,19 @@ async def _negotiate(
         "disable-copy": "true",
         "disable-paste": "true",
     }
+    if protocol == ConsoleType.SSH:
+        options.update(
+            {"username": "student", "host-key": f"[{relay_host}]:{relay_port} {identity}"}
+        )
+    elif protocol == ConsoleType.RDP:
+        options.update(
+            {
+                "username": "student",
+                "security": "tls",
+                "cert-fingerprints": f"sha256:{identity}",
+                "disable-audio": "true",
+            }
+        )
     setup = (
         _encode("size", "1024", "768", "96")
         + _encode("audio")
@@ -111,7 +133,7 @@ async def _negotiate(
     await writer.drain()
     ready = await _read_instruction(reader, limit=_INPUT_LIMIT)
     if ready[0] != "ready" or len(ready) != 2 or not ready[1]:
-        raise DesktopProtocolError("guacd không mở được phiên VNC")
+        raise DesktopProtocolError("guacd không mở được phiên")
 
 
 async def _exchange(
@@ -127,7 +149,7 @@ async def _exchange(
         while True:
             fields = await _read_instruction(reader)
             if fields[0] in {"error", "args", "require"}:
-                raise DesktopProtocolError("guacd kết thúc phiên VNC")
+                raise DesktopProtocolError("guacd kết thúc phiên")
             await send(*fields)
             if fields[0] == "disconnect":
                 return
@@ -139,7 +161,7 @@ async def _exchange(
                 return
             text = message.get("text")
             if text is None:
-                raise DesktopProtocolError("Phiên VNC cần WebSocket message dạng text")
+                raise DesktopProtocolError("Phiên Guacamole cần WebSocket message dạng text")
             fields = await _browser_instruction(text)
             if fields[0] == "":
                 if len(fields) != 3 or fields[1] != "ping" or not fields[2].isascii():
@@ -153,7 +175,7 @@ async def _exchange(
             elif fields == ["disconnect"]:
                 return
             else:
-                raise DesktopProtocolError("Lệnh trình duyệt không thuộc phiên VNC")
+                raise DesktopProtocolError("Lệnh trình duyệt không thuộc phiên Guacamole")
 
     await send("", str(uuid4()))
     error = await pump(from_guacd(), from_browser())
@@ -161,7 +183,20 @@ async def _exchange(
         raise error
 
 
-async def serve_vnc_desktop(
+def _identity(api: DockerExecAPI, container_name: str, protocol: ConsoleType) -> str:
+    command = ["/usr/local/bin/desktop-identity"]
+    exec_id = api.exec_create(container_name, command, user="1000:1000", stdout=True)["Id"]
+    raw = api.exec_start(exec_id).split()
+    if protocol == ConsoleType.SSH and len(raw) >= 2 and raw[0] == b"ssh-ed25519":
+        if re.fullmatch(rb"[A-Za-z0-9+/]{68}", raw[1]):
+            return b" ".join(raw[:2]).decode("ascii")
+    if protocol == ConsoleType.RDP and len(raw) == 1:
+        if re.fullmatch(rb"(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}", raw[0]):
+            return raw[0].decode("ascii")
+    raise DesktopProtocolError("Thiếu định danh console của runtime")
+
+
+async def serve_desktop(
     ws: WebSocket,
     api: DockerExecAPI,
     container_name: str,
@@ -169,18 +204,30 @@ async def serve_vnc_desktop(
     guacd_host: str,
     guacd_port: int = 4822,
     password: str,
+    protocol: ConsoleType,
 ) -> None:
     """Chạy phiên; caller đã accept WS, kiểm node và giữ Docker client."""
     async with asyncio.timeout(_SETUP_TIMEOUT):
+        identity = (
+            ""
+            if protocol == ConsoleType.VNC
+            else await asyncio.to_thread(_identity, api, container_name, protocol)
+        )
         reader, writer = await asyncio.open_connection(
             guacd_host, guacd_port, family=socket.AF_INET
         )
     try:
         bind = writer.get_extra_info("sockname")[0]
         peer = writer.get_extra_info("peername")[0]
-        async with open_vnc_relay(api, container_name, bind_address=bind, guacd_peer=peer) as port:
+        async with open_vnc_relay(
+            api,
+            container_name,
+            bind_address=bind,
+            guacd_peer=peer,
+            target_port=DESKTOP_PORTS[protocol],
+        ) as port:
             async with asyncio.timeout(_SETUP_TIMEOUT):
-                await _negotiate(reader, writer, bind, port, password)
+                await _negotiate(reader, writer, bind, port, password, protocol, identity)
             await _exchange(ws, reader, writer)
     finally:
         writer.close()

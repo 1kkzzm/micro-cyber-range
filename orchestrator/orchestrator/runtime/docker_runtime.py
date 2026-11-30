@@ -25,7 +25,7 @@ from .. import naming
 from ..exceptions import ProvisionError
 from ..topology.resources import effective_memory
 from ..topology.resources import memory_to_bytes as memory_to_bytes
-from ..topology.schema import Node, NodeKind, Resources
+from ..topology.schema import DESKTOP_PORTS, ConsoleType, Node, NodeKind, Resources
 
 log = logging.getLogger(__name__)
 
@@ -178,7 +178,7 @@ class DockerRuntime:
         seccomp_profile: Path | None = None,
         apparmor_profile: str | None = None,
         vm_kvm: bool | None = None,
-        desktop_password: Callable[[str, str, str], str] | None = None,
+        desktop_password: Callable[[str, str, str, ConsoleType], str] | None = None,
     ) -> None:
         import docker
 
@@ -254,16 +254,19 @@ class DockerRuntime:
         """
         kwargs = self.build_create_kwargs(sandbox_id, node, resources, extra_env)
         if node.kind == NodeKind.DESKTOP and self.desktop_password is not None:
+            protocol = node.console.type
             kwargs["user"] = "0:0"
             kwargs["cap_add"] = [*kwargs["cap_add"], "KILL"]
+            kwargs["environment"]["CR_DESKTOP_PROTOCOL"] = protocol.value
+            ssh = protocol == ConsoleType.SSH
             container = self.client.containers.create(**kwargs)
-            password = self.desktop_password(sandbox_id, node.name, container.id)
+            password = self.desktop_password(sandbox_id, node.name, container.id, protocol)
             self.put_file(
                 container,
-                "/run/secrets/desktop_vnc_password",
+                f"/run/secrets/desktop_{'ssh' if ssh else 'vnc'}_password",
                 f"{password}\n".encode(),
                 mode=0o400,
-                uid=1001,
+                uid=0 if ssh else 1001,
             )
             container.start()
             return container, self.wait_pid(container)
@@ -289,14 +292,24 @@ class DockerRuntime:
         )
 
     def _wait_desktop(self, container) -> None:
+        prefix = "CR_DESKTOP_PROTOCOL="
+        protocol = next(
+            (
+                value.removeprefix(prefix)
+                for value in container.attrs["Config"]["Env"]
+                if value.startswith(prefix)
+            ),
+            ConsoleType.VNC,
+        )
+        port = DESKTOP_PORTS[ConsoleType(protocol)]
         for _ in range(60):
             status, output = container.exec_run(
-                ["ss", "-H", "-ltn", "sport = :5900"], user="1000:1000"
+                ["ss", "-H", "-ltn", f"sport = :{port}"], user="1000:1000"
             )
-            if status == 0 and b"127.0.0.1:5900" in output:
+            if status == 0 and f"127.0.0.1:{port}".encode() in output:
                 return
             time.sleep(0.25)
-        raise ProvisionError("Desktop VNC did not become ready")
+        raise ProvisionError("Managed console did not become ready")
 
     def get(self, container_id_or_name: str):
         return self.client.containers.get(container_id_or_name)

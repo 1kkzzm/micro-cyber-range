@@ -21,6 +21,7 @@ from app.schemas.sandbox import (
 )
 from app.services import graph_service, sandbox_service
 from orchestrator.topology import parse_topology
+from orchestrator.topology.schema import DESKTOP_PORTS
 
 router = APIRouter(prefix="/sandboxes", tags=["sandboxes"])
 ACCEPTED = {
@@ -127,7 +128,7 @@ async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUs
     )
     if not settings.desktop_enabled:
         for node in graph.nodes:
-            if node.console == "vnc":
+            if node.console in DESKTOP_PORTS:
                 node.accessible = False
     graph.sandbox_id = sandbox.id
     graph.layout_key = f"{scenario.id}:{sandbox.scenario_version}"
