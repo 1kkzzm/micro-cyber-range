@@ -1,0 +1,41 @@
+{
+  "title": "Scenario 1 WAF end-to-end acceptance",
+  "date": "2026-11-30",
+  "source_commit": "44decac620a1737e7fc9aa196db2aca70aa7f0a8",
+  "source_state": "Working tree contained the documented SERVER capability, WAF configuration, and memory updates.",
+  "environment": {
+    "docker_engine": "29.9.3",
+    "test_image": "cyberrange/d-uat-api:local",
+    "test_image_id": "sha256:f8e0b25c93601a30d01c0318f56668a7ec7039fa1a6a5704faa7cc583f7757b3",
+    "network_driver": "Docker bridge",
+    "provisioner": "Direct Orchestrator invocation; IDS node and monitoring settings removed from a temporary topology copy",
+    "nodes": ["attacker", "client", "waf", "webapp"],
+    "separate_native_linux_host": false
+  },
+  "inputs": {
+    "script": "scripts/e2e_d2.py",
+    "script_sha256": "2d72a5bff5bf2f0694e0139b19fd754827edbb3052620223d3a7dd2e6fe94abb",
+    "topology_sha256": "553493a9eef926131daed55eeabf581448ee535bd10f76e1ea2fd552ca5767f2",
+    "waf_config_sha256": "960b776a732f6db97f807e47b584ed3443e89275cbe7aefef9b1f23c545d6b45"
+  },
+  "sandbox_id": "b073fd39-a1be-4099-b731-9d99de0bf355",
+  "results": {
+    "provision_seconds": 14.07,
+    "webapp_ready_through_waf": true,
+    "baseline": {
+      "sqli_challenge_expected_to_fail": "HTTP 200; SQLi reached the app",
+      "legitimate_request": "HTTP 200",
+      "union_flag_request": "HTTP 200; synthetic sandbox flag present"
+    },
+    "defense_change": "Set SecRuleEngine On; nginx -t and nginx reload succeeded",
+    "after_defense": {
+      "sqli_challenge": "HTTP 403",
+      "legitimate_request": "HTTP 200",
+      "union_flag_request": "HTTP 403; no flag returned"
+    },
+    "teardown": "Script completed its teardown path; subsequent Docker queries found zero containers and zero networks with this sandbox label.",
+    "result": "PASS"
+  },
+  "scope_note": "This verifies Scenario 1 through the direct Docker Orchestrator path. It does not imply that the separate managed-runtime routing policy accepts the WAF/flag topology, and it does not cover IDS mirror behavior.",
+  "secret_handling": "The generated flag value was not stored in this evidence file."
+}

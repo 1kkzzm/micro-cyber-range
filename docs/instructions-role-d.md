@@ -1,5 +1,17 @@
 # Hướng dẫn cho D — Security, Attack & Scoring
 
+## Kiểm chứng tích hợp trên Docker Desktop ngày 30/11
+
+Trên mã nguồn `44decac` cùng các sửa check local, bài `topologies/scenario-02-routing-monitor` đã chạy qua API giảng viên/sinh viên và Chromium ngay bằng Docker Desktop. Giảng viên import ZIP, công bố và giao bài. Sinh viên tạo sandbox sáu node; trạng thái RUNNING xuất hiện sau 6,34 giây. Sinh viên cấu hình r3 qua terminal WebSocket. Beat gọi worker chấm 200 điểm, Suricata ghi hai alert ICMP SID 9000010 trên eth1 và trình duyệt hiển thị cảnh báo cùng bảng điểm.
+
+Bài WAF/SQLi scenario 1 cũng đã PASS trên Docker Desktop qua Orchestrator trực tiếp: provision bốn node mất 14,07 giây; baseline cho SQLi đi qua và synthetic flag trả về; sau khi bật `SecRuleEngine On` và reload, SQLi trả 403 còn request hợp lệ trả 200. Script bỏ IDS/monitoring khỏi topology tạm, nên phép thử này không thay cho kiểm thử mirror IDS. Đây chưa phải luồng API managed-runtime của B; policy managed hiện tại vẫn không nhận topology WAF/flag này. [Bằng chứng D2](report/role-d-acceptance.md#d2--waf-scenario-1-trên-docker-desktop) và [dữ liệu máy đọc được](report/data/role-d-waf-uat.json).
+
+Để kiểm tra theo cùng luồng, dùng bài OSPF/IDS thụ động, đợi r3 có hai neighbor Full và quan sát challenge `ospf-converged`. Người dùng khác phải nhận 403 khi đọc alerts, challenges hoặc topology của sandbox; sinh viên mở terminal sensor nhận 4403. Lệnh Destroy qua API đã hoàn tất sau 2,09 giây, với 0 container và 0 link của sandbox còn lại.
+
+Stack thử dùng worker có `pid: host`, các capability NET_ADMIN/SYS_ADMIN/SYS_PTRACE và chia sẻ network namespace với API của project thử. Linux bridge và tc được tạo trong namespace đó. Docker Desktop đã chạy được cấu hình này trong lượt thử. [Bằng chứng và điều kiện đo](report/role-d.md#tích-hợp-lab-thụ-động-trên-docker-desktop).
+
+Luồng runtime managed của B hiện nhận topology theo `backend/app/services/routing_policy.py`, gồm bài định tuyến và IDS thụ động với check ping. WAF/flag đã chạy được độc lập qua Orchestrator Docker; để chạy chúng qua API managed của B còn cần mở rộng policy/runtime. Các bài nghiệm thu chỉ cần host Linux native có thể để sau theo yêu cầu của bạn.
+
 Nhóm 4, Role D. Tài liệu này là bản hợp nhất duy nhất về D1–D16: mỗi ticket ghi
 thiết kế, cách kiểm thử, còn thiếu gì và trạng thái. Bằng chứng chi tiết ở
 [report/role-d.md](report/role-d.md) và
@@ -10,34 +22,42 @@ thiết kế, cách kiểm thử, còn thiếu gì và trạng thái. Bằng ch�
 
 **Role D chưa hoàn thành toàn bộ.** Logic của D đã có code và test; phần còn mở
 chủ yếu là nghiệm thu trên topology thật đã provision và tích hợp với B (vòng
-đời sandbox) và C (gateway/WS). Nhánh `feat/role-d-security-scoring`, đã push;
-PR draft [#133](https://github.com/1kkzzm/micro-cyber-range/pull/133).
-Working tree hiện còn thay đổi chưa commit (bản sửa từ nhận xét ngoài + tài
-liệu này), chưa push.
+đời sandbox) và C (gateway/WS).
+`origin/main` và `origin/feat/role-d-security-scoring` cùng ở commit
+`44decac`; nhánh Role D đã đồng bộ với main mới nhất. Local `main` vẫn ở
+`023ef52`, chậm 11 commit. Working tree có các sửa code, test và tài liệu
+chưa commit; chúng chưa được đẩy lên remote.
 
 | Ticket | Trạng thái | Tóm tắt |
 |---|---|---|
 | D1 | Xong | 10/10 probe image PASS |
-| D2 | Một phần | Proxy WAF kiểm được trên listener thử; chưa nghiệm thu đầu-cuối trên scenario 1 đã provision |
-| D3 | Một phần | Mirror → EVE kiểm được trong netns riêng; mirror thật trên topology đã provision chưa kiểm được |
+| D2 | Xong | UAT đầu-cuối PASS trên scenario 1 đã provision (driver docker): baseline SQLi qua được + lấy flag, sau phòng thủ chặn 403, legit vẫn 200 |
+| D3 | Một phần | Mirror tc → Suricata EVE chạy trên topology sáu node được provision; bằng chứng giới hạn ở ICMP SID 9000010 trên Docker Desktop |
 | D4 | Một phần | 1 chữ ký (SID 9000006) kiểm được theo ngưỡng; chưa đủ bằng chứng từng chữ ký trên traffic thật |
-| D5 | Một phần | Engine + API + test xong; stream thật trên Docker chưa chạy |
+| D5 | Xong | Engine + API + test xong; stream thật trên container Docker 8/8 PASS |
 | D6 | Xong (mức D) | CLI, REST, worker, autostart đều kiểm được, kể cả trên node thật; traffic qua OSPF thật còn chờ B provision |
-| D7 | Một phần | Ingest + Beat + API + UI kiểm được bằng fixture/sensor thật trong netns; luồng live trên topology đã provision chưa kiểm được |
-| D8 | Xong | Đủ 6 kind check + `attack_blocked`, test đạt |
+| D7 | Một phần | Beat đọc EVE từ sensor live, lưu DB và browser hiển thị alert trên topology đã provision; stress/rotation và nhiều chữ ký còn mở |
+| D8 | Xong | Đủ 6 kind check + `attack_blocked` + `plan_challenge_checks`, test defensive 25/25, test config 18/18 |
 | D9 | Xong | Copy file + flag kiểm được trên container thật, mode đã sửa |
-| D10 | Một phần | Logic chấm/rate limit/leaderboard kiểm được; đo thời gian tới Award trên sandbox thật chưa có |
+| D10 | Một phần | Race worker/chấm tay đã kiểm bằng PostgreSQL thật; sandbox live mất 28,32 giây, rồi 26,46 giây với lịch check 5 giây; mốc 15 giây chưa đạt |
 | D11 | Một phần | UI + WS + khôi phục sau mất kết nối kiểm được bằng Chromium; scoreboard live qua gateway C chưa kiểm được |
-| D12 | Một phần | Panel + bảng alert + lọc WS theo role kiểm được; UAT Chromium với sensor/worker live chưa có |
+| D12 | Một phần | Chromium nhận alert từ sensor/worker live; panel campaign và toàn bộ event attack cần nghiệm thu riêng |
 | D13 | Một phần | Firewall có chọn lọc PASS trên r3 thật (driver docker); phần mirror IDS + mở terminal qua C chưa xong |
-| D14 | Một phần | Có dữ liệu benchmark, biểu đồ, bảng UAT; UAT-01/03/05/08 chưa nghiệm thu |
+| D14 | Một phần | Có benchmark và UAT mới; UAT-01/05 còn mở, UAT-04 vẫn mất 26,46 giây với lịch check 5 giây; UAT-08 đạt trong phạm vi sandbox thử |
 | D15 | Một phần | Campaign + chain + Beat config xong; chạy chain/Beat thật chưa kiểm được |
 | D16 | Một phần | sqlmap đã gắn; image Metasploit đã build nhưng chưa gắn vào scenario, cần cả nhóm đồng ý |
 
 Kết quả kiểm thử mới nhất trên máy lab (30/11): backend **205 passed**,
 coverage **85.30%** (ngưỡng repo 70%); orchestrator **74 passed, 3 privileged
-deselected**; ruff check + format sạch. Frontend build/Vitest chưa chạy lại
-sau các sửa frontend gần nhất (không có node_modules, npm offline).
+deselected**; ruff check + format sạch. Sau khi áp dụng `plan_challenge_checks`
+(ZIP review 2): test defensive **25/25**, test config check **18/18**; full
+backend **213 passed** (205 cũ + 5 test mã thoát mới + 3 test mới của ZIP 2),
+coverage **85.26%** — không regression. Frontend: Node v22 tải được
+(mạng OK), `npm ci` exit 0; build ban đầu lỗi thiếu native binding
+`@rolldown/binding-linux-x64-gnu` (lockfile sinh trên Windows), đã cài bổ sung
+không sửa lockfile → **build PASS**. Vitest lỗi `ERR_REQUIRE_ESM` vì Node
+v22.0.0 quá cũ cho jsdom — chạy lại với Node v22.21.0 → **52/52 passed**
+(9 file, 47,87 giây).
 
 ## Hệ thống và đường đi của dữ liệu
 
@@ -123,12 +143,46 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   độc lập: HTTP bình thường trả 200, marker vô hại khớp rule riêng trả 403.
   Copy nguyên `waf-default.conf` của scenario 1 vào image, `nginx -t` và
   reload đạt; GET /health qua WAF trả đúng marker upstream.
-  Lưu ý: `nginx -t` chỉ kiểm tra cấu hình, phải kiểm nội dung marker từ
-  upstream qua WAF.
-- **Còn thiếu.** Chưa nghiệm thu đường proxy của scenario 1 trên topology đã
-  provision (cần B). Config scenario vẫn khai báo listener 80 trong khi
-  entrypoint chạy 8080 — đối chiếu lại trước khi nghiệm thu.
-- **Trạng thái: Một phần.**
+  **UAT đầu-cuối `scripts/e2e_d2.py` (30/11, lần 4): PASS.** Provision
+  scenario 1 thật bằng `Orchestrator` (driver docker, bản sao topology ở
+  `/tmp/scenario-01-noids`, bỏ ids + monitoring): baseline `waf-blocks-sqli`
+  FAIL đúng kỳ vọng (SQLi qua được, UNION lấy được flag), `legit-traffic-ok`
+  200; chạy `sqli_probe.sh` thật; học viên bật `SecRuleEngine On` + reload;
+  sau đó `waf-blocks-sqli` **403**, legit vẫn **200**, UNION **403, không
+  lấy được flag**. Audit log chứng minh rule CRS nhận diện đúng: 942100
+  (libinjection SQLi), 942190, 942270, anomaly score 18–23 vượt ngưỡng 5 —
+  chỉ chế độ DetectionOnly cho qua.
+  Ba lỗi nền tảng phát hiện trong lúc UAT (đã sửa): (a) `CAPS_BY_KIND[SERVER]`
+  thiếu DAC_OVERRIDE/FOWNER nên entrypoint WAF lỗi EACCES khi touch file,
+  container exit 1; (b) image `cyberrange/traffic:latest` cũ hơn
+  `traffic_gen.py` mới nên autostart lỗi argparse exit 2 — đã rebuild;
+  (c) TODO trong `waf-default.conf` sai: CRS đã được entrypoint nạp sẵn
+  (xem bẫy 9), include thêm làm trùng rule 901001. (d) WAF OOM ở 128 MB
+  (xem bẫy 10) — đã tăng node waf lên 256 MB trong `topology.yaml`.
+- **Còn thiếu.** Không còn ở mức ticket. Lưu ý thiết kế: `legit-traffic-ok`
+  vẫn đạt ngay ở baseline nên sinh viên không làm gì cũng có 100/600 điểm
+  (free-points, cần cả nhóm quyết có sửa scenario không).
+- **Trạng thái: Xong.**
+
+### Tự chạy lại D2 trên Docker Desktop
+
+Yêu cầu Docker Desktop đang chạy. Từ thư mục gốc repo, build image thử từ source hiện tại rồi chạy script:
+
+```bash
+docker build -f backend/Dockerfile -t cyberrange/d-uat-api:local .
+
+docker run --rm --network none --user root \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "$PWD/topologies:/srv/topologies:ro" \
+  -v "$PWD/scripts/e2e_d2.py:/srv/scripts/e2e_d2.py:ro" \
+  -e CR_NETWORK_DRIVER=docker \
+  -e CR_DOCKER_NET_DRIVER=bridge \
+  -e ORCH_APPARMOR_PROFILE=none \
+  cyberrange/d-uat-api:local \
+  python /srv/scripts/e2e_d2.py --driver docker
+```
+
+Script tạo flag tổng hợp riêng cho sandbox thử và tự teardown. Không thêm `--keep` nếu không cần giữ lab để debug. Nó bỏ IDS/monitoring khỏi topology tạm, dùng Orchestrator Docker trực tiếp; kết quả không xác nhận managed-runtime policy của B hoặc IDS mirror. Ghi lại output để so sánh với [artifact D2](report/data/role-d-waf-uat.json).
 
 ## D3 — IDS: Suricata image + mirror traffic bằng `tc mirred` (issue #73)
 
@@ -137,23 +191,23 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   segment được monitor sang eth1 của node IDS. Interface của IDS không gắn
   vào bridge nào (chỉ nhận bản sao, không gửi ngược vào segment).
   `engine.py` chọn host veth của các segment được monitor.
-- **Kiểm thử.** Trong network namespace riêng: tạo 2 cặp veth, gắn filter
+- **Kiểm thử trước đây.** Trong network namespace riêng: tạo 2 cặp veth, gắn filter
   ingress matchall với `tc mirred`, chạy entrypoint thật của image IDS trên
   eth1, gửi 1 Ethernet frame chứa ICMP echo request; Suricata chạy AF_PACKET
   và ghi alert vào `/var/log/suricata/eve.json` với `in_iface=eth1`,
   đúng src/dst IP. `suricata -T` đạt, nạp đủ 6 rule. Một echo request qua
   mirror cũng đã tạo EVE trên eth1 trong phép thử D7.
-- **Còn thiếu.** Chưa kiểm mirror thật trên topology đã provision (cần
-  linux-bridge + quyền root). **Giới hạn đã chứng minh 30/11: driver
-  linux-bridge không chạy được trên WSL + Docker Desktop.** Container chạy
-  trong VM riêng của Docker Desktop nên `State.Pid` mà Docker báo không tồn
-  tại trong `/proc` của WSL (đã kiểm: container `sleep infinity` đang chạy
-  nhưng `/proc/<pid>` không có) — `pyroute2` báo `NetlinkError (3, 'No such
-  process')` dù container không hề thoát. Muốn nghiệm thu mirror thật phải
-  chạy trên máy Ubuntu có Docker daemon native, hoặc trong worker container
-  có host netns. Lệnh trên máy native:
-  `cd backend && CR_NETWORK_DRIVER=linux-bridge uv run python ../scripts/e2e_d13.py`.
-  Driver docker không có mirror và từ chối node IDS.
+- **Kiểm thử tích hợp mới (30/11).** Bài OSPF/IDS sáu node qua API managed
+  của B chạy trên Docker Desktop. Worker của project UAT dùng PID host,
+  capability mạng và network namespace riêng chia sẻ với API UAT. Linux
+  bridge, veth và `tc mirred` được tạo trong namespace này. Hai filter có
+  packet counter; Suricata ghi hai SID 9000010 trên eth1, Beat ingest ghi DB,
+  Chromium hiển thị alert. [Artifact runtime](report/data/role-d-routing-monitor-uat.json).
+- **Giới hạn còn lại.** Gọi trực tiếp driver `linux-bridge` từ WSL vẫn lỗi:
+  PID container Docker Desktop không có trong `/proc` WSL. Cách UAT ở trên
+  chạy worker trong namespace có PID mapping phù hợp; không cần Ubuntu native
+  riêng cho bài passive-routing đã thử. Driver `docker` thuần vẫn không tạo
+  mirror và bỏ node IDS. Chữ ký khác, stress và topology D13 còn nghiệm thu.
 - **Trạng thái: Một phần.**
 
 ## D4 — Suricata rules: mỗi attack sinh ≥ 1 alert, kèm bằng chứng (issue #74)
@@ -193,11 +247,14 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   bại, args_override, chặn đổi đích, lỗi khởi tạo runtime ghi FAILED, output
   publish trước khi exec trả về (dùng fake stream cắt khúc), campaign tạo đủ
   run, API 403/404/409/202. Thuộc bộ 205 test backend đã pass.
-  Chưa chạy stream thật trên Docker (test dùng runtime mock).
-- **Còn thiếu.** Chạy thử `exec_stream` thật trên container (timeout, output
-  lớn, Redis/Celery tích hợp). Hệ thống không ép thứ tự attack-trước-defense:
-  sinh viên làm cả hai trong sandbox của mình.
-- **Trạng thái: Một phần.**
+  Kiểm thử stream thật trên container `cyberrange/host:latest` (30/11,
+  script ngoài repo): **8/8 PASS** — dòng đầu tới sau 0,08 s trong khi exec
+  xong sau 3,11 s (stream thật, không đợi hết lệnh), exit code đúng,
+  transcript cắt đúng 64 KB, byte UTF-8 hỏng không làm vỡ stream.
+- **Còn thiếu.** Không còn ở mức ticket (tích hợp Redis/Celery vẫn dùng
+  runtime mock trong test, chưa chạy Celery thật). Hệ thống không ép thứ tự
+  attack-trước-defense: sinh viên làm cả hai trong sandbox của mình.
+- **Trạng thái: Xong.**
 
 ## D6 — Traffic generator: start/stop/autostart + profile DNS (issue #76)
 
@@ -247,8 +304,12 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   với EVE fixture SID 9901060: worker ghi 1 alert trong 0,44 giây, sau 6
   giây vẫn chỉ 1 alert. Ghép C4: mirror → EVE SID 9901171 → Beat → PostgreSQL
   → Chromium hiển thị đúng 1 dòng alert với 2 IP.
-- **Còn thiếu.** Luồng live EVE → DB → browser trên topology đã provision
-  (cần mirror thật, xem D3); stress rotation/concurrency của file EVE.
+- **Kiểm thử tích hợp mới (30/11).** Trên topology passive-routing sáu node,
+  tc mirror đưa ICMP tới Suricata thật; Beat đọc EVE và ghi PostgreSQL,
+  Chromium đang mở nhận alert có SID và địa chỉ nguồn/đích. Sinh viên khác
+  nhận 403 khi đọc alerts. [Artifact runtime](report/data/role-d-routing-monitor-uat.json).
+- **Còn thiếu.** Stress rotation/concurrency của file EVE, nhiều chữ ký và
+  các workflow attack khác vẫn chưa được nghiệm thu.
 - **Trạng thái: Một phần.**
 
 ## D8 — Checks: `plan_check` cho mọi CheckKind + test (issue #78)
@@ -260,13 +321,26 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   (`orchestrator/orchestrator/topology/schema.py`, `CheckSpec.forbidden_regex`):
   probe tấn công chạy trên node attacker; chỉ đạt khi bị chặn VÀ output
   không chứa `forbidden_regex` (vd: `CR\{`); `forbidden_regex` áp dụng cho
-  mọi kind nếu khai báo. Exit code -1/124/125/126/127/137 (lỗi/timeout/bị
-  kill) không được tính là đạt — lệnh lỗi không thể cộng điểm phòng thủ.
+  mọi kind nếu khai báo. Exit code `< 0`, `>= 128` hoặc trong {124, 125, 126,
+  127} (lỗi/timeout/bị kill) không được tính là đạt — lệnh lỗi không thể cộng
+  điểm phòng thủ. Lưu ý: BusyBox `timeout` (image host/router) trả **143**
+  khi hết giờ, khác GNU `timeout` (image attacker) trả 124 — guard cũ thiếu
+  143 nên probe timeout trên host/router có thể đạt oan trên output dở.
+  `plan_challenge_checks(spec)` (thêm từ ZIP review 2, 30/11): kiểm tra TOÀN
+  BỘ cấu hình check đã lưu (check chính + hidden_checks) trước khi chạy probe
+  — spec phải là dict có check là dict, hidden_checks phải là list, mọi
+  plan phải hợp lệ, regex biên dịch trước (regex sai → fail), mỗi plan cần
+  ít nhất 1 điều kiện đạt (`expect_exit` hoặc `expect_regex`). Cấu hình hỏng
+  fail kín từng challenge (không làm hỏng chấm challenge khác).
   Worker `run_checks`: check lỗi cấu hình fail riêng từng cái, không làm hỏng
   cả lượt chấm.
 - **Kiểm thử.** Unit test mã thoát, regex, nội dung file; test
-  `attack_blocked` + `forbidden_regex`; test tham số hóa 6 exit code lỗi
-  không được cộng điểm. Test `test_defensive_checks.py` đạt trong bộ 205.
+  `attack_blocked` + `forbidden_regex`; test tham số hóa 13 exit code lỗi
+  không được cộng điểm (gồm -15, -9, 143). Test `test_defensive_checks.py`
+  **25/25** (30/11, chạy lại đúng addopts của repo — lần chạy với
+  `-o addopts=""` báo 25 errors giả do fixture async không được nạp);
+  `tests/unit/test_role_d_check_config.py` **18/18** (9 spec sai fail kín,
+  thứ tự plan, 8 mã lỗi không qua được check chỉ-regex).
   Chấm firewall có chọn lọc kiểm bằng test với YAML thật: chặn cả 2 nguồn →
   0 điểm; chỉ chặn nguồn cần chặn → 200 điểm.
 - **Còn thiếu.** Chạy mọi probe trên lab thật (một phần đã có qua UAT r3,
@@ -288,8 +362,8 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   nhận flag của chính sandbox, từ chối cùng giá trị với ID sandbox khác.
   Kiểm tra bằng `stat -c '%a' /app/data/flag.txt` (webapp) hoặc
   `/home/ops/flag.txt` (server).
-- **Còn thiếu.** Worker provisioning của B chưa tham gia bước copy (engine
-  gọi trực tiếp trong phép thử).
+- **Còn thiếu.** Phép thử copy/flag dùng Orchestrator trực tiếp. Managed
+  policy hiện chưa nhận topology WAF/flag để tích hợp bước này qua B.
 - **Trạng thái: Xong.**
 
 ## D10 — Scoring: `submit_flag`, `award_check`, `run_checks`, leaderboard (issue #80)
@@ -310,8 +384,15 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   kiểm. Chấm tay: student 403, challenge thiếu 404, giảng viên cộng 30 điểm,
   gửi lại cộng 0, đúng 1 sự kiện. Test dùng runtime giả + SQLite; chấm lại
   không cộng điểm lần hai.
-- **Còn thiếu.** Đo thời gian từ lúc worker chạy tới lúc Award ghi trên
-  sandbox thật đã provision; test đồng thời trên PostgreSQL/Redis thật.
+- **Kiểm chứng mới.** PostgreSQL test xác nhận worker thứ hai bỏ qua sandbox
+  đang bận, chấm tay hoàn tất trong lúc worker đầu chờ, và DB chỉ có một
+  award. Trong lab passive-routing thật, điểm 200 xuất hiện cùng alert sau
+  28,32 giây lần đầu; 26,46 giây khi lần chạy lại đặt lịch check 5 giây.
+  Vẫn chưa đạt mốc UAT-04 là 15 giây. Chi tiết ở
+  [bằng chứng PostgreSQL](report/role-d.md#d10--chấm-tay-đồng-thời-với-worker-trên-postgresql)
+  và [bằng chứng routing](report/data/role-d-routing-monitor-uat.json).
+- **Còn thiếu.** Giảm và đo lại thời gian live để đạt UAT-04. Phép thử đua
+  dùng PostgreSQL thật, còn Redis notification được giả lập.
 - **Trạng thái: Một phần.**
 
 ## D11 — UI: Challenges + nộp flag + Scoreboard realtime (issue #81)
@@ -351,8 +432,11 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   đồng bộ sau khi mất kết nối); refetch alerts khi WS reconnect (test
   `labNavigation.test.tsx`). Ghép C4: Chromium nhận alert từ sensor thật qua
   mirror và điểm do worker chấm trong cùng lượt thử.
-- **Còn thiếu.** UAT Chromium đầy đủ với sensor live + worker live; bảng
-  alert và output từng kịch bản chưa nghiệm thu hết trên bản tích hợp cuối.
+- **Bằng chứng mới (30/11).** UAT passive-routing qua Beat và Chromium xác
+  nhận alert IDS thật cùng kết quả check trong cùng sandbox; xem
+  [artifact runtime](report/data/role-d-routing-monitor-uat.json).
+- **Còn thiếu.** Output attack/campaign realtime trên panel giảng viên và
+  từng workflow attack chưa được nghiệm thu trong browser.
 - **Trạng thái: Một phần.**
 
 ## D13 — Phát hiện chia sẻ flag + check ẩn 'chặn có chọn lọc' cho scenario 2 (issue #83)
@@ -374,8 +458,9 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   10,35 giây (1 lần đo).
 - **UAT bằng script `scripts/e2e_d13.py`** (chạy từ `backend`,
   `uv run python ../scripts/e2e_d13.py`): provision scenario 02 thật bằng
-  `Orchestrator` (không qua Celery của B — `provision_sandbox` vẫn
-  `NotImplementedError`), cấu hình OSPF trên r3, chờ neighbor Full, ping
+  `Orchestrator` trực tiếp để cô lập firewall check khỏi policy managed của
+  B; policy hiện cho phép passive-routing nhưng chưa nhận challenge/firewall
+  và flag của scenario D này. Cấu hình OSPF trên r3, chờ neighbor Full, ping
   h1→srv1, chạy check `block-attacker-ssh` trước/sau firewall, áp nftables
   trên r3, chạy lại check + check ẩn, rồi teardown. Mặc định dùng driver
   docker vì máy lab không có sudo cho linux-bridge; bản sao topology ở
@@ -383,9 +468,11 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   không commit). Kết quả 30/11: **PASS** — OSPF 2 neighbor Full, ping
   h1→srv1 OK, trước firewall check FAIL đúng kỳ vọng, sau firewall attacker
   bị chặn, h1 vẫn vào được srv1:22, ping vẫn OK.
-- **Còn thiếu.** Phần mirror IDS của UAT (xem D3); mở terminal từ giao diện
-  của bản ghép (cần C); `provision_sandbox` của B để có Sandbox RUNNING
-  trong DB và ghi Award thật.
+- **Còn thiếu.** UAT firewall D13 chạy trực tiếp qua Orchestrator và chưa
+  ghi award qua managed worker của B, vì policy hiện nhận passive ping check
+  chứ chưa nhận firewall/hidden-check của scenario này. Mirror IDS và terminal
+  WebSocket đã chạy riêng trên passive-routing lab, không thay cho nghiệm thu
+  ghép các phần đó với firewall D13.
 - **Trạng thái: Một phần.**
 
 ## D14 — Tổng hợp benchmark & UAT → `docs/report/data` + biểu đồ (issue #84)
@@ -396,7 +483,11 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   sửa đổi từ nhận xét ngoài.
 - **Kiểm thử / số liệu đã có.** Scoreboard qua nginx (500 GET, 1 client):
   p50 9,20 ms, p95 12,94 ms, p99 17,01 ms, tối đa 30,14 ms
-  (`data/scoreboard_latency.csv`, `.png`). Số liệu A/C bàn giao: dựng mạng
+  (`data/scoreboard_latency.csv`, `.png`). CSV đã tính lại độc lập 30/11:
+  500 dòng, toàn HTTP 200, p50 9,198 / p95 12,938 / p99 17,005 / max 30,136 ms
+  — khớp số trong tài liệu; SHA-256 PNG khớp `role-d-acceptance.md`.
+  (CSV đã có sẵn trong repo, giống hệt byte với bản "khôi phục" trong ZIP
+  review 2.) Số liệu A/C bàn giao: dựng mạng
   0,35 s (nền tảng tắt) / 0,83 s (trong worker có hardening); RAM 491 ± 8 MB
   (5 node idle + 6 service); terminal p95 ~5–7 ms; event WS p95 ~3–5 ms;
   REST p95 thấp nhất 13,23 ms (`/auth/me`), cao nhất 34,46 ms
@@ -407,17 +498,16 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   trùng khớp). Sau merge a943189 + sửa local: backend 194–195 test,
   coverage ~85,5%; frontend build + 49 test đạt; ESLint, TypeScript, kiểm tra
   Compose đạt.
-- **Bảng UAT.** UAT-01 chưa nghiệm thu (cần Ubuntu sạch, đăng nhập admin ở
-  8080). UAT-02: validate + preview đạt qua API (7 thiết bị, 5 mạng, 12
-  cạnh), import trả 501. UAT-03 chưa nghiệm thu. UAT-04 đạt qua engine +
-  chấm trực tiếp (10,35 giây), còn luồng sinh viên. UAT-05 chưa nghiệm thu
-  (thiếu SID 9000002 + output trên UI). UAT-06 đạt qua worker với rule trên
-  r3. UAT-07 đạt qua API (flag chéo bị audit). UAT-08 chưa nghiệm thu (chưa
-  đo tài nguyên sau Destroy). UAT-09 một phần (API alerts/challenges của
-  sandbox khác trả 403; endpoint chi tiết sandbox còn stub). UAT-10 đạt qua
-  WS trên nhánh C (vé hợp lệ, `student_access=false` trên srv1, close 4403).
-- **Còn thiếu.** Hoàn tất UAT-01/03/05/08 trên bản tích hợp cuối; import
-  scenario (trả 501, thuộc B).
+- **Bảng UAT cập nhật 30/11.** UAT-01 chưa nghiệm thu (cài mới trên Ubuntu
+  sạch). UAT-02/03 đạt qua instructor API: import/publish/assign và sandbox
+  RUNNING sau 6,34 giây. UAT-04 đạt chức năng nhưng chưa đạt 15 giây (26,46
+  giây ở lần chạy lại với Beat interval 5 giây). UAT-05 chưa nghiệm thu SID 9000002 và
+  output instructor. UAT-06 và 07 đã đạt theo các ca ghi ở trên. UAT-08 đạt
+  với 0 container/bridge/veth của sandbox sau Destroy. UAT-09 đạt cho
+  alerts/challenges/topology nhưng chưa phủ mọi endpoint. UAT-10 đã đạt cho
+  `srv1` trên nhánh C; lượt mới cũng từ chối terminal sensor với 4403.
+- **Còn thiếu.** Hoàn tất UAT-01 và UAT-05; trace và giảm thời gian UAT-04
+  xuống dưới 15 giây; mở rộng kiểm quyền UAT-09 và thu benchmark mới.
 - **Trạng thái: Một phần.**
 
 ## D15 — Chiến dịch tấn công tự động theo lịch + check `attack_blocked` xác minh phòng thủ (issue #94)
@@ -490,12 +580,11 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
    (`router ospf`, `network ...`) phải gom vào MỘT lần gọi vtysh với nhiều
    `-c`, không gọi lẻ từng lệnh. Cảnh báo deprecation `passive-interface`
    trong FRR 10.2 vô hại.
-3. **Driver linux-bridge không chạy được trên WSL + Docker Desktop** (xem
-   D3): PID container không tồn tại trong `/proc` của WSL. Thông báo lỗi đã
-   sửa 30/11: `attach()` kiểm tra `/proc/<pid>` trước và báo rõ cả hai khả
-   năng (container đã thoát, hoặc Docker chạy trong VM khác) thay vì khẳng
-   định container đã thoát. Chỉ dùng linux-bridge trên máy có Docker daemon
-   native.
+3. **Driver linux-bridge gọi trực tiếp từ WSL không truy cập được PID của
+   Docker Desktop** (xem D3): PID container không có trong `/proc` WSL.
+   `attach()` kiểm tra `/proc/<pid>` trước và báo lỗi rõ ràng. Bài passive
+   routing vẫn chạy trong Docker Desktop khi worker chia sẻ network namespace
+   với API và dùng PID host/capability phù hợp; không cần Ubuntu native riêng.
 4. **Driver docker từ chối node IDS** (interface thụ động không gắn segment)
    và không cho 2 sandbox cùng topology chạy song song (subnet trùng nhau).
    UAT dùng bản sao topology ở `/tmp/scenario-02-noids`, không commit.
@@ -507,15 +596,46 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
    `uv run python scripts/export_openapi.py` từ gốc repo rồi
    `npm run gen:api` trong frontend; commit cả `docs/api/openapi.json`,
    `docs/api/openapi.yaml` và `frontend/src/api/schema.d.ts` cùng mã nguồn.
+8. **Container SERVER thiếu DAC_OVERRIDE/FOWNER thì entrypoint chết.**
+   `90-copy-modsecurity-config.sh` của image WAF `touch` file trong
+   `/etc/modsecurity.d/` (nginx:nginx, 755); entrypoint chạy root nhưng thiếu
+   2 cap này → EACCES → entrypoint exit 1, container tắt ngay sau khi tạo.
+   Đã thêm cả hai vào `CAPS_BY_KIND[SERVER]` trong
+   `orchestrator/orchestrator/runtime/docker_runtime.py` (ROUTER đã có sẵn
+   cả hai vì FRR cần).
+9. **CRS của WAF đã được nạp sẵn, đừng include thêm.** Entrypoint của image
+   `owasp/modsecurity-crs` sinh `/etc/nginx/conf.d/modsecurity.conf`
+   (`modsecurity_rules_file /etc/modsecurity.d/setup.conf`, 864 rule) —
+   file `/etc/modsecurity.d/setup.conf` KHÔNG có sẵn trong image ở trạng thái
+   nghỉ nhưng entrypoint tự tạo ra lúc khởi động. Include CRS thêm lần nữa
+   trong `default.conf` → `Rule id: 901001 is duplicated`, `nginx -t` lỗi.
+   Bước phòng thủ đúng của học viên chỉ là `SecRuleEngine On` + reload.
+   TODO cũ trong `waf-default.conf` đã sửa theo hướng này.
+10. **WAF OOM khi reload ở 128 MB.** `nginx -s reload` nạp 864 rule ở worker
+    mới trong lúc worker cũ vẫn chạy → vượt 128 MB → OOM killer giết worker
+    mới, reload không bao giờ xong, WAF mãi ở DetectionOnly (sau reload vẫn
+    trả 200; container sau đó chết exit 137, `OOMKilled=true`). Đã tăng node
+    waf lên 256 MB trong `topologies/scenario-01-waf-sqli/topology.yaml`.
+11. **Image traffic cũ hơn code generator.** `cyberrange/traffic:latest`
+    build trước bản `traffic_gen.py` mới (hỗ trợ `--action start/stop`)
+    → autostart lỗi argparse exit 2, provision fail ở bước traffic.
+    Rebuild image sau khi sửa generator (`./images/build-all.sh traffic`).
+    Script D1 chỉ probe tool nên không bắt được lỗi này.
+12. **BusyBox `timeout` trả 143, không phải 124.** Xem D8: guard exit code
+    phải chặn mọi `>= 128` và `< 0`, không liệt kê từng mã.
+13. **Frontend trên Linux thiếu native binding rolldown.** `npm ci` exit 0
+    nhưng build lỗi `Cannot find native binding` vì lockfile sinh trên
+    Windows thiếu `@rolldown/binding-linux-x64-gnu`. Cài bổ sung
+    `npm install @rolldown/binding-linux-x64-gnu --no-save --no-package-lock`
+    (chỉ sửa node_modules, không sửa lockfile) rồi build lại.
 
 ## Phụ thuộc chéo (ai chặn D)
 
 | Việc D cần | Thuộc về | Trạng thái |
 |---|---|---|
-| `provision_sandbox` (Celery) để có Sandbox RUNNING trong DB | B | `NotImplementedError` lúc kiểm tra 30/11 |
-| Import scenario (`POST /scenarios/import`) | B | Trả 501 |
-| WS ticket + nginx gateway để xem điểm trên browser | C | Đã có trong main sau PR #128; nghiệm thu live còn mở |
-| Docker daemon native cho mirror IDS thật | Môi trường lab | WSL + Docker Desktop không làm được (xem D3) |
+| Managed sandbox lifecycle và import scenario | B | Đã chạy qua API trong UAT Docker Desktop, scenario passive-routing sáu node |
+| WS ticket + nginx gateway để xem điểm trên browser | C | Alert hiện trên browser qua stack UAT; WS scoreboard với vé thật cần kiểm riêng |
+| Mirror IDS trên Docker Desktop | Môi trường lab | Đạt trong passive-routing UAT bằng worker ở network namespace của API; direct linux-bridge từ WSL vẫn không chạy |
 
 ## Lịch sử thay đổi của tài liệu này
 
@@ -531,3 +651,28 @@ uv run ruff check backend orchestrator scripts && uv run ruff format --check bac
   WSL + Docker Desktop (PID container không có trong `/proc` của WSL).
 - 30/11/2026: viết lại toàn bộ tài liệu này theo từng ticket D1–D16, bỏ các
   mục "Bổ sung" rời rạc trước đó.
+- 30/11/2026 (02:00–02:20): đối chiếu ZIP review 2 (áp dụng
+  `plan_challenge_checks`, `scoring.py` fail kín, test defensive 25/25,
+  test config 18/18, `role-d-acceptance.md`; CSV benchmark tính lại độc lập
+  khớp số; KHÔNG copy `docker_runtime.py` của ZIP vì thiếu fix SERVER caps);
+  D5 stream thật 8/8 PASS; D2 UAT đầu-cuối PASS sau khi sửa caps SERVER,
+  rebuild image traffic, sửa TODO CRS sai, tăng RAM WAF lên 256 MB (OOM);
+  frontend: Node v22 tải được, `npm ci` đạt, build PASS sau khi cài binding
+  rolldown bổ sung; Vitest **52/52 passed** với Node v22.21.0 (lỗi
+  ERR_REQUIRE_ESM do Node v22.0.0 quá cũ cho jsdom).
+
+### D10 — kiểm tra chấm đồng thời
+
+Worker chấm tự động đã dùng khóa PostgreSQL FOR NO KEY UPDATE để giảng viên chấm tay cùng sandbox trong lúc một probe đang chạy. Test cũng kiểm tra worker khác bỏ qua sandbox đang bận và DB chỉ ghi một award cho challenge.
+
+Ca `backend/tests/test_scoring_concurrency.py` chạy với PostgreSQL container trên Docker Desktop. Nó dùng probe giả để giữ worker tại một thời điểm xác định. Fixture tạo lại bảng trong database thử riêng. Từ gốc repo, có thể tái lập bằng các lệnh sau khi PostgreSQL báo sẵn sàng.
+
+```bash
+docker run -d --rm --name role-d-grade-test   -p 127.0.0.1:18543:5432 --tmpfs /var/lib/postgresql/data   -e POSTGRES_USER=scoring -e POSTGRES_PASSWORD=test-scoring-only postgres:17-alpine
+docker exec role-d-grade-test pg_isready -U scoring
+cd backend
+CR_DATABASE_URL=postgresql+psycopg://scoring:test-scoring-only@127.0.0.1:18543/scoring   uv run --frozen pytest tests/test_scoring_concurrency.py -q -o addopts=''
+docker stop role-d-grade-test
+```
+
+Khi dùng SQLite, ca này hiển thị skipped vì cần kiểm tra khóa hàng và foreign key của PostgreSQL. [Bằng chứng lỗi trước sửa và kết quả sau sửa](report/role-d.md#d10--chấm-tay-đồng-thời-với-worker-trên-postgresql).

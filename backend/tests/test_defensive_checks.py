@@ -208,7 +208,7 @@ async def test_challenges_show_latest_result_from_requested_sandbox(client, stud
     assert row["last_detail"] == "latest"
 
 
-@pytest.mark.parametrize("code", [-1, 124, 125, 126, 127, 129, 130, 134, 137, 139, 143])
+@pytest.mark.parametrize("code", [-15, -9, -1, 124, 125, 126, 127, 129, 130, 134, 137, 139, 143])
 def test_failed_probe_cannot_award_defensive_points(code):
     plan = plan_check(
         CheckSpec.model_validate(
@@ -222,3 +222,44 @@ def test_failed_probe_cannot_award_defensive_points(code):
         )
     )
     assert not evaluate(plan, code, "blocked")
+
+
+def test_invalid_stored_check_does_not_interrupt_other_grading():
+    with sync_session() as db:
+        user = User(username="config-test", email="config@example.org", password_hash="unused")
+        scenario = Scenario(slug="config-test", title="Config test", topology_yaml="{}")
+        db.add_all([user, scenario])
+        db.flush()
+        sandbox = Sandbox(scenario_id=scenario.id, owner_id=user.id, status=SandboxStatus.RUNNING)
+        db.add(sandbox)
+        db.flush()
+        sid = sandbox.id
+        db.add(SandboxNode(sandbox_id=sid, name="pc", kind="host", container_name="fixture"))
+        db.add_all(
+            [
+                Challenge(
+                    scenario_id=scenario.id,
+                    key=key,
+                    title=key,
+                    points=10,
+                    type=ChallengeType.CHECK,
+                    spec=spec,
+                )
+                for key, spec in (
+                    ("invalid", {"hidden_checks": None}),
+                    ("valid", {"check": {"kind": "command", "node": "pc", "command": "true"}}),
+                )
+            ]
+        )
+    with (
+        patch("app.workers.tasks.scoring.DockerRuntime") as runtime,
+        patch("app.workers.tasks.scoring.event_bus.publish_sync"),
+    ):
+        runtime.return_value.exec.return_value = MagicMock(exit_code=0, output="")
+        assert {event["challenge"]: event["passed"] for event in run_checks(str(sid))} == {
+            "invalid": False,
+            "valid": True,
+        }
+        runtime.return_value.exec.assert_called_once()
+    with sync_session() as db:
+        assert db.scalar(select(func.sum(Award.points)).where(Award.sandbox_id == sid)) == 10

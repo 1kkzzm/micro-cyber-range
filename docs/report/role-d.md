@@ -1,20 +1,20 @@
-# Báo cáo Role D — ngày 29/11/2026
+# Báo cáo Role D — cập nhật 30/11/2026
 
-Nhánh thử nghiệm là `feat/role-d-security-scoring`, nền `fe551e6`. Kết quả dưới đây ghi nhận các thay đổi trong working tree. Môi trường độc lập dùng project Compose `cyberrange-scoring`: React/nginx → FastAPI → PostgreSQL 17 và Redis. Sandbox trong bài thử chấm điểm là bản ghi fixture. Stack không yêu cầu Docker socket, Celery của B hay WebSocket của C.
+Mã nguồn hiện ở `44decac620a1737e7fc9aa196db2aca70aa7f0a8` cộng với các thay đổi chưa commit trong working tree. Các mục tiêu trong bảng dưới là mốc triển khai ban đầu; kết quả tích hợp Docker Desktop mới được ghi ở các mục sau và trong [bản acceptance](role-d-acceptance.md).
 
-**Kết quả tích hợp mới nhất.** Trên bản ghép tạm với C4, Chromium nhận điểm do Celery chấm và cảnh báo do Suricata bắt trực tiếp qua mirror. Cả hai trang cập nhật khi đang mở. Sandbox và node được tạo riêng cho phép thử. Bảng dưới ghi lại các mốc triển khai ban đầu. [Ca kiểm thử xuyên suốt](#d7-d11-và-d12--từ-worker-và-sensor-đến-trình-duyệt).
+**Tích hợp mới nhất.** Passive-routing scenario sáu node đã chạy qua API instructor/student, Docker Desktop, Celery/Beat, terminal WebSocket và Chromium: sandbox RUNNING sau 6,34 giây, hai alert SID 9000010 vào DB/UI, challenge được chấm 200 điểm, quyền truy cập chéo bị từ chối và Destroy hoàn tất. D2 WAF scenario 1 cũng PASS riêng qua Orchestrator Docker. UAT-04 vẫn chậm hơn 15 giây; managed policy của B chưa nhận scenario WAF/flag/port-check. [Bằng chứng routing](data/role-d-routing-monitor-uat.json), [bằng chứng D2](data/role-d-waf-uat.json).
 
 | Hạng mục | Thay đổi trong lần này | Bằng chứng và giới hạn |
 |---|---|---|
-| D2 — WAF | Sửa base image CRS có tag cũ không tồn tại, ghim digest, cho entrypoint khởi động với cổng 8080. Config scenario vẫn khai báo listener 80 khi reload. | Build thành công. nginx -t nạp 864 rule local. Trên một listener thử độc lập, HTTP bình thường trả 200 và header marker vô hại khớp rule riêng trả 403. Chưa nghiệm thu đường proxy của scenario 1. |
-| D3–D4 — IDS | Engine chọn host veth của các segment được monitor; Linux bridge cài ingress filter tc mirred, đích là eth1 của IDS. | Trong network namespace Docker riêng, gửi một frame Ethernet vô hại và thấy RX của sensor tăng. Suricata 7.0.8 kiểm tra cấu hình thành công, nạp cả 6 rule trong repo. Chưa có bằng chứng từng chữ ký khớp traffic thực. |
-| D7 — tiếp nhận alert | Worker tìm IDS trong sandbox RUNNING, đọc EVE theo inode/offset, bỏ qua dòng lỗi và sự kiện khác alert. Ghi PostgreSQL trước khi cập nhật cursor, dùng ID ổn định để chống ghi trùng và phát ids.alert qua Redis. API GET alerts phân trang theo sandbox và kiểm quyền. | Fixture EVE có dòng hỏng, flow và alert. Đọc lại kể cả sau khi bỏ cursor vẫn chỉ có 1 alert. Owner đọc được, sinh viên sandbox khác nhận 403. Docker exec của worker chưa được nối với sensor thật trong bài kiểm thử này. |
-| D8–D9 — check và flag | Lập kế hoạch ping, ping_blocked, port_open, port_closed, command và file_contains. Copy asset theo thư mục scenario, kiểm đường dẫn sau resolve, kiểm mode và inject flag theo mapping được truyền vào. Tái sử dụng HMAC sẵn có. | Unit test kiểm mã thoát, regex, nội dung và mode của flag; từ chối đường dẫn tuyệt đối, đường dẫn thoát thư mục và symlink ra ngoài. Worker provisioning của B còn stub. |
-| D10, một phần D13 — điểm | Triển khai danh sách challenge, submit, giới hạn trượt 10 lượt/phút/sandbox, lưu digest, audit flag từ sandbox của người khác, cộng điểm một lần và leaderboard SQL theo scenario/toàn hệ thống. Worker chạy check có timeout trên node của sandbox và lưu kết quả. API cho phép owner/staff yêu cầu check trên sandbox running. | Hai HTTP request đúng đồng thời cộng tổng cộng 50 điểm. DB ghi 1 award, 10 submission được tiếp nhận; lần 11 trả 429. Đã kiểm nội dung leaderboard và audit. Unit test worker dùng runtime giả, chạy lại không cộng điểm lần hai. Leaderboard đọc DB trực tiếp; đã đo độ trễ trên DB fixture. |
-| D11–D12 — giao diện | Form nộp flag cập nhật cache challenges và scoreboard. Scoreboard đăng ký score.updated qua WS. Trang lab hiển thị alert, thời gian, nguồn và đích. Panel giảng viên có lịch sử lượt chạy và hiển thị output nhận qua event. | Build TypeScript/Vite và test component. Trang /scoreboard qua nginx trả HTTP 200. Ticket/ủy quyền WS trên main còn stub của C; chưa nghiệm thu push đầu cuối. |
-| D14 — dữ liệu kiểm thử | Thêm Compose riêng, script tạo fixture và test đồng thời qua HTTP. Ghi hướng dẫn tái lập trong tài liệu Role D. | Lượt hồi quy mới nhất trên cùng working tree: 40 test backend dùng SQLite riêng, 73 test orchestrator không cần privileged và 10 test frontend đạt (tổng 123). Frontend build từ source trước khi chạy Vitest. Ba test privileged được loại khỏi lần chạy suite. Đã đo riêng scoreboard bên dưới; UAT chung còn mở. |
+| D2 — WAF | ModSecurity/CRS và cấu hình scenario 1. | Docker Desktop: 4-node Orchestrator UAT PASS; baseline SQLi 200/flag present, bật block thì SQLi 403/flag absent, legit 200. Managed policy integration remains open. |
+| D3–D4 — IDS | tc mirred → Suricata, local signatures. | Passive-routing topology thật ghi SID 9000010 qua eth1/EVE/DB/browser. Các signature/case D4 khác chưa đủ bằng chứng. |
+| D7 — tiếp nhận alert | Beat đọc EVE theo inode/offset, PostgreSQL chống ghi trùng, API/WS/browser hiển thị alert. | Pipeline live sensor → EVE → Beat → DB → Chromium đạt trên passive-routing lab; rotation/concurrency stress còn mở. |
+| D8–D9 — check và flag | Lập kế hoạch check, bảo vệ dữ liệu flag và copy asset. | Defensive suites, config validation, user/mode checks đạt; managed policy hiện không nhận scenario WAF/flag. |
+| D10, một phần D13 — điểm | Nộp flag, hidden checks, one-time Award, leaderboard, manual grade. | PostgreSQL race worker/manual-grade regression pass. Live routing ghi 200 điểm; latency 26,46 giây với lịch Beat 5 giây, vượt mốc UAT-04 15 giây. |
+| D11–D12 — giao diện | Challenges/scoreboard, alert UI và panel instructor. | Chromium hiển thị alert live, challenge solved và score 200; attack/campaign output qua panel chưa nghiệm thu live. |
+| D14 — dữ liệu kiểm thử | Benchmark, acceptance matrix và hướng dẫn tái lập. | Historical CSV được kiểm lại; live UAT evidence có ở `data/`. UAT-01/05 và ngưỡng latency UAT-04 còn mở. |
 
-**Phần còn mở.** D1 chưa kiểm toàn bộ image. D6 còn nghiệm thu autostart qua provisioning của B trên OSPF thật. D13 còn nghiệm thu firewall trên topology thật. D5, D15 và D16 còn mở với các phần thực thi tấn công, chiến dịch và payload. Chưa có kết quả end-to-end từ provision → capture Suricata → Celery → browser. Hướng dẫn chạy và tài khoản demo ở [hướng dẫn Role D](../instructions-role-d.md).
+**Phần còn mở.** UAT-01 cần host Linux sạch; UAT-04 cần trace và rút ngắn latency; UAT-05 cần SID 9000002 cùng output instructor; UAT-09 cần bao phủ thêm endpoint. Managed runtime chưa nhận WAF/flag/port-check hoặc traffic topology. D15/D16 có phần attack/campaign chưa nghiệm thu. Hướng dẫn chạy và từng giới hạn ở [hướng dẫn Role D](../instructions-role-d.md).
 
 **Fixture bàn giao đang chạy.** Sinh viên `d-af2e02b5b32a-0`, sandbox `b2ce954c-a52c-4384-83a3-c2ccbad6b1e7`, scenario `e96482c3-7391-41cf-87a1-cf49d3662231`. Trên DB local, tài khoản này có 50 điểm và một alert fixture. Mật khẩu demo được cung cấp trong tin nhắn bàn giao. Có thể tạo fixture mới với mật khẩu tự chọn theo hướng dẫn.
 
@@ -109,14 +109,14 @@ Tiêu chí lấy từ [kế hoạch UAT](../09-testing-benchmarks.md). Lần ch�
 | Ca | Trạng thái | Bằng chứng hoặc điều kiện còn thiếu |
 |---|---|---|
 | UAT-01 | Chưa nghiệm thu | Stack scoring dùng cổng riêng. Cần chạy setup trên Ubuntu sạch và đăng nhập admin ở 8080. |
-| UAT-02 | Đạt validate và preview qua API. Import còn mở | Đăng nhập bằng tài khoản instructor tạm và gửi YAML scenario 2 qua nginx. Validate trả 200, `valid=true`, 7 thiết bị và 5 mạng. Preview trả 200 với đủ r1, r2, r3, h1, srv1, attacker, ids, 5 đỉnh mạng và 12 cạnh. Upload cùng YAML dưới dạng multipart đến `/scenarios/import` trả 501. Đã dọn tài khoản tạm. |
-| UAT-03 | Chưa nghiệm thu | Fixture tạo bản ghi sandbox trực tiếp. Cần luồng giao bài, Bắt đầu và graph trên UI. |
-| UAT-04 | Đạt qua engine và chấm trực tiếp, còn luồng sinh viên | Từ cấu hình OSPF trên r3 tới lúc đọc lại điểm trong PostgreSQL mất 10,35 giây ở lượt thử này. Gọi trực tiếp worker, chưa đo chu kỳ Beat hay thao tác mở terminal qua UI. |
+| UAT-02 | Đạt qua luồng instructor API trên scenario 2 | Import ZIP, publish bằng If-Match và giao bài thành công; xem [bằng chứng tích hợp](data/role-d-routing-monitor-uat.json). Lượt cũ chỉ validate/preview, multipart trả 501 trước khi merge B. |
+| UAT-03 | Đạt trên Docker Desktop | Sinh viên tạo sandbox qua API; RUNNING sau 6,34 giây và graph hiện sensor inaccessible. |
+| UAT-04 | Chức năng đạt, giới hạn thời gian chưa đạt | Lượt đầu mất 28,32 giây. Đặt `CR_CHECK_INTERVAL_SECONDS=5` trong lần chạy lại và xác nhận Beat load lịch 5 giây; kết quả vẫn mất 26,46 giây, vượt ngưỡng 15 giây. Cấu hình r3 qua terminal WebSocket, check đạt, scoreboard 200 và alert SID 9000010 xuất hiện. |
 | UAT-05 | Chưa nghiệm thu | Các thử nghiệm sensor dùng marker riêng; chưa có bằng chứng cho SID 9000002 cùng output trên UI ở ca này. |
 | UAT-06 | Đạt qua worker với rule trên r3 | Dùng ba router FRRouting và năm segment của scenario 2. Chặn SSH của cả hai client trên r3 cho 0 điểm firewall. Cho h1 qua và giữ chặn client còn lại cho đúng một award 200 điểm. [Điều kiện thử](#d13--firewall-trên-r3-của-scenario-2). |
 | UAT-07 | Đạt qua API | Hai sinh viên có sandbox riêng cùng scenario. Nộp flag từ sandbox thứ hai cho sandbox thứ nhất trả correct=false và DB có audit integrity.flag_shared. |
-| UAT-08 | Chưa nghiệm thu | Dọn container thử thành công. Chưa đo tài nguyên sau thao tác Destroy qua hệ thống. |
-| UAT-09 | Một phần | API alerts và challenges của sandbox khác đều trả 403. Endpoint chi tiết sandbox còn stub, chưa đủ bằng chứng cho toàn bộ API sandbox. |
+| UAT-08 | Đạt trong phạm vi sandbox | Destroy qua API hoàn tất; kiểm tra scope sandbox thấy 0 container và 0 bridge/veth. |
+| UAT-09 | Một phần | Alerts, challenges và topology của sandbox khác trả 403; chưa bao phủ mọi endpoint sandbox. |
 | UAT-10 | Đạt qua WebSocket trên nhánh C | API tạm dùng backend C6 (a895b10), PostgreSQL và Redis thật. Sinh viên sở hữu sandbox dùng vé hợp lệ mở terminal srv1, socket đóng 4403. Cờ student_access lấy từ YAML scenario 2. Node là bản ghi fixture; kết nối đi thẳng API, không mở shell. |
 
 ### D6 — điều khiển từng profile trong node traffic
@@ -255,3 +255,37 @@ Các kết quả trên được thu ở local. Các file sinh ra và bản sửa
 Phép thử qua `Orchestrator._copy_files_and_flags` và DockerRuntime cho thấy flag cũ có chủ sở hữu root và mode 0640. User web trong image webapp và user ops trong image server đều bị từ chối khi đọc file của scenario tương ứng. Bằng chứng D9 trước đó chỉ kiểm nội dung bằng user mặc định của bài thử nên chưa phát hiện lỗi này.
 
 Đã sửa mode của flag được cấp mới thành 0644 và cập nhật kỳ vọng hồi quy trong test engine. Chạy lại trên hai container `network none` với cùng đường dẫn trong YAML, cả web và ops đọc lại đúng nội dung fixture. Webapp xử lý thành công request sản phẩm hợp lệ với HTTP 200 sau khi nhận file. Các container được dọn sau phép thử. Engine trong image API của stack scoring đã được build lại từ source. Sandbox cũ cần cấp lại file hoặc tạo lại để nhận mode mới.
+
+### Tích hợp lab thụ động trên Docker Desktop
+
+Mốc mã nguồn 44decac cùng các thay đổi check local. Sau khi khởi động Docker Desktop 29.9.3, tạo project UAT riêng với PostgreSQL, Redis, Docker proxy, API, web, Celery và Beat. Worker dùng pid host, NET_ADMIN/SYS_ADMIN/SYS_PTRACE, chia sẻ network namespace với API của project. Engine LinuxBridgeDriver tạo bridge/veth và filter tc trong namespace đó. Image IDS được build lại từ source có SID 9000010. [Dữ liệu runtime và phản hồi API](data/role-d-routing-monitor-uat.json).
+
+| Bước thực hiện | Kết quả |
+|---|---|
+| Instructor validate, preview, import ZIP chứa config FRR, publish bằng If-Match, giao bài | Các request thành công. Source là scenario-02-routing-monitor với sáu thiết bị. |
+| Student tạo sandbox qua API | RUNNING sau 6,34 giây, đo từ request tạo đến lúc quan sát API. Sensor hiện trên graph với accessible=false. |
+| Student cấu hình r3 qua terminal WebSocket | Cấu hình OSPF được áp dụng. Đọc lại r3 có hai neighbor Full. |
+| Chấm và ingest theo Beat | Trước cấu hình, challenge chưa giải. Sau khi tuyến thông, DB có đúng một award 200 điểm. EVE có hai echo-request alert SID 9000010, in_iface=eth1, từ 10.250.11.10 tới 10.250.13.10. Hai filter tc mirred có counter nhận gói. |
+| Chromium 158 qua nginx | Trang Lab đang mở nhận cảnh báo, hiển thị SID và challenge đã giải. Scoreboard trả đúng một challenge, 200 điểm cho sinh viên. |
+| Phân quyền | Sinh viên khác đọc alerts, challenges và topology nhận 403. Owner mở terminal sensor nhận close code 4403. |
+| Destroy qua API | Request nhận 202, job succeeded, sandbox destroyed sau 2,09 giây. Kiểm tra riêng scope sandbox cho 0 container và 0 bridge/veth còn lại. Project thử và volume riêng đã được dọn. |
+
+Lượt đầu mất 28,32 giây từ gửi cấu hình tới lúc REST quan sát được cả điểm và alert. Lần chạy lại với Beat 5 giây — schedule được xác nhận là 5.0 giây — mất 26,46 giây. Cả hai đều vượt ngưỡng 15 giây; giảm chu kỳ Beat không giải thích hết độ trễ và cần trace thêm các bước OSPF/check/ingest. Lần chạy lại không lặp bước Chromium. Kết quả áp dụng cho bài ICMP thụ động nêu trên. Các chữ ký và workflow khác của các scenario D gốc cần bằng chứng riêng. [Kết quả lần chạy 5 giây](data/role-d-routing-monitor-uat.json).
+
+Mã B mới đã triển khai provisioning cho managed routing lab. Chính sách runtime hiện giới hạn loại image, file cấu hình, challenge ping và loại node. Scenario WAF/flag gốc và check port của D nằm ngoài tập topology được policy chấp nhận. Những mô tả B còn stub trong các mốc báo cáo cũ ghi lại trạng thái trước lần merge này.
+
+### D10 — chấm tay đồng thời với worker trên PostgreSQL
+
+Ca hồi quy mới giữ worker ở giữa một check và gửi chấm tay cho cùng challenge từ thread thứ hai. Trên mã trước sửa, chấm tay vượt thời hạn chờ 5 giây của test. Sau khi thả worker, PostgreSQL ghi nhận deadlock giữa hai transaction đang chờ nhau. Bộ test SQLite trước đó không có khóa hàng để phát hiện tình huống này.
+
+Đã đổi khóa sandbox của worker sang FOR NO KEY UPDATE SKIP LOCKED. Khóa này vẫn tuần tự hóa hai worker chấm cùng sandbox và cho phép khóa foreign key khi chấm tay tạo award. Ràng buộc duy nhất trên (sandbox_id, challenge_id) tiếp tục quyết định quyền cộng điểm.
+
+Ca test PostgreSQL sau sửa xác nhận ba điều cùng lúc. Worker thứ hai bỏ qua sandbox, chấm tay cộng 10 điểm trong khi worker đầu còn chờ, và khi worker đầu kết thúc, DB có đúng một award với tổng 10 điểm. Ca cuối đạt trên PostgreSQL 17 chạy bằng Docker Desktop. Probe Docker được giả lập để điều khiển thứ tự hai transaction. Ca này xác minh cạnh tranh DB; phép thử lab ICMP đầu-cuối ở mục trước cung cấp bằng chứng cho đường runtime thật.
+
+Ruff lint/format của hai file thay đổi đạt. Bộ phòng thủ có 25 test đạt trên SQLite và một ca PostgreSQL được skip theo điều kiện môi trường. Bộ test cấu hình thuần có 18 ca đạt. Container PostgreSQL dành riêng cho phép thử đã được dọn. Bản sửa và ca hồi quy nằm trong working tree.
+
+### D2 — WAF Scenario 1 đầu-cuối trên Docker Desktop
+
+Ngày 30/11/2026, `scripts/e2e_d2.py` provision topology scenario 1 bằng Docker bridge qua Orchestrator trực tiếp. Script bỏ IDS và cấu hình monitoring khỏi bản topology tạm, giữ bốn node attacker/client/WAF/webapp. Provision mất 14,07 giây; webapp sẵn sàng qua WAF. Baseline SQLi trả 200 và UNION request lấy được flag tổng hợp của sandbox; request hợp lệ trả 200. Sau khi học viên bật `SecRuleEngine On`, `nginx -t` và reload thành công, SQLi trả 403 và không trả flag, request hợp lệ vẫn trả 200. Đây là kết quả PASS cho WAF scenario 1. Script hoàn tất teardown; truy vấn Docker sau đó không thấy container hoặc network mang label sandbox thử. [Artifact, image ID và SHA-256 đầu vào](data/role-d-waf-uat.json).
+
+Phép thử dùng Docker Desktop 29.9.3 và không cần một host Linux native riêng. Nó chạy qua Docker Orchestrator trực tiếp, không qua policy API managed của B; do đó không thay đổi giới hạn policy đã ghi ở phần routing. IDS/mirror đã bị loại khỏi topology tạm và không được nghiệm thu bởi lượt D2 này.

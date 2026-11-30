@@ -22,7 +22,6 @@ from app.models import (
 from app.services import checks, event_bus
 from app.workers.celery_app import celery_app
 from orchestrator.runtime import DockerRuntime
-from orchestrator.topology.schema import CheckSpec
 
 
 @celery_app.task
@@ -42,7 +41,8 @@ def run_checks(sandbox_id: str) -> list[dict]:
         sandbox = db.scalar(
             select(Sandbox)
             .where(Sandbox.id == uuid.UUID(sandbox_id), Sandbox.status == SandboxStatus.RUNNING)
-            .with_for_update(skip_locked=True)
+            # Serialize checks without blocking award/submission foreign-key checks.
+            .with_for_update(skip_locked=True, key_share=True)
         )
         if sandbox is None:
             return []
@@ -61,13 +61,14 @@ def run_checks(sandbox_id: str) -> list[dict]:
         try:
             for challenge in pending:
                 start = time.monotonic()
-                for spec in [challenge.spec["check"], *challenge.spec.get("hidden_checks", [])]:
+                passed = False
+                detail = "Cấu hình check không hợp lệ"
+                try:
+                    plans = checks.plan_challenge_checks(challenge.spec)
+                except (ValueError, TypeError, KeyError, re.error):
+                    plans = []
+                for plan in plans:
                     passed = False
-                    try:
-                        plan = checks.plan_check(CheckSpec.model_validate(spec))
-                    except (ValueError, TypeError, KeyError):
-                        detail = "Cấu hình check không hợp lệ"
-                        break
                     if plan.node not in nodes:
                         detail = "Node chưa sẵn sàng"
                         break

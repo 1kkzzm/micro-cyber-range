@@ -49,6 +49,11 @@ nodes:
   - name: waf
     kind: server
     image: cyberrange/waf:latest
+    # WAF + OWASP CRS (864 rule) can RAM hon 128m mac dinh: khi `nginx -s reload`
+    # worker moi nap rule trong luc worker cu van chay -> vuot 128m, OOM killer
+    # giet worker moi, reload khong bao gio xong, WAF mai o DetectionOnly
+    # (da gap tren WSL 30/11/2026: OOMKilled=true, sau reload van 200).
+    resources: { cpus: 0.5, memory: 256m, pids: 256 }
     interfaces:
       - { name: eth1, network: dmz, ip: 10.10.1.10/24 }
       - { name: eth2, network: app-net, ip: 10.10.2.1/24 }
