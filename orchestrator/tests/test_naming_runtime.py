@@ -106,3 +106,33 @@ def test_read_only_rootfs_for_ids_and_traffic():
         SID, Node(name="h1", kind=NodeKind.HOST, image="x"), Resources(), {}
     )
     assert host["read_only"] is False and host["tmpfs"] == {}
+
+
+def test_exec_stream_reports_chunks_before_exit_and_bounds_output():
+    from unittest.mock import MagicMock
+
+    rt = DockerRuntime.__new__(DockerRuntime)
+    rt.client = MagicMock()
+    api = rt.client.api
+    api.exec_create.return_value = {"Id": "fixture"}
+    received = []
+
+    def chunks():
+        yield b"first\n"
+        assert received == ["first\n"]
+        yield b"\xc3"
+        yield b"\xa9\nextra"
+
+    api.exec_start.return_value = chunks()
+    api.exec_inspect.return_value = {"ExitCode": 0}
+    result = rt.exec_stream(
+        MagicMock(id="container"),
+        ["fixture"],
+        timeout=5,
+        on_output=received.append,
+        max_output_chars=8,
+    )
+    assert result.exit_code == 0
+    assert result.output == "first\né\n"
+    assert "".join(received) == result.output
+    api.exec_inspect.assert_called_once_with("fixture")

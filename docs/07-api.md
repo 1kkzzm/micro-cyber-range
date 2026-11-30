@@ -42,17 +42,18 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | GET/PATCH/DELETE | `/users/{id}` | admin (GET: chính mình) | chi tiết / sửa / vô hiệu hóa | ✅ |
 | POST | `/scenarios/validate` | staff | validate YAML → lỗi chi tiết | ✅ |
 | POST | `/scenarios/preview` | staff | YAML → graph (chưa lưu) | ✅ |
-| GET/POST | `/scenarios` | any / staff | list theo quyền / tạo từ YAML | 🔧 LAB |
-| POST | `/scenarios/import` | staff | upload `.yaml`/`.zip` | 🔧 LAB |
-| GET/PUT/DELETE | `/scenarios/{id}` | any / staff | | 🔧 LAB |
-| GET | `/scenarios/{id}/graph` | any | graph tĩnh | 🔧 LAB |
-| GET/POST | `/assignments` | any / staff | | 🔧 LAB |
-| DELETE | `/assignments/{id}` | staff | | 🔧 LAB |
-| GET/POST | `/sandboxes` | any | list / tạo (202) | 🔧 LAB |
-| GET/DELETE | `/sandboxes/{id}` | owner, staff | chi tiết / destroy (202) | 🔧 LAB |
-| GET | `/sandboxes/{id}/topology` | owner, staff | graph + trạng thái node | 🔧 LAB |
-| POST | `/sandboxes/{id}/actions/{start\|stop\|reset}` | owner, staff | 202 | 🔧 LAB |
-| POST | `/sandboxes/{id}/nodes/{node}/actions/{start\|stop\|restart}` | owner, staff | 202 | 🔧 LAB |
+| GET/POST | `/scenarios` | any / staff | list theo quyền / tạo từ YAML | ✅ LAB |
+| POST | `/scenarios/import` | staff | upload `.yaml`/`.zip` | ✅ LAB |
+| GET/PATCH/DELETE | `/scenarios/{id}` | any / staff | Staff dùng ETag khi sửa/xóa | ✅ LAB |
+| GET | `/scenarios/{id}/graph` | any | graph tĩnh | ✅ LAB |
+| GET/POST | `/assignments` | any / staff | | ✅ LAB |
+| GET | `/assignments/students` | staff | Roster sinh viên đang hoạt động (có tìm kiếm, phân trang) | ✅ LAB |
+| DELETE | `/assignments/{id}` | staff | | ✅ LAB |
+| GET/POST | `/sandboxes` | any | list / tạo (202) | ✅ LAB |
+| GET/DELETE | `/sandboxes/{id}` | owner, staff | chi tiết / destroy (202) | ✅ LAB |
+| GET | `/sandboxes/{id}/topology` | owner, staff | graph + trạng thái node | ✅ LAB |
+| POST | `/sandboxes/{id}/actions/{start\|stop\|reset}` | owner, staff | 202 | ✅ LAB |
+| POST | `/sandboxes/{id}/nodes/{node}/actions/{start\|stop\|restart}` | owner, staff | 202 | ✅ LAB |
 | GET | `/sandboxes/{id}/attacks` | staff | catalog | 🔧 SEC |
 | POST | `/sandboxes/{id}/attacks/{key}/run` | staff | 202 AttackRun | 🔧 SEC |
 | GET | `/sandboxes/{id}/attack-runs` | staff | lịch sử | 🔧 SEC |
@@ -66,6 +67,18 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | GET | `/admin/system` | admin | CPU/RAM/load của host (`/proc`) + số sandbox active + container/bridge/veth (snapshot worker mỗi 10 s, Redis `system:snapshot`) | ✅ |
 | POST | `/admin/cleanup` | admin | 202 + `job_id`: Celery `cleanup_orphans` (container/veth/bridge/rule); body `{"prune_storage": true}` dọn thêm image `<none>` + build cache | ✅ |
 | GET | `/admin/audit?limit=` | admin | audit log, mới nhất trước (`limit` 1–500) | ✅ |
+
+### 3.1 Điều kiện cập nhật scenario
+
+- `GET /scenarios/{id}` trả strong `ETag` cho DTO của người gọi. Client gửi lại tag đã đọc qua `If-Match` khi PATCH hoặc DELETE.
+- Thiếu tag theo phiên bản, kể cả gửi wildcard `*`, trả 428 với `Cache-Control: private, no-store`. Header sai cú pháp trả 400. Tag cũ hoặc tag yếu không khớp trả 412. Xung đột nghiệp vụ như xóa scenario đã dùng vẫn trả 409.
+- PATCH trả DTO và tag mới. PUT cũ vẫn nhận trong giai đoạn chuyển đổi nhưng đã đánh dấu deprecated; cũng cần `If-Match`.
+
+### 3.2 Theo dõi tác vụ sandbox
+
+- Provision, start, stop, reset, destroy và thao tác node trả 202, `job_id` và `status_url`. `Location` trỏ tới cùng URL. Tạo sandbox vẫn trả thông tin sandbox trong body.
+- `GET /sandboxes/{id}/operations/{job_id}` trả trạng thái theo job (`queued`, `running`, `succeeded`, `failed`, `cancelled`). Chỉ chủ sandbox và staff được đọc. Kết quả là snapshot từ PostgreSQL, không cần Redis Pub/Sub.
+- `GET /sandboxes?cleanup_blocked=true` liệt kê lab đã hết retry dọn. Admin xem số slot đang giữ và số lab cần dọn trên trang System; dùng Destroy để thử lại. Dọn thất bại không giải phóng quota.
 
 ## 4. WebSocket
 

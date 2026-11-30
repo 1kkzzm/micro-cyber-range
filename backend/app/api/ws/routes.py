@@ -12,6 +12,7 @@ hạn (lấy vé mới rồi thử lại) với thiếu quyền (dừng hẳn).
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from contextlib import aclosing
 
@@ -86,12 +87,19 @@ async def _open(
     return user
 
 
-async def _forward(ws: WebSocket, channel: str) -> None:
+async def _forward(ws: WebSocket, channel: str, *, staff_only_filter: bool = False) -> None:
     """Redis -> client. Kết thúc khi Redis lỗi hoặc gửi cho client thất bại."""
     # Dùng aclosing để đóng pubsub ngay nếu client ngắt đúng lúc đang gửi frame.
     async with aclosing(event_bus.subscribe(channel)) as messages:
         try:
             async for msg in messages:
+                if staff_only_filter:
+                    try:
+                        kind = json.loads(msg).get("type", "")
+                    except (ValueError, AttributeError):
+                        continue
+                    if not isinstance(kind, str) or kind.startswith(("attack.", "campaign.")):
+                        continue
                 await ws.send_text(msg)
         except WebSocketDisconnect:
             return
@@ -109,13 +117,13 @@ async def _drain(ws: WebSocket) -> None:
         return
 
 
-async def _stream(ws: WebSocket, channel: str) -> None:
+async def _stream(ws: WebSocket, channel: str, *, staff_only_filter: bool = False) -> None:
     """Đẩy event của `channel` xuống client tới khi một trong hai chiều kết thúc.
 
     Client ngắt: `_drain` trả về, `pump` hủy `_forward` và chờ nó unsubscribe xong.
     Redis lỗi: `_forward` ném exception, đóng socket với 1011 để client biết mà kết nối lại.
     """
-    error = await pump(_forward(ws, channel), _drain(ws))
+    error = await pump(_forward(ws, channel, staff_only_filter=staff_only_filter), _drain(ws))
     if error is not None:
         log.warning("ws_stream_failed", channel=channel, error=repr(error))
         try:
@@ -126,9 +134,14 @@ async def _stream(ws: WebSocket, channel: str) -> None:
 
 @router.websocket("/sandboxes/{sandbox_id}/events")
 async def sandbox_events(ws: WebSocket, sandbox_id: uuid.UUID, ticket: str | None = Query(None)):
-    if await _open(ws, ticket, sandbox_id) is None:
+    user = await _open(ws, ticket, sandbox_id)
+    if user is None:
         return
-    await _stream(ws, event_bus.sandbox_channel(str(sandbox_id)))
+    await _stream(
+        ws,
+        event_bus.sandbox_channel(str(sandbox_id)),
+        staff_only_filter=user.role == UserRole.STUDENT,
+    )
 
 
 @router.websocket("/sandboxes/{sandbox_id}/nodes/{node}/terminal")

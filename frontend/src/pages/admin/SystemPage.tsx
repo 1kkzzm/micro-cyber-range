@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api/client";
@@ -81,6 +82,13 @@ export function StatsView({ data, history }: { data: Stats; history: Point[] }) 
         <Stat label="Bridges" value={n(data.bridges)} />
         <Stat label="veth" value={n(data.veths)} />
       </div>
+      <p className="text-sm text-slate-400">Sandbox giữ quota: {data.reserved_sandboxes ?? data.active_sandboxes}</p>
+      {(data.blocked_sandbox_cleanups ?? 0) > 0 && (
+        <p role="status" className="text-amber-300">
+          {data.blocked_sandbox_cleanups} sandbox cần dọn lại.{" "}
+          <Link className="underline" to="/instructor/sandboxes?cleanup_blocked=true">Mở danh sách sandbox</Link>
+        </p>
+      )}
       {stale && (
         <p className="text-xs text-amber-400" role="status">
           Chưa có số liệu mới từ worker

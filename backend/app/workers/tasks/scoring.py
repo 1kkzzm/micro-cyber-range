@@ -1,5 +1,7 @@
 """Periodic defensive checks on nodes belonging to a running sandbox."""
 
+import logging
+import re
 import time
 import uuid
 
@@ -60,8 +62,12 @@ def run_checks(sandbox_id: str) -> list[dict]:
             for challenge in pending:
                 start = time.monotonic()
                 for spec in [challenge.spec["check"], *challenge.spec.get("hidden_checks", [])]:
-                    plan = checks.plan_check(CheckSpec.model_validate(spec))
                     passed = False
+                    try:
+                        plan = checks.plan_check(CheckSpec.model_validate(spec))
+                    except (ValueError, TypeError, KeyError):
+                        detail = "Cấu hình check không hợp lệ"
+                        break
                     if plan.node not in nodes:
                         detail = "Node chưa sẵn sàng"
                         break
@@ -71,7 +77,7 @@ def run_checks(sandbox_id: str) -> list[dict]:
                         )
                         passed = checks.evaluate(plan, result.exit_code, result.output)
                         detail = "Đạt" if passed else "Chưa đạt"
-                    except DockerException:
+                    except (DockerException, OSError, ValueError, re.error):
                         detail = "Không thể thực hiện check trên node"
                     if not passed:
                         break
@@ -115,8 +121,11 @@ def run_checks(sandbox_id: str) -> list[dict]:
                 "user_id": str(sandbox.owner_id),
                 "score": total,
             }
-    if score_event:
-        event_bus.publish_sync(event_bus.SCOREBOARD_CHANNEL, score_event)
-    for event in events:
-        event_bus.publish_sync(event_bus.sandbox_channel(sandbox_id), event)
+    try:
+        if score_event:
+            event_bus.publish_sync(event_bus.SCOREBOARD_CHANNEL, score_event)
+        for event in events:
+            event_bus.publish_sync(event_bus.sandbox_channel(sandbox_id), event)
+    except Exception:  # noqa: BLE001 - grading is already committed
+        logging.getLogger(__name__).exception("Check notification failed")
     return events

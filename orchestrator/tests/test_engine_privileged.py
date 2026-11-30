@@ -4,10 +4,36 @@ Chạy: sudo -E uv run pytest orchestrator/tests -m privileged
 """
 
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.privileged
+def test_restart_preserves_connectivity_with_warm_arp():
+    from orchestrator.engine import Orchestrator
+    from orchestrator.topology import load_topology
+
+    path = ROOT / "topologies/examples/3-node-ping.yaml"
+    topo = load_topology(path)
+    orch = Orchestrator()
+    sid = str(uuid4())
+    try:
+        state = orch.provision(sid, topo, base_dir=path.parent)
+        host = orch.runtime.get(state.nodes["h1"].container_id)
+        argv = ["ping", "-c1", "-W2", "10.0.2.10"]
+        before = orch.runtime.exec(host, argv)
+        assert before.exit_code == 0, before.output
+        router = state.nodes["r1"]
+        old_pid, old_id = router.pid, router.container_id
+        orch.node_action(sid, "r1", "restart", topology=topo, state=state)
+        assert router.pid != old_pid and router.container_id == old_id
+        after = orch.runtime.exec(host, argv)
+        assert after.exit_code == 0, after.output
+    finally:
+        orch.teardown(sid)
 
 
 @pytest.mark.privileged

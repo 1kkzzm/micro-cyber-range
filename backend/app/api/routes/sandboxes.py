@@ -2,31 +2,85 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from sqlalchemy import select
 
-from app.api.deps import CurrentUser, DbSession, todo
-from app.models import SandboxStatus
-from app.schemas.common import JobAccepted, Page
+from app.api.deps import CurrentUser, DbSession
+from app.models import LabOperation, SandboxStatus, Scenario, User, UserRole
+from app.schemas.common import Page
 from app.schemas.sandbox import (
     NodeAction,
+    SandboxAccepted,
     SandboxAction,
     SandboxCreate,
+    SandboxOperationAccepted,
+    SandboxOperationOut,
     SandboxOut,
     TopologyGraph,
 )
+from app.services import graph_service, sandbox_service
+from orchestrator.topology import parse_topology
 
 router = APIRouter(prefix="/sandboxes", tags=["sandboxes"])
+ACCEPTED = {
+    202: {
+        "headers": {
+            "Location": {
+                "description": "URL tra cứu trạng thái job",
+                "schema": {"type": "string"},
+            }
+        }
+    }
+}
+
+
+def _accepted_url(request: Request, response: Response, sandbox_id, job_id) -> str:
+    url = request.url_for("get_sandbox_operation", sandbox_id=sandbox_id, job_id=job_id).path
+    response.headers["Location"] = url
+    response.headers["Cache-Control"] = "private, no-store"
+    return url
+
+
+def _accepted_action(request: Request, response: Response, op: LabOperation):
+    return SandboxOperationAccepted(
+        job_id=op.id,
+        status=op.status,
+        status_url=_accepted_url(request, response, op.sandbox_id, op.id),
+    )
 
 
 @router.post(
     "",
-    response_model=SandboxOut,
+    response_model=SandboxAccepted,
     status_code=status.HTTP_202_ACCEPTED,
+    responses=ACCEPTED,
     summary="Tạo sandbox (provision bất đồng bộ qua Celery)",
 )
-async def create_sandbox(body: SandboxCreate, db: DbSession, user: CurrentUser):
-    # -> sandbox_service.create_sandbox(...)
-    todo("Step 4", "LAB", "tạo sandbox + enqueue provision")
+async def create_sandbox(
+    body: SandboxCreate,
+    db: DbSession,
+    user: CurrentUser,
+    request: Request,
+    response: Response,
+):
+    if body.owner_id not in (None, user.id) and user.role == UserRole.STUDENT:
+        raise HTTPException(403, "Chỉ có thể tạo sandbox của mình")
+    owner = user if body.owner_id in (None, user.id) else await db.get(User, body.owner_id)
+    if (
+        owner is None
+        or not owner.is_active
+        or (owner.id != user.id and owner.role != UserRole.STUDENT)
+    ):
+        raise HTTPException(422, "Tài khoản nhận sandbox không hợp lệ")
+    sandbox = await sandbox_service.create_sandbox(
+        db, scenario_id=body.scenario_id, owner=owner, requested_by=user
+    )
+    job_id = uuid.UUID(sandbox.celery_task_id)
+    return SandboxAccepted(
+        **SandboxOut.model_validate(sandbox).model_dump(),
+        job_id=job_id,
+        status_url=_accepted_url(request, response, sandbox.id, job_id),
+    )
 
 
 @router.get("", response_model=Page[SandboxOut])
@@ -36,16 +90,25 @@ async def list_sandboxes(
     status_: SandboxStatus | None = Query(None, alias="status"),
     owner_id: uuid.UUID | None = None,
     scenario_id: uuid.UUID | None = None,
+    cleanup_blocked: bool | None = None,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    # Student: chỉ của mình. Instructor/Admin: tất cả, lọc được theo owner/scenario.
-    todo("Step 4", "LAB", "list sandboxes")
+    return await sandbox_service.list_sandboxes(
+        db,
+        user,
+        status_=status_,
+        owner_id=owner_id,
+        scenario_id=scenario_id,
+        cleanup_blocked=cleanup_blocked,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/{sandbox_id}", response_model=SandboxOut)
 async def get_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 4", "LAB", "chi tiết sandbox")
+    return await sandbox_service.get_sandbox_for_user(db, sandbox_id, user, load_nodes=True)
 
 
 @router.get(
@@ -54,40 +117,85 @@ async def get_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
     summary="Graph + trạng thái node hiện tại (Cytoscape)",
 )
 async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    # parse scenario.topology_yaml -> graph_service.topology_to_graph(topo, {node: status},
-    #   hide_restricted = user là student)
-    todo("Step 5", "LAB", "graph sandbox")
+    sandbox = await sandbox_service.get_sandbox_for_user(db, sandbox_id, user, load_nodes=True)
+    scenario = await db.get(Scenario, sandbox.scenario_id)
+    graph = graph_service.topology_to_graph(
+        parse_topology(scenario.topology_yaml),
+        {node.name: node.status for node in sandbox.nodes},
+        hide_restricted=user.role == UserRole.STUDENT,
+    )
+    graph.sandbox_id = sandbox.id
+    graph.layout_key = f"{scenario.id}:{sandbox.scenario_version}"
+    return graph
+
+
+@router.get("/{sandbox_id}/operations/{job_id}", response_model=SandboxOperationOut)
+async def get_sandbox_operation(
+    sandbox_id: uuid.UUID,
+    job_id: uuid.UUID,
+    db: DbSession,
+    user: CurrentUser,
+    response: Response,
+):
+    await sandbox_service.get_sandbox_for_user(db, sandbox_id, user)
+    operation = await db.scalar(
+        select(LabOperation).where(
+            LabOperation.id == job_id,
+            LabOperation.sandbox_id == sandbox_id,
+        )
+    )
+    if operation is None:
+        raise HTTPException(404, "Không tìm thấy job của sandbox")
+    response.headers["Cache-Control"] = "private, no-store"
+    return operation
 
 
 @router.post(
     "/{sandbox_id}/actions/{action}",
-    response_model=JobAccepted,
-    status_code=status.HTTP_202_ACCEPTED,
-    summary="start | stop | reset sandbox",
+    response_model=SandboxOperationAccepted,
+    status_code=202,
+    responses=ACCEPTED,
 )
 async def sandbox_action(
-    sandbox_id: uuid.UUID, action: SandboxAction, db: DbSession, user: CurrentUser
+    sandbox_id: uuid.UUID,
+    action: SandboxAction,
+    db: DbSession,
+    user: CurrentUser,
+    request: Request,
+    response: Response,
 ):
-    todo("Step 4", "LAB", "điều khiển sandbox qua state machine + Celery")
+    op = await sandbox_service.enqueue_action(db, sandbox_id, user, action)
+    return _accepted_action(request, response, op)
 
 
 @router.delete(
-    "/{sandbox_id}",
-    response_model=JobAccepted,
-    status_code=status.HTTP_202_ACCEPTED,
-    summary="Destroy sandbox",
+    "/{sandbox_id}", response_model=SandboxOperationAccepted, status_code=202, responses=ACCEPTED
 )
-async def destroy_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
-    todo("Step 4", "LAB", "destroy sandbox -> teardown_sandbox.delay")
+async def destroy_sandbox(
+    sandbox_id: uuid.UUID,
+    db: DbSession,
+    user: CurrentUser,
+    request: Request,
+    response: Response,
+):
+    op = await sandbox_service.enqueue_action(db, sandbox_id, user, "destroy")
+    return _accepted_action(request, response, op)
 
 
 @router.post(
     "/{sandbox_id}/nodes/{node}/actions/{action}",
-    response_model=JobAccepted,
-    status_code=status.HTTP_202_ACCEPTED,
-    summary="start | stop | restart 1 node",
+    response_model=SandboxOperationAccepted,
+    status_code=202,
+    responses=ACCEPTED,
 )
 async def node_action(
-    sandbox_id: uuid.UUID, node: str, action: NodeAction, db: DbSession, user: CurrentUser
+    sandbox_id: uuid.UUID,
+    node: str,
+    action: NodeAction,
+    db: DbSession,
+    user: CurrentUser,
+    request: Request,
+    response: Response,
 ):
-    todo("Step 5", "LAB", "điều khiển node -> node_action.delay")
+    op = await sandbox_service.enqueue_action(db, sandbox_id, user, action, node=node)
+    return _accepted_action(request, response, op)

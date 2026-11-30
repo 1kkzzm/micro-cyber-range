@@ -38,6 +38,7 @@ export default function App() {
             <Route element={<RequireRole roles={["instructor", "admin"]} />}>
               <Route path="instructor/scenarios" element={<ScenariosPage />} />
               <Route path="instructor/scenarios/new" element={<ScenarioEditorPage />} />
+              <Route path="instructor/scenarios/:scenarioId" element={<ScenarioEditorPage />} />
               <Route path="instructor/sandboxes" element={<SandboxesPage />} />
             </Route>
             <Route element={<RequireRole roles={["admin"]} />}>

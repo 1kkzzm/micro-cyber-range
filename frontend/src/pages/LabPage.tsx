@@ -10,7 +10,6 @@ import NodePanel from "../components/topology/NodePanel";
 import TopologyGraph from "../components/topology/TopologyGraph";
 import { type ProvisionState, snapshotMatchesSandbox, useSandboxSync } from "../lib/sandboxSync";
 import { useSandboxEvents } from "../lib/ws";
-import { MOCK_GRAPH } from "../mocks/topology";
 import { useAuth } from "../store/auth";
 import AttackPanel from "./instructor/AttackPanel";
 
@@ -29,7 +28,6 @@ function removeConsole(state: ConsoleTabs, node: string): ConsoleTabs {
 
 /**
  * Màn hình chính của lab: topology (trái) + node panel/challenges (phải) + terminal tabs (dưới).
- * Khi backend chưa có /topology (501) và đang ở chế độ dev -> dùng MOCK_GRAPH.
  */
 export default function LabPage() {
   const { sandboxId = "" } = useParams();
@@ -47,7 +45,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   const { refetch: refreshChallenges } = challenges;
   const topo = useTopology(sandboxId);
   const snapshot = topo.data && snapshotMatchesSandbox(topo.data, sandboxId) ? topo.data : undefined;
-  const graph = snapshot ?? (import.meta.env.DEV && topo.isError ? MOCK_GRAPH : undefined);
+  const graph = snapshot;
 
   const [selected, setSelected] = useState<string | null>(null);
   const [consoleTabs, setConsoleTabs] = useState<ConsoleTabs>({
@@ -81,7 +79,8 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
     markRequested();
     void refetchSnapshot();
     void refreshChallenges();
-  }, [markRequested, refetchSnapshot, refreshChallenges]);
+    void refreshAlerts();
+  }, [markRequested, refetchSnapshot, refreshChallenges, refreshAlerts]);
 
   // Transport mở trước khi server xác nhận subscribe. Lấy lại snapshot khi reconnect.
   useSandboxEvents(sandboxId, onEvent, { onOpen: onWsOpen, onAuthExpired });
@@ -111,7 +110,9 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         <ProvisionBanner provision={sync.provision} destroyed={sync.destroyed} />
         {topo.isError && <ApiErrorBox error={topo.error} />}
         {graph && (
-          <TopologyGraph graph={graph} statusOverrides={sync.statuses} onSelectNode={setSelected} />
+          <TopologyGraph graph={graph} statusOverrides={sync.statuses} onSelectNode={setSelected}
+            viewportKey={sync.destroyed ? "destroyed" : sync.provision.phase}
+            layoutKey={user?.id && graph.layout_key ? `${user.id}:${graph.layout_key}` : undefined} />
         )}
 
         {consoles.length > 0 && (
@@ -187,7 +188,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
           {alerts.data?.total === 0 && <p>Chưa có cảnh báo.</p>}
           <ul>{alerts.data?.items.map(alert => (
             <li key={alert.id} className="mt-2 text-sm">
-              <strong>{alert.signature}</strong> · mức {alert.severity}
+              <strong>{alert.signature}</strong> · SID {alert.signature_id} · mức {alert.severity}
               <div>{alert.src_ip} → {alert.dest_ip} · {alert.proto}</div>
               <time dateTime={alert.ts}>{new Date(alert.ts).toLocaleString()}</time>
             </li>

@@ -10,7 +10,7 @@ from app.models.enums import ACTIVE_SANDBOX_STATUSES
 from app.models.sandbox import Sandbox
 from app.schemas.activity import AuditLogOut, CleanupRequest, SystemStats
 from app.schemas.common import JobAccepted
-from app.services import system_service
+from app.services import lab_operations, system_service
 from app.services.event_bus import get_async_redis
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -24,6 +24,12 @@ async def system_stats(db: DbSession, _: AdminUser) -> SystemStats:
         .select_from(Sandbox)
         .where(Sandbox.status.in_(list(ACTIVE_SANDBOX_STATUSES)))
     )
+    reserved = await db.scalar(
+        select(func.count()).select_from(Sandbox).where(lab_operations.reserves_runtime())
+    )
+    blocked = await db.scalar(
+        select(func.count()).select_from(Sandbox).where(Sandbox.cleanup_blocked.is_(True))
+    )
     try:
         raw = await get_async_redis().get(system_service.SNAPSHOT_KEY)
     except RedisError:
@@ -36,6 +42,8 @@ async def system_stats(db: DbSession, _: AdminUser) -> SystemStats:
         mem_available_mb=avail,
         load_avg=system_service.load_avg(),
         active_sandboxes=active or 0,
+        reserved_sandboxes=reserved or 0,
+        blocked_sandbox_cleanups=blocked or 0,
         containers=snap.get("containers"),
         containers_running=snap.get("containers_running"),
         bridges=snap.get("bridges"),
