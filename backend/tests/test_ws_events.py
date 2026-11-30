@@ -244,3 +244,26 @@ async def test_events_ignores_binary_frames_from_client(fake_redis):
     url = _events_url(sb.id, await ws_ticket.issue(owner.id))
     payload = '{"type":"node.status","node":"web","status":"running"}'
     assert _send_binary_and_receive(url, channel, payload, fake_redis) == payload
+
+
+async def test_attack_output_is_staff_only(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.api.ws.routes import _forward
+
+    async def events(channel):
+        yield '{"type":"attack.output","line":"fixture"}'
+        yield '{"type":"campaign.started"}'
+        yield '{"type":"ids.alert"}'
+        yield '{"type":"check.result"}'
+
+    monkeypatch.setattr(event_bus, "subscribe", events)
+    student = AsyncMock()
+    await _forward(student, "sandbox:fixture", staff_only_filter=True)
+    assert [call.args[0] for call in student.send_text.await_args_list] == [
+        '{"type":"ids.alert"}',
+        '{"type":"check.result"}',
+    ]
+    staff = AsyncMock()
+    await _forward(staff, "sandbox:fixture")
+    assert staff.send_text.await_count == 4

@@ -55,7 +55,7 @@ class ConsoleType(StrEnum):
 # --------------------------------------------------------------------------- #
 class Metadata(StrictModel):
     name: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
-    title: str
+    title: str = Field(min_length=1, max_length=200)
     description: str = ""
     difficulty: Literal["easy", "medium", "hard"] = "medium"
     estimated_minutes: int = Field(default=60, alias="estimatedMinutes", ge=5, le=600)
@@ -72,7 +72,7 @@ class Resources(StrictModel):
     @field_validator("memory")
     @classmethod
     def _memory_fmt(cls, v: str) -> str:
-        if not MEMORY_RE.match(v):
+        if len(v) > 16 or not MEMORY_RE.fullmatch(v):
             raise ValueError("memory phải dạng <số><k|m|g>, ví dụ 128m")
         return v.lower()
 
@@ -89,7 +89,7 @@ class VmSpec(StrictModel):
     @field_validator("memory")
     @classmethod
     def _vm_memory(cls, v: str) -> str:
-        if not MEMORY_RE.match(v):
+        if len(v) > 16 or not MEMORY_RE.fullmatch(v):
             raise ValueError("vm.memory phải dạng <số><k|m|g>, ví dụ 256m")
         unit = v[-1].lower()
         size = float(v[:-1]) * {"k": 1024, "m": 1024**2, "g": 1024**3}[unit]
@@ -245,7 +245,7 @@ class CheckSpec(StrictModel):
 
 class Challenge(StrictModel):
     key: Name
-    title: str
+    title: str = Field(min_length=1, max_length=200)
     description: str = ""
     points: int = Field(ge=0, le=1000)
     type: Literal["flag", "check"]

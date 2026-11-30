@@ -111,9 +111,9 @@ Tiêu chí lấy từ [kế hoạch UAT](../09-testing-benchmarks.md). Lần ch�
 | UAT-01 | Chưa nghiệm thu | Stack scoring dùng cổng riêng. Cần chạy setup trên Ubuntu sạch và đăng nhập admin ở 8080. |
 | UAT-02 | Đạt validate và preview qua API. Import còn mở | Đăng nhập bằng tài khoản instructor tạm và gửi YAML scenario 2 qua nginx. Validate trả 200, `valid=true`, 7 thiết bị và 5 mạng. Preview trả 200 với đủ r1, r2, r3, h1, srv1, attacker, ids, 5 đỉnh mạng và 12 cạnh. Upload cùng YAML dưới dạng multipart đến `/scenarios/import` trả 501. Đã dọn tài khoản tạm. |
 | UAT-03 | Chưa nghiệm thu | Fixture tạo bản ghi sandbox trực tiếp. Cần luồng giao bài, Bắt đầu và graph trên UI. |
-| UAT-04 | Chưa nghiệm thu | Đã test worker check và award. Chưa đo thời gian từ cấu hình OSPF thật trên r3 tới khi cộng điểm. |
+| UAT-04 | Đạt qua engine và chấm trực tiếp, còn luồng sinh viên | Từ cấu hình OSPF trên r3 tới lúc đọc lại điểm trong PostgreSQL mất 10,35 giây ở lượt thử này. Gọi trực tiếp worker, chưa đo chu kỳ Beat hay thao tác mở terminal qua UI. |
 | UAT-05 | Chưa nghiệm thu | Các thử nghiệm sensor dùng marker riêng; chưa có bằng chứng cho SID 9000002 cùng output trên UI ở ca này. |
-| UAT-06 | Một phần | Worker thật chấm 0 điểm khi chặn cả hai client và 200 điểm khi chỉ chặn nguồn yêu cầu. Firewall của phép thử đặt trên server. Còn bước áp rule trên r3 của topology OSPF. [Chi tiết D13](#d13--chấm-firewall-thật). |
+| UAT-06 | Đạt qua worker với rule trên r3 | Dùng ba router FRRouting và năm segment của scenario 2. Chặn SSH của cả hai client trên r3 cho 0 điểm firewall. Cho h1 qua và giữ chặn client còn lại cho đúng một award 200 điểm. [Điều kiện thử](#d13--firewall-trên-r3-của-scenario-2). |
 | UAT-07 | Đạt qua API | Hai sinh viên có sandbox riêng cùng scenario. Nộp flag từ sandbox thứ hai cho sandbox thứ nhất trả correct=false và DB có audit integrity.flag_shared. |
 | UAT-08 | Chưa nghiệm thu | Dọn container thử thành công. Chưa đo tài nguyên sau thao tác Destroy qua hệ thống. |
 | UAT-09 | Một phần | API alerts và challenges của sandbox khác đều trả 403. Endpoint chi tiết sandbox còn stub, chưa đủ bằng chứng cho toàn bộ API sandbox. |
@@ -183,3 +183,75 @@ Ghép tạm các module backend thay đổi ở C4 (`origin/feat/61-ws-events`, 
 | Mirror → IDS → Beat → Lab | Khi trang Lab đang mở, gửi một ICMP echo request trong network namespace riêng. `tc mirred` chuyển bản sao đến eth1 của Suricata. EVE ghi SID thử 9901171, nguồn 192.0.2.1, đích 192.0.2.2. Beat gọi worker thu EVE. PostgreSQL có đúng một alert khớp. Chromium hiển thị sự kiện `ids.alert` và đúng một dòng “Role D mirror echo” với hai IP trên. |
 
 Phép thử bắt đầu từ sandbox và node fixture. Provisioning của B, mạng OSPF và chữ ký SID 9000002 trong UAT-05 vẫn cần nghiệm thu riêng.
+
+### D13 — firewall trên r3 của scenario 2
+
+Lần đầu dựng qua engine, lệnh khởi động lại FRR làm container r1 thoát với mã 137. Đã chuyển cả ba router sang nạp cấu hình bằng `vtysh -f /etc/frr/frr.conf` và đặt LF cho file `images/router/daemons` mà shell đọc. Đã build lại image router và host. Engine dựng bảy node trên năm Linux bridge trong namespace riêng và hoàn thành sau 8,12 giây. Cấu hình thử giữ địa chỉ và vai trò định tuyến của YAML, dùng image host cho client kiểm tra bị chặn, bỏ thông tin đăng nhập yếu trên srv1 và chỉ nạp các challenge kiểm tra phòng thủ.
+
+| Trạng thái trong lab | Kết quả của worker và PostgreSQL |
+|---|---|
+| r3 chưa chạy OSPF | Cả ba check đều trượt. Sandbox có 0 award. |
+| r3 có đủ hai neighbor Full, hai client tới được TCP/22 của srv1 | Check kết nối được 200 điểm và check neighbor được 100. Check firewall vẫn trượt. Từ lúc gửi cấu hình đến khi đọc lại điểm mất 10,35 giây trong một lần đo. Profile ICMP của h1 cũng được engine tự khởi động. |
+| r3 chặn chuyển tiếp TCP/22 từ cả hai client tới srv1 | Điều kiện ẩn cho h1 trượt. Điểm firewall là 0. |
+| r3 cho h1 qua, tiếp tục chặn client còn lại | Firewall đạt 200 điểm. Chấm lại không thêm award. Tổng cuối là 500 điểm từ ba challenge. |
+
+Phép thử dùng `Orchestrator.provision`, hàm worker `run_checks` và PostgreSQL của stack D. Engine đã dọn container sau lượt chạy và fixture DB đã được xóa. Thời gian trên chưa bao gồm việc sinh viên mở terminal qua C hoặc chờ lịch Beat.
+
+### CI Backend + Orchestrator trên f954db6
+
+Đã chạy lại các bước của job trong worktree Linux tách biệt tạo từ commit push, áp dụng các thay đổi lint và fixture đang có ở nhánh D. GitHub API trả 404 khi đọc danh sách Actions của origin bằng quyền hiện có. Các số dưới đây là kết quả local.
+
+| Bước của CI | Kết quả |
+|---|---|
+| Đồng bộ môi trường | `uv sync --all-packages --frozen` thành công. |
+| Ruff 0.17.4 | Ban đầu có lỗi thứ tự import I001 và ba file cần kiểm tra định dạng. Sau khi sắp import và format, lint đạt, 99 file đúng định dạng. |
+| Orchestrator | 73 test đạt. Theo cấu hình mặc định, 3 test privileged nằm ngoài lượt chạy CI. |
+| Backend | Lượt đầu có 5 test lỗi và 41 đạt. Đã sửa kiểu UUID của dữ liệu thử và tách slug cho từng scenario mẫu. Bản chạy cuối bao gồm thay đổi đồng thời trong working tree về việc tạo user fixture và catalog. Cả 46 test đạt, coverage 81%. |
+| OpenAPI | Tại commit gốc, kết quả export chênh 51 dòng JSON và 37 dòng YAML. Bước so sánh hợp đồng API vẫn phát hiện khác biệt. |
+| Validate topology | Cả hai scenario và hai topology ví dụ đều đạt. |
+
+Job Docker khai báo phụ thuộc cả backend và frontend. Khi backend lỗi, GitHub bỏ qua job Docker. Trạng thái chạy trên GitHub cần được xác nhận bằng một lượt CI mới sau khi thay đổi được đưa lên nhánh.
+
+### Merge main vào Role D ngày 30/11/2026
+
+Đã fetch origin và fast-forward nhánh local `feat/role-d-security-scoring` từ `f954db6` tới `a943189` của `origin/main`. PR #128 đưa phiên đăng nhập, WebSocket, terminal và desktop của C vào main. Đã kiểm tra SHA-256 của sáu file có thay đổi nội dung local trước và ngay sau merge. Cả sáu trùng khớp. Sau đó đã bổ sung mốc bàn giao vào hướng dẫn và báo cáo. Nhánh D trên origin vẫn ở `f954db6`.
+
+Kiểm thử trong thư mục tạm từ cây Git sau merge, có áp dụng sáu file local. Backend đạt 194 test, coverage 85,55%. Orchestrator đạt 73 test, 3 test privileged nằm ngoài lượt chạy. Frontend build thành công, 49 test đạt. Ruff, ESLint, đối chiếu kiểu TypeScript với OpenAPI đã lưu và kiểm tra cấu hình Compose mặc định, GUI và scoring đều đạt. Kết quả OpenAPI JSON và YAML sinh từ backend vẫn khác hai file đã lưu. Đây là kết quả local.
+
+### Kiểm tra stack scoring độc lập sau merge
+
+Stack D chỉ dùng PostgreSQL và Redis để chạy các luồng scoring. Sau khi ghép C, healthcheck của API mặc định yêu cầu cả Docker, trong khi Compose scoring không cấp Docker socket. Đã cấu hình readiness theo dependency của stack. Probe mặc định của bản đầy đủ vẫn trả 503 khi Docker lỗi. Trong stack D, Redis lỗi vẫn làm readiness trả 503. Toàn bộ 19 test trong `test_auth_session.py` đạt, gồm ca hồi quy mới.
+
+Chạy lại lệnh `up -d --build --wait` trên stack D thành công. Qua nginx, readiness trả HTTP 200 với `db=ok`, `redis=ok` và `docker=not_required`. Smoke test đạt cả hai nhóm chấm điểm và tiếp nhận alert. Chromium 158 đăng nhập, đọc alert mẫu trong Lab, nộp sai rồi nộp đúng flag và xác nhận 1 challenge, 35 điểm trên Scoreboard. Đã xóa fixture riêng của bài Chromium. Bài smoke tạo và giữ fixture trong DB scoring theo hành vi của script.
+
+### D11 — khôi phục điểm sau khi mất kết nối trên bản đã merge
+
+Trên stack scoring của nhánh D tại `a943189` với bản sửa readiness local, Chromium mở Scoreboard qua nginx. Một proxy TCP chỉ phục vụ trình duyệt thử cho phép ngắt và khôi phục đường truyền trong khi PostgreSQL, Redis, API và nginx vẫn chạy. Ban đầu chưa có dòng điểm của sinh viên fixture.
+
+1. Trình duyệt ghi nhận handshake HTTP 101 cho WebSocket scoreboard. Ngắt proxy và xác nhận sự kiện đóng chính socket đó.
+2. Khi trình duyệt vẫn mất kết nối, một client khác nộp flag hợp lệ qua API cho sinh viên fixture. API trả 35 điểm. Kiểm tra DOM lúc này vẫn chưa có dòng điểm của sinh viên.
+3. Khôi phục đường truyền. Chromium ghi nhận handshake 101 trên kết nối mới. Cùng trang đang mở tự hiển thị đúng 1 challenge và 35 điểm. Giá trị `performance.timeOrigin` giữ nguyên suốt phép thử, xác nhận trang không reload.
+
+Đã dọn tài khoản, sandbox và scenario thử. Kết quả xác nhận khả năng lấy lại điểm bị bỏ lỡ khi mất kết nối trên bản đã merge.
+
+### CI — đồng bộ OpenAPI và kiểu TypeScript
+
+Đã sinh lại JSON/YAML bằng `scripts/export_openapi.py` và kiểu frontend bằng `npm run gen:api`. Hợp đồng hiện có 37 đường dẫn và 46 operation. Các khác biệt với bản đã lưu gồm một endpoint có sẵn trong backend và mô tả của hai endpoint. Các file được cập nhật bằng trình sinh của repo.
+
+| Bước kiểm tra trên cây mã sau merge và thay đổi local | Kết quả |
+|---|---|
+| `uv sync --all-packages --frozen` | Đạt. |
+| Ruff lint và format | Đạt, 118 file đúng định dạng. |
+| Backend | 195 test đạt, coverage 85,59%, vượt ngưỡng 70% của repo. |
+| Orchestrator | 73 test đạt, 3 test privileged được loại theo cấu hình CI. Đã chạy lại bộ này sau sửa mode flag. |
+| OpenAPI | Sinh lại JSON/YAML và đối chiếu SHA-256 trước/sau, hai file trùng khớp. |
+| Frontend | Sinh lại kiểu API cho kết quả trùng khớp với file đã cập nhật. ESLint, TypeScript/Vite build và 49 test đều đạt. |
+| Cấu hình | Bốn topology mẫu và ba cấu hình Compose mặc định, GUI, scoring hợp lệ. |
+
+Các kết quả trên được thu ở local. Các file sinh ra và bản sửa vẫn cần nằm trong commit được đưa lên GitHub để job đối chiếu của Actions dùng chúng.
+
+### D9 — quyền đọc flag của user trong node
+
+Phép thử qua `Orchestrator._copy_files_and_flags` và DockerRuntime cho thấy flag cũ có chủ sở hữu root và mode 0640. User web trong image webapp và user ops trong image server đều bị từ chối khi đọc file của scenario tương ứng. Bằng chứng D9 trước đó chỉ kiểm nội dung bằng user mặc định của bài thử nên chưa phát hiện lỗi này.
+
+Đã sửa mode của flag được cấp mới thành 0644 và cập nhật kỳ vọng hồi quy trong test engine. Chạy lại trên hai container `network none` với cùng đường dẫn trong YAML, cả web và ops đọc lại đúng nội dung fixture. Webapp xử lý thành công request sản phẩm hợp lệ với HTTP 200 sau khi nhận file. Các container được dọn sau phép thử. Engine trong image API của stack scoring đã được build lại từ source. Sandbox cũ cần cấp lại file hoặc tạo lại để nhận mode mới.

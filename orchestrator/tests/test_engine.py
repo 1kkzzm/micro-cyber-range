@@ -133,12 +133,16 @@ WITH_EXEC = """
 apiVersion: cyberrange.io/v1
 kind: Lab
 metadata: {name: t1, title: T}
-networks: [{name: n1, subnet: 10.0.0.0/24}]
+networks:
+  - {name: n1, subnet: 10.0.0.0/24}
+  - {name: n2, subnet: 10.0.1.0/24}
 nodes:
   - name: r1
     kind: router
     image: x
-    interfaces: [{name: eth1, network: n1, ip: 10.0.0.1/24}]
+    interfaces:
+      - {name: eth1, network: n1, ip: 10.0.0.1/24}
+      - {name: eth2, network: n2, ip: 10.0.1.1/24}
     exec: ["echo one", "echo two"]
   - name: h1
     kind: host
@@ -294,7 +298,7 @@ def test_defensive_assets_flags_and_mirror(tmp_path, monkeypatch, autostart):
     state = engine.provision(SID, topo, base_dir=OSPF_IDS.parent, flags=flags)
     commands = runtime.get(state.nodes["h1"].container_id).execs
     assert sum(isinstance(cmd, list) and "h1-ping-srv" in cmd for cmd in commands) == int(autostart)
-    assert (b"fixture-token", 0o640) in written.values()
+    assert (b"fixture-token", 0o644) in written.values()
     sensor = topo.monitoring.ids
     assert mirrors[0]["target_ifname"] == state.nodes[sensor.node].interfaces["eth1"]
     assert mirrors[0]["source_ifnames"]

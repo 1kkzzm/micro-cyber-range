@@ -21,6 +21,7 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       SCORING_FIXTURE: "1"
+      CR_READINESS_REQUIRES_DOCKER: "false"
       CR_JWT_SECRET: ${CR_JWT_SECRET:?Set CR_JWT_SECRET in .env}
       CR_FLAG_SECRET: ${CR_FLAG_SECRET:?Set CR_FLAG_SECRET in .env}
       CR_DATABASE_URL: postgresql+psycopg://scoring:local-scoring@db:5432/scoring
