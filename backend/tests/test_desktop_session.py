@@ -13,6 +13,7 @@ from app.services.desktop_session import (
     _negotiate,
     _read_instruction,
 )
+from orchestrator.topology.schema import ConsoleType
 
 
 def source(*instructions: str) -> asyncio.StreamReader:
@@ -78,6 +79,38 @@ async def test_guacd_handshake_uses_only_fixed_protocol_relay_and_server_options
         "127.0.0.1",
         "8123",
         "",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("protocol", "arguments", "expected"),
+    [
+        (ConsoleType.SSH, ("host-key",), ("[127.0.0.1]:8123 fixture-pin",)),
+        (
+            ConsoleType.RDP,
+            ("security", "cert-fingerprints", "ignore-cert"),
+            ("tls", "sha256:fixture-pin", ""),
+        ),
+    ],
+)
+async def test_guacd_pins_managed_console_identity(protocol, arguments, expected):
+    guacd = source(
+        _encode("args", "hostname", "port", "username", "password", *arguments),
+        _encode("ready", "fixture"),
+    )
+    writer = Writer()
+    await _negotiate(guacd, writer, "127.0.0.1", 8123, "fixture-pass", protocol, "fixture-pin")
+    instructions = source(writer.data.decode())
+    assert await _read_instruction(instructions) == ["select", protocol]
+    for _ in range(5):
+        await _read_instruction(instructions)
+    assert await _read_instruction(instructions) == [
+        "connect",
+        "127.0.0.1",
+        "8123",
+        "student",
+        "fixture-pass",
+        *expected,
     ]
 
 

@@ -48,22 +48,28 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
     lab = response.json()
     url = f"{API}/sandboxes/{lab['id']}"
     assert lab["status"] == "pending"
+    assert lab["lifecycle_revision"] == 1
     assert lab["expires_at"] is None
     assert len(lab["nodes"]) == 3
     assert (await client.post(f"{API}/sandboxes", json=request, headers=student)).status_code == 429
 
     events = []
     updates = []
+    revisions_at_publish = []
 
     def publish(_, event):
-        events.append(event["type"])
-        if event["type"] == "provision.done":
+        events.append(event)
+        if event["type"] in ("provision.step", "provision.done", "sandbox.status"):
             with sync_session() as db:
                 row = db.get(Sandbox, UUID(lab["id"]))
-                updates.append((row.status, {n.container_name for n in row.nodes}))
+                revisions_at_publish.append((row.lifecycle_revision, event["lifecycle_revision"]))
+                if event["type"] == "provision.done":
+                    updates.append((row.status, {n.container_name for n in row.nodes}))
 
     class Runtime:
         def provision(self, sandbox_id, topo, *, base_dir, on_event):
+            on_event({"type": "provision.step", "step": "networks"})
+            on_event({"type": "provision.step", "step": "interfaces"})
             on_event({"type": "provision.done", "seconds": 0.5})
             return SandboxState(
                 sandbox_id,
@@ -84,12 +90,38 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
     assert updates == [("running", {"test-h1", "test-r1", "test-h2"})]
     info = (await client.get(url, headers=student)).json()
     assert info["status"] == "running"
+    assert info["runtime_generation"] == lab["job_id"]
     assert info["expires_at"]
-    assert (await client.get(f"{url}/topology", headers=student)).status_code == 200
+    graph = (await client.get(f"{url}/topology", headers=student)).json()
+    assert graph["sandbox_status"] == "running"
+    assert graph["lifecycle_revision"] == info["lifecycle_revision"]
+    assert graph["runtime_generation"] == info["runtime_generation"]
+    for _ in range(2):
+        previous = graph
+        reset = await client.post(f"{url}/actions/reset", headers=student)
+        assert reset.status_code == 202, reset.text
+        job = reset.json()["job_id"]
+        pending = (await client.get(f"{url}/topology", headers=student)).json()
+        assert pending["sandbox_status"] == "resetting"
+        assert pending["runtime_generation"] == previous["runtime_generation"]
+        assert pending["lifecycle_revision"] > previous["lifecycle_revision"]
+        provision.execute_lab_job.run(job)
+        graph = (await client.get(f"{url}/topology", headers=student)).json()
+        assert graph["sandbox_status"] == "running"
+        assert graph["runtime_generation"] == job
+        assert graph["lifecycle_revision"] > pending["lifecycle_revision"]
+    steps = [e for e in events if e["type"] == "provision.step"]
+    assert [e["step_order"] for e in steps] == [1, 2, 1, 2, 1, 2]
+    revisions = [e["lifecycle_revision"] for e in events]
+    assert revisions == sorted(revisions)
+    assert all(stored == published for stored, published in revisions_at_publish)
     assert (await client.delete(url, headers=student)).status_code == 202
     provision.execute_lab_job.run(sent[-1])
     assert (await client.get(url, headers=student)).json()["status"] == "destroyed"
-    assert events.count("sandbox.destroyed") == 1
+    graph = (await client.get(f"{url}/topology", headers=student)).json()
+    assert graph["sandbox_status"] == "destroyed"
+    assert {node["status"] for node in graph["nodes"] if node["kind"] != "network"} == {"stopped"}
+    assert sum(e["type"] == "sandbox.destroyed" for e in events) == 1
     scenario_url = f"{API}/scenarios/{scenario_id}"
     etag = (await client.get(scenario_url, headers=teacher)).headers["ETag"]
     assert (

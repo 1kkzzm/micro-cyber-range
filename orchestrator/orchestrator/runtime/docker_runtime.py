@@ -25,7 +25,7 @@ from .. import naming
 from ..exceptions import ProvisionError
 from ..topology.resources import effective_memory
 from ..topology.resources import memory_to_bytes as memory_to_bytes
-from ..topology.schema import Node, NodeKind, Resources
+from ..topology.schema import DESKTOP_PORTS, ConsoleType, Node, NodeKind, Resources
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +75,7 @@ CAPS_BY_KIND: dict[NodeKind, list[str]] = {
     NodeKind.IDS: ["NET_RAW", "NET_ADMIN", "SYS_NICE"],
     NodeKind.TRAFFIC: ["NET_RAW"],
     NodeKind.DESKTOP: ["NET_RAW", "SETUID", "SETGID", "CHOWN"],
+    NodeKind.VPN: ["NET_ADMIN"],
     # QEMU wrapper: tạo tapN + tc mirred trong netns của chính nó. Guest không có cap gì trên host.
     NodeKind.VM: ["NET_ADMIN"],
 }
@@ -102,6 +103,7 @@ READ_ONLY_TMPFS: dict[NodeKind, dict[str, str]] = {
         "/tmp": "size=16m",  # noqa: S108 - đường dẫn TRONG container, không phải host
     },
     NodeKind.TRAFFIC: {"/tmp": "size=16m", "/run": "size=1m"},  # noqa: S108
+    NodeKind.VPN: {"/run": "size=1m,mode=0700,nosuid,nodev,noexec"},
 }
 
 
@@ -193,6 +195,7 @@ class DockerRuntime:
         seccomp_profile: Path | None = None,
         apparmor_profile: str | None = None,
         vm_kvm: bool | None = None,
+        desktop_password: Callable[[str, str, str, ConsoleType], str] | None = None,
     ) -> None:
         import docker
 
@@ -200,6 +203,7 @@ class DockerRuntime:
         self.seccomp_profile = resolve_seccomp(seccomp_profile)
         self.apparmor_profile = resolve_apparmor(apparmor_profile)
         self.vm_kvm = resolve_kvm(vm_kvm)
+        self.desktop_password = desktop_password
         # Đọc 1 lần: Docker API nhận NỘI DUNG JSON của profile (giống `docker run` CLI đọc file).
         self._seccomp_json = self.seccomp_profile.read_text() if self.seccomp_profile else None
         log.info(
@@ -223,6 +227,8 @@ class DockerRuntime:
         mem = effective_memory(node, resources)
         devices: list[str] = []
         sysctls = ROUTER_SYSCTLS if node.kind == NodeKind.ROUTER else {}
+        if node.kind == NodeKind.VPN:
+            sysctls = {"net.ipv4.ip_forward": "1"}
         if node.kind == NodeKind.VM:
             env.update(vm_environment(node, self.vm_kvm))
             devices = ["/dev/net/tun:/dev/net/tun:rwm"]
@@ -266,6 +272,23 @@ class DockerRuntime:
         nếu thiếu, làm provision chậm hàng chục giây.
         """
         kwargs = self.build_create_kwargs(sandbox_id, node, resources, extra_env)
+        if node.kind == NodeKind.DESKTOP and self.desktop_password is not None:
+            protocol = node.console.type
+            kwargs["user"] = "0:0"
+            kwargs["cap_add"] = [*kwargs["cap_add"], "KILL"]
+            kwargs["environment"]["CR_DESKTOP_PROTOCOL"] = protocol.value
+            ssh = protocol == ConsoleType.SSH
+            container = self.client.containers.create(**kwargs)
+            password = self.desktop_password(sandbox_id, node.name, container.id, protocol)
+            self.put_file(
+                container,
+                f"/run/secrets/desktop_{'ssh' if ssh else 'vnc'}_password",
+                f"{password}\n".encode(),
+                mode=0o400,
+                uid=0 if ssh else 1001,
+            )
+            container.start()
+            return container, self.wait_pid(container)
         container = self.client.containers.run(**kwargs)
         return container, self.wait_pid(container)
 
@@ -276,6 +299,8 @@ class DockerRuntime:
             state = container.attrs["State"]
             pid = int(state.get("Pid") or 0)
             if pid > 0:
+                if self.desktop_password and container.labels.get(naming.LABEL_KIND) == "desktop":
+                    self._wait_desktop(container)
                 return pid
             if state.get("Status") in ("exited", "dead"):
                 break
@@ -285,19 +310,42 @@ class DockerRuntime:
             f"Container {container.name} không chạy (status={container.status}). Log:\n{logs}"
         )
 
+    def _wait_desktop(self, container) -> None:
+        prefix = "CR_DESKTOP_PROTOCOL="
+        protocol = next(
+            (
+                value.removeprefix(prefix)
+                for value in container.attrs["Config"]["Env"]
+                if value.startswith(prefix)
+            ),
+            ConsoleType.VNC,
+        )
+        port = DESKTOP_PORTS[ConsoleType(protocol)]
+        for _ in range(60):
+            status, output = container.exec_run(
+                ["ss", "-H", "-ltn", f"sport = :{port}"], user="1000:1000"
+            )
+            if status == 0 and f"127.0.0.1:{port}".encode() in output:
+                return
+            time.sleep(0.25)
+        raise ProvisionError("Managed console did not become ready")
+
     def get(self, container_id_or_name: str):
         return self.client.containers.get(container_id_or_name)
 
     def get_node(self, sandbox_id: str, node: str):
         return self.get(naming.container_name(sandbox_id, node))
 
-    def put_file(self, container, dst_path: str, content: bytes, mode: int = 0o644) -> None:
+    def put_file(
+        self, container, dst_path: str, content: bytes, mode: int = 0o644, *, uid: int = 0
+    ) -> None:
         """Copy 1 file vào container bằng put_archive (dùng cho config FRR, flag...)."""
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w") as tar:
             info = tarfile.TarInfo(name=Path(dst_path).name)
             info.size = len(content)
             info.mode = mode
+            info.uid = uid
             tar.addfile(info, io.BytesIO(content))
         buf.seek(0)
         container.put_archive(str(Path(dst_path).parent), buf.getvalue())

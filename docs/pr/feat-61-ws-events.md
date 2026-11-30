@@ -87,5 +87,24 @@ backend 59 passed sau khi rebase lên feat/59 (coverage 89%) · orchestrator 13 
   - `_drain()` dùng `await ws.receive()` và kiểm `msg.get("type") == "websocket.disconnect"` thay vì `receive_text()`, giúp bỏ qua frame binary từ client mà không văng `KeyError('text')` hay đóng `1011`.
   - `_forward()` dùng `aclosing(event_bus.subscribe(channel))` và bắt `WebSocketDisconnect` để trả về êm nếu client ngắt đúng lúc đang gửi frame (tránh log `ws_stream_failed` giả và vẫn đóng pubsub ngay).
   - `_measure()` trong `tests/e2e/test_ws_event_latency.py` bọc phần đo sau khi tạo client Redis trong `try: ... finally: await redis.aclose()` và đặt `asyncio.wait_for(ws.recv(), 5.0)` trong vòng lặp đo.
+
+## Tín hiệu sẵn sàng cho snapshot sau reconnect
+
+HTTP Upgrade xác nhận socket đã mở và quyền đã được kiểm. Redis vẫn có
+thể chưa nhận lệnh subscribe ở thời điểm đó. Nếu client đọc snapshot rồi
+worker commit và publish trước khi Redis thêm subscriber, browser giữ
+snapshot cũ tới lần refetch tiếp theo.
+
+Client của sandbox events và scoreboard có thể thêm `stream_ready=true`
+vào URL kết nối. API gửi frame text `{"type":"stream.ready"}` sau khi đọc
+ACK subscribe của Redis. Frame do API tạo riêng cho kết nối. Payload event
+từ publisher vẫn qua đường cũ. Client cũ tiếp tục nhận domain event với
+URL hiện tại. Tín hiệu cũng có thể lặp khi Redis client subscribe lại.
+
+Trình tự phục hồi là mở stream, nhận `stream.ready`, rồi lấy lại snapshot
+REST với các event đến trong thời gian đọc được áp dụng theo hợp đồng
+reconciliation của C9. Subscription vẫn bị dọn khi socket ngắt. Ca kiểm
+đăng ký mới publish ngay sau khi client nhận ready và yêu cầu event đến
+đúng cùng kết nối.
 - **Test bổ sung (`backend/tests/test_ws_events.py`)**: thêm `test_subscribe_closes_pubsub_when_redis_fails_mid_stream` và `test_events_ignores_binary_frames_from_client`.
 - **Kiểm chứng sau sửa**: `ruff check` và `ruff format --check` pass trên cả 4 file; `pytest tests/test_ws_events.py tests/test_ws_auth.py -q --no-cov` đạt **30 passed** (15.97s).

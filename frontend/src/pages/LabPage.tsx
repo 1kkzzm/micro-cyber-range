@@ -2,19 +2,21 @@ import { Flag, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAlerts, useChallenges, useSubmitFlag, useTopology } from "../api/hooks";
-import type { SandboxEvent } from "../api/types";
+import { isGuacamoleConsole, type SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import RemoteDesktop from "../components/desktop/RemoteDesktop";
 import WebTerminal from "../components/terminal/WebTerminal";
 import NodePanel from "../components/topology/NodePanel";
+import ProvisionBanner from "../components/topology/ProvisionBanner";
 import TopologyGraph from "../components/topology/TopologyGraph";
-import { type ProvisionState, snapshotMatchesSandbox, useSandboxSync } from "../lib/sandboxSync";
+import VpnDownload from "../components/topology/VpnDownload";
+import { snapshotMatchesSandbox, useSandboxSync } from "../lib/sandboxSync";
 import { useSandboxEvents } from "../lib/ws";
 import { useAuth } from "../store/auth";
 import AttackPanel from "./instructor/AttackPanel";
 
-type ConsoleTab = { node: string; kind: "shell" | "vnc" };
-type ConsoleTabs = { tabs: ConsoleTab[]; active: string | null };
+type ConsoleTab = { node: string; kind: "shell" | "desktop"; desktopEpoch: number };
+type ConsoleTabs = { tabs: ConsoleTab[]; active: string | null; generation?: string | null };
 
 function removeConsole(state: ConsoleTabs, node: string): ConsoleTabs {
   const index = state.tabs.findIndex((tab) => tab.node === node);
@@ -23,7 +25,7 @@ function removeConsole(state: ConsoleTabs, node: string): ConsoleTabs {
   const active = state.active === node
     ? (tabs[index]?.node ?? tabs.at(-1)?.node ?? null)
     : state.active;
-  return { tabs, active };
+  return { ...state, tabs, active };
 }
 
 /**
@@ -45,7 +47,6 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   const { refetch: refreshChallenges } = challenges;
   const topo = useTopology(sandboxId);
   const snapshot = topo.data && snapshotMatchesSandbox(topo.data, sandboxId) ? topo.data : undefined;
-  const graph = snapshot;
 
   const [selected, setSelected] = useState<string | null>(null);
   const [consoleTabs, setConsoleTabs] = useState<ConsoleTabs>({
@@ -54,6 +55,10 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   });
 
   const { state: sync, markRequested, reconcile, handleEvent } = useSandboxSync(sandboxId);
+  const graph = sync.graph;
+  const vpnNode = graph?.nodes.find((node) => node.kind === "vpn")?.id;
+  const consoleAvailable = !sync.destroyed && (sync.status == null || sync.status === "running");
+  const { refetchSnapshot } = topo;
 
   const onAuthExpired = useCallback(() => {
     void navigate("/login");
@@ -63,33 +68,21 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
     handleEvent(e);
     if (e.type === "ids.alert") void refreshAlerts({ cancelRefetch: false });
     if (e.type === "check.result") void refreshChallenges();
-    if (e.type === "node.status" && e.status !== "running") {
-      setConsoleTabs((state) => state.tabs.some((tab) => tab.kind === "vnc" && tab.node === e.node)
-        ? removeConsole(state, e.node)
-        : state);
+    if (e.type === "sandbox.destroyed" || e.type === "sandbox.status" || (vpnNode && e.lifecycle_revision === undefined && (
+      (e.type === "node.status" && e.node === vpnNode) || e.type === "provision.failed"
+    ))) {
+      void refetchSnapshot();
     }
-    if (e.type === "sandbox.destroyed") {
-      setConsoleTabs((state) => {
-        const tabs = state.tabs.filter((tab) => tab.kind === "shell");
-        const active = tabs.some((tab) => tab.node === state.active)
-          ? state.active
-          : (tabs.at(-1)?.node ?? null);
-        return { tabs, active };
-      });
-    }
-  }, [handleEvent, refreshAlerts, refreshChallenges]);
+  }, [handleEvent, refreshAlerts, refreshChallenges, refetchSnapshot, vpnNode]);
 
-  const { refetchSnapshot } = topo;
-
-  const onWsOpen = useCallback(() => {
+  const onWsReady = useCallback(() => {
     markRequested();
     void refetchSnapshot();
     void refreshChallenges();
     void refreshAlerts();
   }, [markRequested, refetchSnapshot, refreshChallenges, refreshAlerts]);
 
-  // Transport mở trước khi server xác nhận subscribe. Lấy lại snapshot khi reconnect.
-  useSandboxEvents(sandboxId, onEvent, { onOpen: onWsOpen, onAuthExpired });
+  useSandboxEvents(sandboxId, onEvent, { onReady: onWsReady, onAuthExpired });
 
   useEffect(() => {
     if (snapshot) reconcile(snapshot);
@@ -101,14 +94,22 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
     return { ...found, status: sync.statuses[found.id] ?? found.status };
   }, [graph, selected, sync.statuses]);
 
+  const availableTabs = (state: ConsoleTabs) =>
+    state.generation === sync.runtimeGeneration
+      ? state.tabs.filter((tab) => tab.kind === "shell" || tab.desktopEpoch === (sync.desktopEpochs.get(tab.node) ?? 0))
+      : [];
   const openConsole = (node: string, kind: ConsoleTab["kind"]) => {
-    setConsoleTabs((s) => ({
-      tabs: s.tabs.some((tab) => tab.node === node) ? s.tabs : [...s.tabs, { node, kind }],
-      active: node,
-    }));
+    setConsoleTabs((state) => {
+      const tabs = availableTabs(state);
+      if (!tabs.some((tab) => tab.node === node)) {
+        tabs.push({ node, kind, desktopEpoch: sync.desktopEpochs.get(node) ?? 0 });
+      }
+      return { tabs, active: node, generation: sync.runtimeGeneration };
+    });
   };
 
-  const { tabs: consoles, active } = consoleTabs;
+  const consoles = availableTabs(consoleTabs);
+  const active = consoles.find((tab) => tab.node === consoleTabs.active)?.node ?? consoles[0]?.node;
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)_360px] gap-4">
@@ -121,7 +122,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             layoutKey={user?.id && graph.layout_key ? `${user.id}:${graph.layout_key}` : undefined} />
         )}
 
-        {consoles.length > 0 && (
+        {consoleAvailable && consoles.length > 0 && (
           <div className="card flex min-h-[360px] flex-col p-2">
             <div className="flex gap-1 border-b border-slate-800 pb-1">
               {consoles.map(({ node, kind }) => (
@@ -138,7 +139,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
                   </button>
                   <button
                     type="button"
-                    aria-label={`Đóng ${kind === "vnc" ? "desktop" : "terminal"} ${node}`}
+                    aria-label={`Đóng ${kind === "desktop" ? "desktop" : "terminal"} ${node}`}
                     onClick={() => setConsoleTabs((s) => removeConsole(s, node))}
                     className="rounded p-0.5 hover:bg-slate-700"
                   >
@@ -150,7 +151,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             {/* Giữ phiên khi chuyển tab. */}
             {consoles.map(({ node, kind }) => {
               const target = graph?.nodes.find((item) => item.id === node);
-              const canViewDesktop = !sync.destroyed && target?.console === "vnc" && target.accessible
+              const canViewDesktop = target && isGuacamoleConsole(target.console) && target.accessible
                 && (sync.statuses[node] ?? target.status) === "running";
               return (
                 <div key={node} className={node === active ? "min-w-0 flex-1" : "hidden"}>
@@ -180,13 +181,19 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             sandboxId={sandboxId}
             node={{
               ...selectedNode,
-              accessible: selectedNode.accessible && !(sync.destroyed && selectedNode.console === "vnc"),
+              accessible: selectedNode.accessible && consoleAvailable,
             }}
             onOpenShell={(node) => openConsole(node, "shell")}
-            onOpenDesktop={(node) => openConsole(node, "vnc")}
+            onOpenDesktop={(node) => openConsole(node, "desktop")}
           />
         ) : (
           <div className="card text-sm text-slate-500">Chọn một node trên sơ đồ.</div>
+        )}
+        {graph?.vpn_config_status && (
+          <VpnDownload sandboxId={sandboxId}
+            availability={consoleAvailable
+              ? graph.vpn_config_status
+              : sync.provision.phase === "running" ? "pending" : "unavailable"} />
         )}
         <section className="card">
           <h3 className="font-semibold">Cảnh báo IDS</h3>
@@ -211,45 +218,6 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
           </ul>
         </div>
       </aside>
-    </div>
-  );
-}
-
-function ProvisionBanner({
-  provision,
-  destroyed,
-}: {
-  provision: ProvisionState;
-  destroyed: boolean;
-}) {
-  if (!destroyed && provision.phase === "idle") return null;
-
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="card flex items-center justify-between gap-3 py-2 text-sm"
-    >
-      {destroyed ? (
-        <span className="text-rose-400">Sandbox đã bị hủy</span>
-      ) : provision.phase === "running" ? (
-        <>
-          <span className="text-cyan-300">
-            Đang khởi tạo <span className="font-mono">{provision.step ?? "…"}</span>
-          </span>
-          {provision.count !== undefined && (
-            <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
-              {provision.count}
-            </span>
-          )}
-        </>
-      ) : provision.phase === "done" ? (
-        <span className="text-green-400">
-          Khởi tạo hoàn tất{provision.seconds !== undefined ? ` (${provision.seconds}s)` : ""}
-        </span>
-      ) : (
-        <span className="text-rose-400">Khởi tạo sandbox thất bại</span>
-      )}
     </div>
   );
 }

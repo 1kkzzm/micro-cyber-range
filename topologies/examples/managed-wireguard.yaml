@@ -1,0 +1,22 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: managed-wireguard
+  title: Managed WireGuard
+  description: Access one lab segment through an owner-scoped tunnel.
+networks:
+  - name: vpn-lan
+    subnet: 10.23.93.0/24
+nodes:
+  - name: vpn
+    kind: vpn
+    image: cyberrange/vpn:latest
+    student_access: false
+    console: { type: none }
+    interfaces:
+      - { name: eth1, network: vpn-lan, ip: 10.23.93.1/24 }
+  - name: lab-host
+    kind: host
+    image: cyberrange/host:latest
+    interfaces:
+      - { name: eth1, network: vpn-lan, ip: 10.23.93.10/24 }

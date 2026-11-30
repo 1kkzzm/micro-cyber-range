@@ -12,7 +12,7 @@ node status cập nhật lên graph < 1s -> không polling, luôn push.
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from datetime import UTC, datetime
 
@@ -59,13 +59,17 @@ async def publish(channel: str, event: dict) -> None:
     await get_async_redis().publish(channel, _encode(event))
 
 
-async def subscribe(channel: str) -> AsyncIterator[str]:
-    """Async generator trả về từng message (chuỗi JSON)."""
+async def subscribe(
+    channel: str, *, on_ready: Callable[[], Awaitable[None]] | None = None
+) -> AsyncIterator[str]:
+    """Trả message và báo sẵn sàng sau mỗi ACK subscribe từ Redis."""
     pubsub = get_async_redis().pubsub()
     try:
         await pubsub.subscribe(channel)
         async for msg in pubsub.listen():
-            if msg.get("type") == "message":
+            if msg.get("type") == "subscribe" and on_ready is not None:
+                await on_ready()
+            elif msg.get("type") == "message":
                 yield msg["data"]
     finally:
         # Bỏ qua lỗi unsubscribe khi Redis đã mất kết nối để vẫn đóng được pubsub.

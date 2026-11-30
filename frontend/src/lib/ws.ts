@@ -48,6 +48,7 @@ export interface WsDisconnectInfo {
 
 export interface ReconnectingWsOptions {
   path: string;
+  streamReady?: boolean;
   /** true cho terminal (1000 dừng hẳn), false cho event stream (1000 tự reconnect). */
   stopOnNormal?: boolean;
   binaryType?: BinaryType;
@@ -68,6 +69,7 @@ export interface SandboxEventsOptions {
   onAuthExpired?: () => void;
   onStateChange?: (state: WsConnState) => void;
   onOpen?: () => void;
+  onReady?: () => void;
 }
 
 function normalBackoffMs(attempt: number): number {
@@ -84,10 +86,12 @@ export async function wsTicket(): Promise<string> {
 }
 
 /** Lấy vé 1 lần rồi dựng URL WebSocket cùng origin (nginx/vite proxy /ws). */
-export async function wsUrl(path: string): Promise<string> {
+export async function wsUrl(path: string, streamReady = false): Promise<string> {
   const ticket = await wsTicket();
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  return `${proto}://${location.host}${path}?ticket=${encodeURIComponent(ticket)}`;
+  const params = new URLSearchParams({ ticket });
+  if (streamReady) params.set("stream_ready", "true");
+  return `${proto}://${location.host}${path}?${params}`;
 }
 
 /**
@@ -157,7 +161,7 @@ export function createReconnectingWs(opts: ReconnectingWsOptions): ReconnectingW
 
     let url: string;
     try {
-      url = await wsUrl(opts.path);
+      url = await wsUrl(opts.path, opts.streamReady);
     } catch (err) {
       if (disposed || myGen !== gen) return;
       if (err instanceof ApiError) {
@@ -314,16 +318,23 @@ export function useSandboxEvents(
   useEventStream(path, onEvent, options);
 }
 
-export function useEventStream<T>(
+export function useEventStream<T extends { type: string }>(
   path: string | null,
   onEvent: (event: T) => void,
   options?: SandboxEventsOptions,
 ) {
   const handlerRef = useRef(onEvent);
   const optionsRef = useRef(options);
+  const streamReady = Boolean(options?.onReady);
 
   useEffect(() => {
-    handlerRef.current = onEvent;
+    handlerRef.current = (event) => {
+      if (event?.type === "stream.ready") {
+        options?.onReady?.();
+        return;
+      }
+      onEvent(event);
+    };
     optionsRef.current = options;
   }, [onEvent, options]);
 
@@ -331,20 +342,26 @@ export function useEventStream<T>(
     if (!path) return;
     const conn = createReconnectingWs({
       path,
+      streamReady,
       stopOnNormal: false,
       onOpen: () => optionsRef.current?.onOpen?.(),
       onStateChange: (state) => optionsRef.current?.onStateChange?.(state),
       onAuthExpired: () => optionsRef.current?.onAuthExpired?.(),
       onMessage: (m) => {
-        let parsed: T;
+        if (typeof m.data !== "string") return;
+        let parsed: unknown;
         try {
-          parsed = JSON.parse(String(m.data)) as T;
+          parsed = JSON.parse(m.data);
         } catch {
           return;
         }
-        handlerRef.current(parsed);
+        if (
+          parsed === null || typeof parsed !== "object" || !("type" in parsed)
+          || typeof parsed.type !== "string" || !parsed.type.trim()
+        ) return;
+        handlerRef.current(parsed as T);
       },
     });
     return () => conn.dispose();
-  }, [path]);
+  }, [path, streamReady]);
 }

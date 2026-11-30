@@ -12,7 +12,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
 
 # iproute2 + iptables: worker dùng để debug/fallback lệnh `ip`, `tc`, `iptables`
 RUN apt-get update \
- && apt-get install -y --no-install-recommends iproute2 iptables \
+ && apt-get install -y --no-install-recommends iproute2 iptables util-linux wireguard-tools \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv

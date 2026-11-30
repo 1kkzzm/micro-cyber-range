@@ -15,6 +15,10 @@ export type Assignment = S["AssignmentOut"];
 export type AssignmentStudent = S["AssignmentStudent"];
 export type ValidationResult = S["ValidationResult"];
 export type Sandbox = S["SandboxOut"];
+
+export function isGuacamoleConsole(console?: string): boolean {
+  return console === "vnc" || console === "ssh" || console === "rdp";
+}
 export type SandboxAccepted = S["SandboxAccepted"];
 export type SandboxOperation = S["SandboxOperationOut"];
 export type SandboxOperationAccepted = S["SandboxOperationAccepted"];
@@ -30,13 +34,22 @@ export type AttackRun = S["AttackRunOut"];
 export type IdsAlert = S["IdsAlertOut"];
 
 /** Event đẩy qua WS /ws/sandboxes/{id}/events (xem docs/07-api.md mục WebSocket). */
-export type SandboxEvent =
+export type SandboxEvent = (
   | { type: "node.status"; node: string; status: string; ts: string }
-  | { type: "provision.step"; step: string; count?: number; ts: string }
+  | { type: "provision.step"; step: string; count?: number; step_order?: number; ts: string }
   | { type: "provision.done"; seconds: number; ts: string }
   | { type: "provision.failed"; ts: string }
   | { type: "attack.output"; run_id: string; line: string; ts: string }
   | { type: "attack.finished"; run_id: string; exit_code: number; ts: string }
   | { type: "check.result"; challenge: string; passed: boolean; ts: string }
   | { type: "ids.alert"; signature: string; src_ip: string; dest_ip: string; ts: string }
-  | { type: "sandbox.destroyed"; ts: string };
+  | { type: "sandbox.destroyed"; ts: string }
+  | {
+    type: "sandbox.status";
+    status: Sandbox["status"];
+    lifecycle_revision: number;
+    runtime_generation: string | null;
+    provision_seconds: number | null;
+    ts: string;
+  }
+) & { lifecycle_revision?: number };

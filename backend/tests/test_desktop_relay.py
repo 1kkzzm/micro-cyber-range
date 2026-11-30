@@ -85,7 +85,7 @@ async def test_only_guacd_attaches_and_only_stdout_is_forwarded(docker_exec):
         (
             "cr-a1b2c3-desktop",
             ["socat", "-t", "1", "STDIO", "TCP:127.0.0.1:5900,connect-timeout=2"],
-            {"stdin": True, "stdout": True, "stderr": True, "tty": False},
+            {"stdin": True, "stdout": True, "stderr": True, "tty": False, "user": "1000:1000"},
         )
     ]
 

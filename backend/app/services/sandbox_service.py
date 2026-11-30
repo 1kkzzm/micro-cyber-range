@@ -16,7 +16,7 @@ import uuid
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
@@ -106,7 +106,12 @@ async def create_sandbox(
     topo = await run_in_threadpool(
         scenario_service.parse_for_storage, scenario.topology_yaml, base_dir
     )
-    if not routing_policy.supports_runtime(topo, network_driver=settings.network_driver):
+    if not routing_policy.supports_runtime(
+        topo,
+        network_driver=settings.network_driver,
+        desktop_enabled=settings.desktop_enabled,
+        vpn_endpoint=settings.vpn_public_host if settings.vpn_enabled else None,
+    ):
         raise HTTPException(422, "Topology không thuộc cấu hình lab định tuyến được hỗ trợ")
     sandbox_id = uuid.uuid4()
     while short_id(str(sandbox_id)) in occupied:
@@ -149,9 +154,14 @@ async def get_sandbox_for_user(
     stmt = select(Sandbox).where(Sandbox.id == sandbox_id)
     if lock:
         stmt = stmt.with_for_update()
-    if load_nodes:
-        stmt = stmt.options(selectinload(Sandbox.nodes))
-    sb = await db.scalar(stmt)
+    if load_nodes and not lock:
+        # Read the revision and node statuses from one PostgreSQL snapshot.
+        result = await db.execute(stmt.options(joinedload(Sandbox.nodes)))
+        sb = result.unique().scalar_one_or_none()
+    else:
+        if load_nodes:
+            stmt = stmt.options(selectinload(Sandbox.nodes))
+        sb = await db.scalar(stmt)
     if sb is None:
         raise HTTPException(404, "Không tìm thấy sandbox")
     if user.role == UserRole.STUDENT and sb.owner_id != user.id:
