@@ -52,6 +52,7 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | GET/POST | `/sandboxes` | any | list / tạo (202) | ✅ LAB |
 | GET/DELETE | `/sandboxes/{id}` | owner, staff | chi tiết / destroy (202) | ✅ LAB |
 | GET | `/sandboxes/{id}/topology` | owner, staff | graph + trạng thái node | ✅ LAB |
+| GET | `/sandboxes/{id}/vpn-config` | owner | file WireGuard `.conf` với `Cache-Control: no-store`, 403 sai quyền hoặc 409 chưa sẵn sàng | ✅ LAB |
 | POST | `/sandboxes/{id}/actions/{start\|stop\|reset}` | owner, staff | 202 | ✅ LAB |
 | POST | `/sandboxes/{id}/nodes/{node}/actions/{start\|stop\|restart}` | owner, staff | 202 | ✅ LAB |
 | GET | `/sandboxes/{id}/attacks` | staff | catalog | 🔧 SEC |

@@ -14,12 +14,14 @@ from app.db.session import sync_session
 from app.models import LabOperation, Sandbox, SandboxStatus, Scenario
 from app.services import event_bus, lab_operations, routing_policy, scenario_bundle
 from app.services.sandbox_service import dispatch, transition
+from app.workers import vpn_runtime
 from app.workers.celery_app import celery_app
 from app.workers.runtime_locks import runtime_lock
 from orchestrator.engine import Orchestrator
 from orchestrator.network import get_driver
 from orchestrator.state import SandboxState
 from orchestrator.topology import parse_topology
+from orchestrator.topology.schema import NodeKind
 
 log = logging.getLogger(__name__)
 S = SandboxStatus
@@ -47,21 +49,34 @@ def _progress(sandbox_id: str):
     return emit
 
 
+def _teardown(engine, sandbox: Sandbox) -> None:
+    try:
+        if sandbox.runtime_state and sandbox.runtime_state.get("vpn"):
+            vpn_runtime.deactivate(engine.runtime, SandboxState.from_dict(sandbox.runtime_state))
+    finally:
+        engine.teardown(str(sandbox.id))
+
+
 def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed: bool):
     sid = str(sb.id)
     action = op.action
     if action == "destroy" and op.node is None:
         if sb.needs_cleanup or sb.runtime_state:
-            engine.teardown(sid)
+            _teardown(engine, sb)
         return None
 
     base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
     topo = parse_topology(scenario.topology_yaml, base_dir=base_dir)
-    if not routing_policy.supports_runtime(topo, network_driver=settings.network_driver):
+    if not routing_policy.supports_runtime(
+        topo,
+        network_driver=settings.network_driver,
+        vpn_endpoint=settings.vpn_public_host if settings.vpn_enabled else None,
+    ):
         raise ValueError("Unsupported routing lab topology")
+    vpn = next((node for node in topo.nodes if node.kind == NodeKind.VPN), None)
     if op.node is None and action in {"provision", "reset"}:
         if resumed or action == "reset":
-            engine.teardown(sid)
+            _teardown(engine, sb)
         state = engine.provision(sid, topo, base_dir=base_dir, on_event=_progress(sid))
         for router in topo.nodes:
             if not router.files:
@@ -70,14 +85,25 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
             result = engine.runtime.exec(container, ["/usr/bin/vtysh", "-b"], timeout=10)
             if result.exit_code != 0:
                 raise RuntimeError(f"{router.name}: could not load integrated FRR config")
+        if vpn is not None:
+            vpn_runtime.activate(engine.runtime, state, vpn)
         return state
     if resumed and op.node is not None and action == "restart":
         # A lost result cannot tell us whether it is safe to restart again.
         raise RuntimeError("Node restart was interrupted")
     state = SandboxState.from_dict(sb.runtime_state)
     names = [op.node] if op.node is not None else [node.name for node in topo.nodes]
+    changes_vpn = vpn is not None and vpn.name in names
+    if changes_vpn and action in {"stop", "restart"}:
+        vpn_runtime.deactivate(engine.runtime, state)
     for name in names:
         engine.node_action(sid, name, action, topology=topo, state=state)
+    if changes_vpn and action in {"start", "restart"}:
+        try:
+            vpn_runtime.activate(engine.runtime, state, vpn)
+        except Exception:
+            engine.node_action(sid, vpn.name, "stop", topology=topo, state=state)
+            raise
     return state
 
 

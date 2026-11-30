@@ -84,12 +84,12 @@ export async function logout(): Promise<void> {
  * `body` là object -> JSON; string -> text/plain (dùng cho YAML).
  * `retry: false` cho request không được kích hoạt refresh (vd. đăng nhập sai mật khẩu cũng 401).
  */
-type RequestOptions = { method?: string; body?: unknown; retry?: boolean; ifMatch?: string };
+type RequestOptions = {
+  method?: string; body?: unknown; retry?: boolean; ifMatch?: string; signal?: AbortSignal;
+};
 
-export async function apiResponse<T>(
-  path: string, opts: RequestOptions = {},
-): Promise<{ data: T; headers: Headers }> {
-  const { method = "GET", body, retry = true, ifMatch } = opts;
+async function request(path: string, opts: RequestOptions): Promise<Response> {
+  const { method = "GET", body, retry = true, ifMatch, signal } = opts;
   const headers: Record<string, string> = {};
   if (ifMatch !== undefined) headers["If-Match"] = ifMatch;
   const token = useAuth.getState().accessToken;
@@ -110,10 +110,11 @@ export async function apiResponse<T>(
     headers,
     body: payload,
     credentials: "same-origin",
+    signal,
   });
   if (res.status === 401 && retry) {
     const result = await refreshSession();
-    if (result === "ok") return apiResponse<T>(path, { ...opts, retry: false });
+    if (result === "ok") return request(path, { ...opts, retry: false });
     if (result === "unavailable") {
       throw new ApiError(503, "Không làm mới được phiên đăng nhập, thử lại sau");
     }
@@ -128,10 +129,21 @@ export async function apiResponse<T>(
     }
     throw new ApiError(res.status, detail);
   }
+  return res;
+}
+
+export async function apiResponse<T>(
+  path: string, opts: RequestOptions = {},
+): Promise<{ data: T; headers: Headers }> {
+  const res = await request(path, opts);
   const data = (res.status === 204 ? undefined : await res.json()) as T;
   return { data, headers: res.headers };
 }
 
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   return (await apiResponse<T>(path, opts)).data;
+}
+
+export async function apiBlob(path: string, signal: AbortSignal): Promise<Blob> {
+  return (await request(path, { signal })).blob();
 }

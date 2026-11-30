@@ -5,6 +5,8 @@ import re
 from ipaddress import IPv4Address, IPv4Network
 
 _DNS_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+MANAGED_SERVER_IPV4 = "10.99.0.1"
+MANAGED_PEER_IPV4 = "10.99.0.2"
 
 
 def _validate_key(key: str, field: str) -> None:
@@ -16,7 +18,7 @@ def _validate_key(key: str, field: str) -> None:
         raise ValueError(f"{field} phải là khóa WireGuard hợp lệ")
 
 
-def _validate_endpoint(host: str, lab: IPv4Network) -> None:
+def validate_endpoint(host: str, lab: IPv4Network) -> None:
     try:
         address = IPv4Address(host)
     except ValueError:
@@ -58,7 +60,7 @@ def render_client_config(
         raise ValueError("IPv4 của peer phải nằm ngoài subnet lab")
     if type(endpoint_port) is not int or not 1 <= endpoint_port <= 65535:
         raise ValueError("Cổng UDP phải trong khoảng 1–65535")
-    _validate_endpoint(endpoint_host, lab)
+    validate_endpoint(endpoint_host, lab)
 
     return (
         "[Interface]\n"

@@ -385,6 +385,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{sandbox_id}/vpn-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tải cấu hình WireGuard của sandbox đang chạy (chỉ owner) */
+        get: operations["download_vpn_config_api_v1_sandboxes__sandbox_id__vpn_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sandboxes/{sandbox_id}/topology": {
         parameters: {
             query?: never;
@@ -1463,6 +1480,8 @@ export interface components {
             sandbox_id?: string | null;
             /** Layout Key */
             layout_key?: string | null;
+            /** Vpn Config Status */
+            vpn_config_status?: ("pending" | "ready" | "unavailable") | null;
             /** Nodes */
             nodes: components["schemas"]["GraphNode"][];
             /** Edges */
@@ -2603,6 +2622,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SandboxOperationAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_vpn_config_api_v1_sandboxes__sandbox_id__vpn_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandbox_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             /** @description Validation Error */

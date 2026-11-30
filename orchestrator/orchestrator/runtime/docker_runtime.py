@@ -60,6 +60,7 @@ CAPS_BY_KIND: dict[NodeKind, list[str]] = {
     NodeKind.IDS: ["NET_RAW", "NET_ADMIN", "SYS_NICE"],
     NodeKind.TRAFFIC: ["NET_RAW"],
     NodeKind.DESKTOP: ["NET_RAW", "SETUID", "SETGID", "CHOWN"],
+    NodeKind.VPN: ["NET_ADMIN"],
     # QEMU wrapper: tạo tapN + tc mirred trong netns của chính nó. Guest không có cap gì trên host.
     NodeKind.VM: ["NET_ADMIN"],
 }
@@ -87,6 +88,7 @@ READ_ONLY_TMPFS: dict[NodeKind, dict[str, str]] = {
         "/tmp": "size=16m",  # noqa: S108 - đường dẫn TRONG container, không phải host
     },
     NodeKind.TRAFFIC: {"/tmp": "size=16m", "/run": "size=1m"},  # noqa: S108
+    NodeKind.VPN: {"/run": "size=1m,mode=0700,nosuid,nodev,noexec"},
 }
 
 
@@ -208,6 +210,8 @@ class DockerRuntime:
         mem = effective_memory(node, resources)
         devices: list[str] = []
         sysctls = ROUTER_SYSCTLS if node.kind == NodeKind.ROUTER else {}
+        if node.kind == NodeKind.VPN:
+            sysctls = {"net.ipv4.ip_forward": "1"}
         if node.kind == NodeKind.VM:
             env.update(vm_environment(node, self.vm_kvm))
             devices = ["/dev/net/tun:/dev/net/tun:rwm"]

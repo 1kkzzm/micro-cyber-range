@@ -41,6 +41,7 @@ class NodeKind(StrEnum):
     IDS = "ids"  # Suricata, nhận traffic mirror
     TRAFFIC = "traffic"  # benign traffic generator
     DESKTOP = "desktop"  # node có GUI (VNC) - tùy chọn, truy cập qua Guacamole
+    VPN = "vpn"  # managed WireGuard ingress for one sandbox segment
     VM = "vm"  # VM nhẹ: QEMU/KVM chạy trong container (images/vm), guest có kernel riêng
 
 

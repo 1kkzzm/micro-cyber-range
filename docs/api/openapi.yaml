@@ -1021,6 +1021,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/vpn-config:
+    get:
+      tags:
+      - sandboxes
+      summary: Tải cấu hình WireGuard của sandbox đang chạy (chỉ owner)
+      operationId: download_vpn_config_api_v1_sandboxes__sandbox_id__vpn_config_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/sandboxes/{sandbox_id}/topology:
     get:
       tags:
@@ -2882,6 +2912,15 @@ components:
           - type: string
           - type: 'null'
           title: Layout Key
+        vpn_config_status:
+          anyOf:
+          - type: string
+            enum:
+            - pending
+            - ready
+            - unavailable
+          - type: 'null'
+          title: Vpn Config Status
         nodes:
           items:
             $ref: '#/components/schemas/GraphNode'

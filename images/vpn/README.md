@@ -1,4 +1,4 @@
-# Image VPN thử nghiệm cho C14
+# Image VPN cho C14
 
 Image `cyberrange/vpn:latest` chứa `wg`, `ip` và `iptables` dựa trên
 nf_tables. Lệnh mặc định giữ container chạy để lớp triển khai có thể gắn
@@ -28,7 +28,7 @@ và cho tạo hai chain riêng trong netns. Shell đối chiếu cả capability
 hiệu lực lẫn giới hạn từ `/proc/self/status` vì Docker có thể hiển thị tên
 capability theo cách khác nhau giữa các phiên bản.
 
-## Phần cần ghép với A/B
+## Cấu hình trong vòng đời B8
 
 Sau khi worker gắn interface lab và đặt IPv4, gọi lệnh bên dưới trong
 container VPN khi `wg0` đang down. Lệnh lấy subnet trực tiếp từ route
@@ -54,9 +54,9 @@ và bộ đếm INPUT tăng. Peer A bị B từ chối. Xóa interface A giải 
 socket A trong khi B còn kết nối. Đã kiểm lại rule, route và forwarding
 của VM cùng cleanup của container và namespace thử.
 
-C14 còn cần ghép đường UDP theo #93, provision/reset/destroy và phân quyền
-tải file cho owner. Nghiệm thu trên lab thật cần hai sandbox trùng IP và
-kiểm thu hồi interface/socket theo phương án đã chốt với A/B.
+Worker B8 nối endpoint UDP và tunnel với provision, node action, reset,
+destroy và TTL. Owner tải file từ LabPage. Xem cách bật, giới hạn driver
+và vòng đời trong [thiết kế C14](../../docs/pr/feat-93-managed-wireguard.md).
 [Issue C14](https://github.com/1kkzzm/micro-cyber-range/issues/93)
 · [WireGuard và network namespace](https://www.wireguard.com/netns/)
 
@@ -93,5 +93,4 @@ Trên Ubuntu 24.04.5 LTS, thử với ba network namespace riêng cho client, no
 VPN và node lab. `wg-quick up` đọc file do CLI tạo, chỉ thêm route lab và
 ping tới node qua WireGuard sau khi bắt tay. `wg-quick down` dọn route.
 Bảng định tuyến của VM giữ nguyên, namespace và khóa thử được dọn sau lượt chạy.
-Worker B8 vẫn cần cấp dữ liệu của phiên đang chạy, và API cần xác thực owner
-trước khi trả file cùng thiết lập chống cache.
+Với lab B8, LabPage cấp file của runtime hiện hành sau khi API xác thực owner.

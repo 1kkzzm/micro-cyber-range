@@ -8,6 +8,7 @@ import RemoteDesktop from "../components/desktop/RemoteDesktop";
 import WebTerminal from "../components/terminal/WebTerminal";
 import NodePanel from "../components/topology/NodePanel";
 import TopologyGraph from "../components/topology/TopologyGraph";
+import VpnDownload from "../components/topology/VpnDownload";
 import { type ProvisionState, snapshotMatchesSandbox, useSandboxSync } from "../lib/sandboxSync";
 import { useSandboxEvents } from "../lib/ws";
 import { useAuth } from "../store/auth";
@@ -46,6 +47,8 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   const topo = useTopology(sandboxId);
   const snapshot = topo.data && snapshotMatchesSandbox(topo.data, sandboxId) ? topo.data : undefined;
   const graph = snapshot;
+  const vpnNode = graph?.nodes.find((node) => node.kind === "vpn")?.id;
+  const { refetchSnapshot } = topo;
 
   const [selected, setSelected] = useState<string | null>(null);
   const [consoleTabs, setConsoleTabs] = useState<ConsoleTabs>({
@@ -63,6 +66,14 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
     handleEvent(e);
     if (e.type === "ids.alert") void refreshAlerts({ cancelRefetch: false });
     if (e.type === "check.result") void refreshChallenges();
+    if (vpnNode && (
+      (e.type === "node.status" && e.node === vpnNode)
+      || e.type === "sandbox.destroyed"
+      || e.type === "provision.failed"
+    )) {
+      markRequested();
+      void refetchSnapshot();
+    }
     if (e.type === "node.status" && e.status !== "running") {
       setConsoleTabs((state) => state.tabs.some((tab) => tab.kind === "vnc" && tab.node === e.node)
         ? removeConsole(state, e.node)
@@ -77,9 +88,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         return { tabs, active };
       });
     }
-  }, [handleEvent, refreshAlerts, refreshChallenges]);
-
-  const { refetchSnapshot } = topo;
+  }, [handleEvent, markRequested, refreshAlerts, refreshChallenges, refetchSnapshot, vpnNode]);
 
   const onWsOpen = useCallback(() => {
     markRequested();
@@ -187,6 +196,10 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
           />
         ) : (
           <div className="card text-sm text-slate-500">Chọn một node trên sơ đồ.</div>
+        )}
+        {graph?.vpn_config_status && (
+          <VpnDownload sandboxId={sandboxId}
+            availability={sync.destroyed ? "unavailable" : graph.vpn_config_status} />
         )}
         <section className="card">
           <h3 className="font-semibold">Cảnh báo IDS</h3>
