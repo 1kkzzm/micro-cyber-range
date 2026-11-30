@@ -60,7 +60,7 @@ export default function LoginPage() {
           onChange={(e) => setPassword(e.target.value)}
         />
         <button className="btn-primary w-full justify-center" disabled={loading}>
-          {loading ? "Đang đăng nhập…" : "Đăng nhập"}
+          {loading ? "Signing in…" : "Sign in"}
         </button>
         <ApiErrorBox error={error} />
       </form>

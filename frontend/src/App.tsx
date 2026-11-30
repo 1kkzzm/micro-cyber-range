@@ -27,7 +27,7 @@ const SystemPage = lazy(() => import("./pages/admin/SystemPage"));
  */
 export default function App() {
   return (
-    <Suspense fallback={<div className="p-8 text-slate-400">Đang tải…</div>}>
+    <Suspense fallback={<div className="p-8 text-slate-400">Loading…</div>}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RequireRole />}>

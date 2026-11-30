@@ -14,7 +14,7 @@ const TEMPLATE = `apiVersion: cyberrange.io/v1
 kind: Lab
 metadata:
   name: my-first-lab
-  title: "Lab đầu tiên"
+  title: "First lab"
 networks:
   - { name: lan1, subnet: 10.0.1.0/24 }
 nodes:
@@ -34,7 +34,7 @@ export default function ScenarioEditorPage() {
   const { scenarioId } = useParams();
   const query = useScenario(scenarioId);
   if (scenarioId && !query.data) {
-    return query.isPending ? <p>Đang tải YAML…</p> : <ApiErrorBox error={query.error} />;
+    return query.isPending ? <p>Loading YAML…</p> : <ApiErrorBox error={query.error} />;
   }
   return <Editor key={scenarioId ?? "new"} revision={query.data} />;
 }
@@ -71,15 +71,15 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
           </button>
           {base && revision && base.etag !== revision.etag && (
             <button className="btn-ghost" onClick={() => {
-              if (window.confirm("Tải phiên bản mới và bỏ bản nháp hiện tại?")) {
+              if (window.confirm("Load the latest version and discard the current draft?")) {
                 setBase(revision);
                 setText(revision.scenario.topology_yaml);
                 save.reset();
               }
-            }}>Tải bản mới</button>
+            }}>Load latest</button>
           )}
           <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>
-            <Save size={14} /> Lưu
+            <Save size={14} /> Save
           </button>
         </div>
         <CodeMirror value={text} onChange={setText} extensions={[yaml()]} theme="dark"
@@ -90,7 +90,7 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
         {validate.data &&
           (validate.data.valid ? (
             <div className="flex items-center gap-2 text-green-400">
-              <CheckCircle2 size={16} /> Hợp lệ — {validate.data.node_count} node,{" "}
+              <CheckCircle2 size={16} /> Valid — {validate.data.node_count} node,{" "}
               {validate.data.network_count} network
             </div>
           ) : (

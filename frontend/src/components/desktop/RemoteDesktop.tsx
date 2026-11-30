@@ -5,10 +5,10 @@ import { loadGuacamole } from "./guacamole";
 
 type DesktopStatus = "connecting" | "online" | "closed" | "failed";
 const STATUS_TEXT: Record<DesktopStatus, string> = {
-  connecting: "Đang mở desktop…",
-  online: "Desktop đã kết nối",
-  closed: "Phiên desktop đã đóng",
-  failed: "Không mở được desktop",
+  connecting: "Opening desktop…",
+  online: "Desktop connected",
+  closed: "Desktop session closed",
+  failed: "Could not open desktop",
 };
 
 export default function RemoteDesktop({
@@ -49,7 +49,7 @@ export default function RemoteDesktop({
       const screen = display.getElement();
       screen.tabIndex = 0;
       screen.setAttribute("role", "group");
-      screen.setAttribute("aria-label", `Màn hình từ xa của ${node}`);
+      screen.setAttribute("aria-label", `Remote screen of ${node}`);
       screen.addEventListener("pointerdown", () => screen.focus({ preventScroll: true }));
       screen.addEventListener("keydown", (event) => {
         if (event.key === "Escape" && event.shiftKey) {
@@ -134,7 +134,7 @@ export default function RemoteDesktop({
           setStatus("connecting");
           setAttempt((value) => value + 1);
         }}>
-          Thử lại
+          Retry
         </button>
       )}
       {status === "online" && (
@@ -143,9 +143,9 @@ export default function RemoteDesktop({
             const screen = host.current?.firstElementChild;
             if (screen instanceof HTMLElement) screen.focus();
           }}>
-            Điều khiển desktop
+            Desktop controls
           </button>
-          <span className="text-xs text-slate-400">Nhấn Shift+Esc để trả bàn phím về trang lab.</span>
+          <span className="text-xs text-slate-400">Press Shift+Esc to return the keyboard to the lab page.</span>
         </div>
       )}
       <div ref={host} className="min-w-0 overflow-auto rounded bg-slate-950" />

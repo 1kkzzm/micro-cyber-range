@@ -68,7 +68,7 @@ export default function AppLayout() {
               navigate("/login");
             }}
           >
-            <LogOut size={14} /> Đăng xuất
+            <LogOut size={14} /> Log out
           </button>
         </div>
       </aside>

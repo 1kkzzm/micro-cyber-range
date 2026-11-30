@@ -12,7 +12,7 @@ export default function ApiErrorBox({ error }: { error: unknown }) {
           : "rounded-md border border-rose-700 bg-rose-950/40 p-3 text-sm text-rose-300"
       }
     >
-      {isTodo ? "Chưa hiện thực ở backend: " : "Lỗi: "}
+      {isTodo ? "Not implemented in the backend yet: " : "Error: "}
       {error instanceof Error ? error.message : String(error)}
     </div>
   );

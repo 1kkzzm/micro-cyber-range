@@ -55,7 +55,7 @@ export const useScenarios = () =>
 export async function loadScenarioRevision(id: string) {
   const { data, headers } = await apiResponse<Scenario>(`/scenarios/${id}`);
   const etag = headers.get("ETag");
-  if (!etag) throw new Error("Không đọc được ETag của scenario");
+  if (!etag) throw new Error("Could not read the scenario ETag");
   return { scenario: data, etag };
 }
 

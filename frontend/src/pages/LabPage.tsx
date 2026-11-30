@@ -138,7 +138,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
                   </button>
                   <button
                     type="button"
-                    aria-label={`Đóng ${kind === "vnc" ? "desktop" : "terminal"} ${node}`}
+                    aria-label={`Close ${kind === "vnc" ? "desktop" : "terminal"} ${node}`}
                     onClick={() => setConsoleTabs((s) => removeConsole(s, node))}
                     className="rounded p-0.5 hover:bg-slate-700"
                   >
@@ -165,7 +165,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
                   ) : canViewDesktop ? (
                     <RemoteDesktop sandboxId={sandboxId} node={node} onAuthExpired={onAuthExpired} />
                   ) : (
-                    <p role="status" className="p-2 text-sm">Desktop không khả dụng</p>
+                    <p role="status" className="p-2 text-sm">Desktop unavailable</p>
                   )}
                 </div>
               );
@@ -186,15 +186,15 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             onOpenDesktop={(node) => openConsole(node, "vnc")}
           />
         ) : (
-          <div className="card text-sm text-slate-500">Chọn một node trên sơ đồ.</div>
+          <div className="card text-sm text-slate-500">Select a node on the diagram.</div>
         )}
         <section className="card">
-          <h3 className="font-semibold">Cảnh báo IDS</h3>
+          <h3 className="font-semibold">IDS alerts</h3>
           <ApiErrorBox error={alerts.error} />
-          {alerts.data?.total === 0 && <p>Chưa có cảnh báo.</p>}
+          {alerts.data?.total === 0 && <p>No alerts yet.</p>}
           <ul>{alerts.data?.items.map(alert => (
             <li key={alert.id} className="mt-2 text-sm">
-              <strong>{alert.signature}</strong> · SID {alert.signature_id} · mức {alert.severity}
+              <strong>{alert.signature}</strong> · SID {alert.signature_id} · severity {alert.severity}
               <div>{alert.src_ip} → {alert.dest_ip} · {alert.proto}</div>
               <time dateTime={alert.ts}>{new Date(alert.ts).toLocaleString()}</time>
             </li>
@@ -203,7 +203,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         <ChallengesCard sandboxId={sandboxId} challenges={challenges} />
         {isStaff && <AttackPanel sandboxId={sandboxId} events={sync.log} />}
         <div className="card">
-          <h3 className="mb-2 text-sm font-semibold">Sự kiện</h3>
+          <h3 className="mb-2 text-sm font-semibold">Events</h3>
           <ul className="max-h-48 space-y-1 overflow-auto font-mono text-xs text-slate-400">
             {sync.log.map((e, i) => (
               <li key={i}>{e.type} {"node" in e ? e.node : ""} {"status" in e ? e.status : ""}</li>
@@ -231,11 +231,11 @@ function ProvisionBanner({
       className="card flex items-center justify-between gap-3 py-2 text-sm"
     >
       {destroyed ? (
-        <span className="text-rose-400">Sandbox đã bị hủy</span>
+        <span className="text-rose-400">Sandbox was destroyed</span>
       ) : provision.phase === "running" ? (
         <>
           <span className="text-cyan-300">
-            Đang khởi tạo <span className="font-mono">{provision.step ?? "…"}</span>
+            Provisioning <span className="font-mono">{provision.step ?? "…"}</span>
           </span>
           {provision.count !== undefined && (
             <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
@@ -245,10 +245,10 @@ function ProvisionBanner({
         </>
       ) : provision.phase === "done" ? (
         <span className="text-green-400">
-          Khởi tạo hoàn tất{provision.seconds !== undefined ? ` (${provision.seconds}s)` : ""}
+          Provisioning complete{provision.seconds !== undefined ? ` (${provision.seconds}s)` : ""}
         </span>
       ) : (
-        <span className="text-rose-400">Khởi tạo sandbox thất bại</span>
+        <span className="text-rose-400">Sandbox provisioning failed</span>
       )}
     </div>
   );
@@ -276,7 +276,7 @@ function ChallengesCard({ sandboxId, challenges }: {
           {c.description && <p className="mt-1">{c.description}</p>}
           {!c.solved && c.hints.length > 0 && (
             <details className="mt-1">
-              <summary>Gợi ý</summary>
+              <summary>Hint</summary>
               <ul className="list-disc pl-5">{c.hints.map((hint, i) => <li key={i}>{hint}</li>)}</ul>
             </details>
           )}
@@ -288,7 +288,7 @@ function ChallengesCard({ sandboxId, challenges }: {
             }}>
               <input className="input py-1 font-mono" aria-label={`Flag cho ${c.title}`} maxLength={128} placeholder="CR{...}" value={flags[c.key] ?? ""}
                 onChange={(e) => setFlags({ ...flags, [c.key]: e.target.value })} />
-              <button className="btn-primary" disabled={submit.isPending || !flags[c.key]?.trim()}>Nộp</button>
+              <button className="btn-primary" disabled={submit.isPending || !flags[c.key]?.trim()}>Submit</button>
             </form>
           )}
           {c.type === "check" && !c.solved && c.last_detail && (
@@ -299,8 +299,8 @@ function ChallengesCard({ sandboxId, challenges }: {
       {submit.data && (
         <div role="status" className={submit.data.correct ? "text-green-400" : "text-rose-400"}>
           {submit.data.already_solved
-            ? "Challenge này đã được cộng điểm."
-            : submit.data.correct ? `Chính xác! +${submit.data.points_awarded}` : "Sai flag"}
+            ? "This challenge has already been scored."
+            : submit.data.correct ? `Correct! +${submit.data.points_awarded}` : "Wrong flag"}
         </div>
       )}
       <ApiErrorBox error={submit.error} />

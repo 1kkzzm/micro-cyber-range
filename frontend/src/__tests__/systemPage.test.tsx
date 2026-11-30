@@ -48,7 +48,7 @@ describe("SystemPage / StatsView", () => {
 
 describe("Sparkline", () => {
   it("vẽ polyline khi có >= 2 điểm", () => {
-    render(<Sparkline values={[10, 50, 90]} color="#fff" label="CPU 5 phút" />);
+    render(<Sparkline values={[10, 50, 90]} color="#fff" label="CPU, last 5 min" />);
     const svg = screen.getByRole("img", { name: "CPU 5 phút" });
     expect(svg.querySelector("polyline")?.getAttribute("points")?.split(" ")).toHaveLength(3);
   });

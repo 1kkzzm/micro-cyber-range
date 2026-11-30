@@ -10,15 +10,15 @@ import {
 } from "../../lib/ws";
 
 const STATUS_LABEL: Record<WsConnKind, string> = {
-  connecting: "Đang kết nối…",
-  open: "Đã kết nối",
-  reconnecting: "Đang kết nối lại…",
-  node_stopped: "Node chưa chạy",
-  unauthenticated: "Phiên hết hạn",
-  unauthorized: "Phiên hết hạn",
-  forbidden: "Không có quyền",
-  not_found: "Không có terminal",
-  closed: "Đã đóng",
+  connecting: "Connecting…",
+  open: "Connected",
+  reconnecting: "Reconnecting…",
+  node_stopped: "Node not running",
+  unauthenticated: "Session expired",
+  unauthorized: "Session expired",
+  forbidden: "Forbidden",
+  not_found: "No terminal",
+  closed: "Closed",
 };
 
 const STATUS_CLASS: Record<WsConnKind, string> = {
@@ -43,21 +43,21 @@ function formatDisconnectNotice({ state, code, reason, delayMs }: WsDisconnectIn
   switch (state.kind) {
     case "reconnecting": {
       const codePart = code !== undefined ? `: ${code}${reasonSuffix}` : "";
-      const retryPart = delaySec ? ` — đang thử lại sau ${delaySec}` : "";
-      return `\r\n\x1b[33m[mất kết nối${codePart}${retryPart}]\x1b[0m`;
+      const retryPart = delaySec ? ` — retrying in ${delaySec}` : "";
+      return `\r\n\x1b[33m[connection lost${codePart}${retryPart}]\x1b[0m`;
     }
     case "node_stopped":
-      return `\r\n\x1b[33m[node chưa chạy (${code ?? 4409}) — thử lại sau ${delaySec || "5s"}]\x1b[0m`;
+      return `\r\n\x1b[33m[node not running (${code ?? 4409}) — retrying in ${delaySec || "5s"}]\x1b[0m`;
     case "unauthorized":
-      return `\r\n\x1b[31m[phiên hết hạn (${code ?? 4401}) — vượt quá số lần thử lại]\x1b[0m`;
+      return `\r\n\x1b[31m[session expired (${code ?? 4401}) — too many retries]\x1b[0m`;
     case "unauthenticated":
-      return "\r\n\x1b[31m[phiên đăng nhập hết hạn — vui lòng đăng nhập lại]\x1b[0m";
+      return "\r\n\x1b[31m[login session expired — please sign in again]\x1b[0m";
     case "forbidden":
-      return `\r\n\x1b[31m[không có quyền truy cập terminal${code ? ` (${code})` : ""}]\x1b[0m`;
+      return `\r\n\x1b[31m[no permission to access this terminal${code ? ` (${code})` : ""}]\x1b[0m`;
     case "not_found":
-      return `\r\n\x1b[31m[không tìm thấy terminal cho node này (${code ?? 4404})]\x1b[0m`;
+      return `\r\n\x1b[31m[no terminal found for this node (${code ?? 4404})]\x1b[0m`;
     case "closed":
-      return `\r\n\x1b[33m[đã đóng phiên (${code ?? 1000}${reasonSuffix})]\x1b[0m`;
+      return `\r\n\x1b[33m[session closed (${code ?? 1000}${reasonSuffix})]\x1b[0m`;
     default:
       return "";
   }
@@ -118,7 +118,7 @@ export default function WebTerminal({
     const prev = prevNodeStatusRef.current;
     prevNodeStatusRef.current = nodeStatus;
     if (nodeStatus === "running" && prev !== "running" && stateKindRef.current === "node_stopped") {
-      termRef.current?.writeln("\r\n\x1b[36m[node đã chạy — đang mở shell mới…]\x1b[0m");
+      termRef.current?.writeln("\r\n\x1b[36m[node is running — opening a new shell…]\x1b[0m");
       connRef.current?.reconnect();
     }
   }, [nodeStatus]);
@@ -156,7 +156,7 @@ export default function WebTerminal({
       },
       onOpen: () => {
         if (hadDisconnect) {
-          term.writeln("\r\n\x1b[32m[đã kết nối lại]\x1b[0m\r\n");
+          term.writeln("\r\n\x1b[32m[reconnected]\x1b[0m\r\n");
         }
         if (activeRef.current) {
           fit.fit();
@@ -200,7 +200,7 @@ export default function WebTerminal({
   }, [sandboxId, node]);
 
   const handleManualReconnect = () => {
-    termRef.current?.writeln("\r\n\x1b[36m[đang mở shell mới…]\x1b[0m");
+    termRef.current?.writeln("\r\n\x1b[36m[opening a new shell…]\x1b[0m");
     connRef.current?.reconnect();
   };
 
@@ -216,7 +216,7 @@ export default function WebTerminal({
               onClick={handleManualReconnect}
               className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-200 hover:bg-slate-800"
             >
-              Kết nối lại
+              Reconnect
             </button>
           )}
         </div>

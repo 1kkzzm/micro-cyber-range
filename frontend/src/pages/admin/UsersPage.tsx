@@ -38,7 +38,7 @@ export default function UsersPage() {
           <option value="instructor">instructor</option>
           <option value="admin">admin</option>
         </select>
-        <button className="btn-primary justify-center" disabled={create.isPending}>Thêm</button>
+        <button className="btn-primary justify-center" disabled={create.isPending}>Add</button>
       </form>
       <ApiErrorBox error={users.error ?? create.error} />
       <div className="card">

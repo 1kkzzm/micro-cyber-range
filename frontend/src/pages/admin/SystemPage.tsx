@@ -50,31 +50,31 @@ export function StatsView({ data, history }: { data: Stats; history: Point[] }) 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="card space-y-2">
           <div className="flex items-baseline justify-between">
-            <span className="text-xs text-slate-500">CPU (cả host)</span>
+            <span className="text-xs text-slate-500">CPU (whole host)</span>
             <span className="text-2xl font-semibold">{data.cpu_percent.toFixed(1)}%</span>
           </div>
-          <Sparkline values={history.map((h) => h.cpu)} color="#22d3ee" label="CPU 5 phút" />
+          <Sparkline values={history.map((h) => h.cpu)} color="#22d3ee" label="CPU, last 5 min" />
           <div className="text-xs text-slate-500">
             load avg: {data.load_avg.map((x) => x.toFixed(2)).join(" · ")}
           </div>
         </div>
         <div className="card space-y-2">
           <div className="flex items-baseline justify-between">
-            <span className="text-xs text-slate-500">RAM (cả host)</span>
+            <span className="text-xs text-slate-500">RAM (whole host)</span>
             <span className="text-2xl font-semibold">
               {data.mem_used_mb} / {data.mem_total_mb} MB
             </span>
           </div>
-          <Sparkline values={history.map((h) => h.mem)} color="#a78bfa" label="RAM 5 phút" />
+          <Sparkline values={history.map((h) => h.mem)} color="#a78bfa" label="RAM, last 5 min" />
           <div className="text-xs text-slate-500">
-            đã dùng {memPct.toFixed(0)}% · còn trống {data.mem_available_mb} MB
+            {memPct.toFixed(0)}% used · {data.mem_available_mb} MB available
           </div>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Stat label="Sandbox active" value={data.active_sandboxes} />
         <Stat
-          label="Containers (chạy / tổng)"
+          label="Containers (running / total)"
           value={
             data.containers == null ? "—" : `${n(data.containers_running)} / ${data.containers}`
           }
@@ -82,18 +82,18 @@ export function StatsView({ data, history }: { data: Stats; history: Point[] }) 
         <Stat label="Bridges" value={n(data.bridges)} />
         <Stat label="veth" value={n(data.veths)} />
       </div>
-      <p className="text-sm text-slate-400">Sandbox giữ quota: {data.reserved_sandboxes ?? data.active_sandboxes}</p>
+      <p className="text-sm text-slate-400">Sandboxes holding quota: {data.reserved_sandboxes ?? data.active_sandboxes}</p>
       {(data.blocked_sandbox_cleanups ?? 0) > 0 && (
         <p role="status" className="text-amber-300">
-          {data.blocked_sandbox_cleanups} sandbox cần dọn lại.{" "}
-          <Link className="underline" to="/instructor/sandboxes?cleanup_blocked=true">Mở danh sách sandbox</Link>
+          {data.blocked_sandbox_cleanups} sandbox(es) need cleanup.{" "}
+          <Link className="underline" to="/instructor/sandboxes?cleanup_blocked=true">Open sandbox list</Link>
         </p>
       )}
       {stale && (
         <p className="text-xs text-amber-400" role="status">
-          Chưa có số liệu mới từ worker
-          {data.snapshot_age_s != null && ` (cập nhật ${data.snapshot_age_s.toFixed(0)} s trước)`} —
-          kiểm tra container worker.
+          No fresh data from the worker
+          {data.snapshot_age_s != null && ` (updated ${data.snapshot_age_s.toFixed(0)} s ago)`} —
+          check the worker container.
         </p>
       )}
     </div>
@@ -109,22 +109,22 @@ function CleanupPanel() {
   return (
     <div className="card space-y-3">
       <div>
-        <div className="font-medium">Dọn tài nguyên mồ côi</div>
+        <div className="font-medium">Clean up orphaned resources</div>
         <p className="text-xs text-slate-500">
-          Xóa container / veth / bridge / rule iptables của sandbox không còn trong DB (worker cũng
-          tự chạy mỗi 10 phút).
+          Removes containers / veths / bridges / iptables rules of sandboxes no longer in the database (the
+          worker also runs this every 10 minutes).
         </p>
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={storage} onChange={(e) => setStorage(e.target.checked)} />
-        Dọn cả storage Docker (image &lt;none&gt; + build cache; không xóa image node, không xóa
-        volume)
+        Also clean Docker storage (&lt;none&gt; images + build cache; never removes node images or
+        volumes)
       </label>
       <div className="flex items-center gap-3">
         <button className="btn-danger" disabled={m.isPending} onClick={() => m.mutate()}>
-          {m.isPending ? "Đang gửi..." : "Cleanup"}
+          {m.isPending ? "Sending..." : "Cleanup"}
         </button>
-        {m.data && <span className="text-xs text-slate-400">Đã xếp hàng job {m.data.job_id}</span>}
+        {m.data && <span className="text-xs text-slate-400">Queued job {m.data.job_id}</span>}
       </div>
       <ApiErrorBox error={m.error} />
     </div>
@@ -144,7 +144,7 @@ export function Sparkline({
   const w = 300;
   const h = 48;
   if (values.length < 2) {
-    return <div className="h-12 text-xs text-slate-600">đang thu thập số liệu…</div>;
+    return <div className="h-12 text-xs text-slate-600">collecting data…</div>;
   }
   const step = w / (HISTORY - 1);
   const offset = (HISTORY - values.length) * step;

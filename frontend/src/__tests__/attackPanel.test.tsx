@@ -44,8 +44,8 @@ it("keeps interleaved output in its own run and in chronological order", async (
     { type: "attack.output", run_id: "run-a", line: "alpha first", ts: timestamp },
   ]);
   await screen.findAllByText(/fixture · running/);
-  const alpha = screen.getByLabelText("Lượt chạy run-a");
-  const beta = screen.getByLabelText("Lượt chạy run-b");
+  const alpha = screen.getByLabelText("Run run-a");
+  const beta = screen.getByLabelText("Run run-b");
   await waitFor(() => expect(alpha.querySelector("pre")?.textContent)
     .toBe("alpha first\nalpha second"));
   expect(within(alpha).queryByText("beta only")).toBeNull();
@@ -72,7 +72,7 @@ it("shows output received before history loads and replaces it with the saved re
   ]} />);
   await screen.findByText("complete saved output");
   expect(screen.queryByText("live fragment")).toBeNull();
-  expect(screen.getAllByLabelText("Lượt chạy new-run")).toHaveLength(1);
+  expect(screen.getAllByLabelText("Run new-run")).toHaveLength(1);
 });
 
 it("uses persisted output for completed runs without repeating their live events", async () => {
@@ -80,5 +80,5 @@ it("uses persisted output for completed runs without repeating their live events
   mount([{ type: "attack.output", run_id: "run-a", line: "saved failure", ts: timestamp }]);
   await screen.findByText(/fixture · failed/);
   expect(screen.getAllByText("saved failure")).toHaveLength(1);
-  expect(screen.getByLabelText("Lượt chạy run-a")).toHaveTextContent("failed");
+  expect(screen.getByLabelText("Run run-a")).toHaveTextContent("failed");
 });

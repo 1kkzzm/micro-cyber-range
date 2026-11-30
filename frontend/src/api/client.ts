@@ -69,7 +69,7 @@ export function refreshSession(): Promise<RefreshResult> {
   return refreshing;
 }
 
-/** Đăng xuất: server thu hồi refresh cookie; dù lỗi mạng vẫn xóa phiên phía client. */
+/** Log out: server thu hồi refresh cookie; dù lỗi mạng vẫn xóa phiên phía client. */
 export async function logout(): Promise<void> {
   try {
     await fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "same-origin" });
@@ -115,7 +115,7 @@ export async function apiResponse<T>(
     const result = await refreshSession();
     if (result === "ok") return apiResponse<T>(path, { ...opts, retry: false });
     if (result === "unavailable") {
-      throw new ApiError(503, "Không làm mới được phiên đăng nhập, thử lại sau");
+      throw new ApiError(503, "Could not refresh your session, please try again later");
     }
     // unauthorized: phiên đã bị xóa, rơi xuống ném 401 bên dưới
   }

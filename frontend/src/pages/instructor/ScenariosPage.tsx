@@ -16,7 +16,7 @@ export default function ScenariosPage() {
     mutationFn: async (action: { scenario: ScenarioSummary; op: "publish" | "delete" }) => {
       const { etag, scenario } = await loadScenarioRevision(action.scenario.id);
       if (scenario.version !== action.scenario.version) {
-        throw new ApiError(412, "Scenario đã thay đổi. Kiểm tra lại trạng thái trước khi tiếp tục.");
+        throw new ApiError(412, "The scenario has changed. Check its current state before continuing.");
       }
       const path = `/scenarios/${scenario.id}`;
       return action.op === "delete"
@@ -53,18 +53,18 @@ export default function ScenariosPage() {
             />
           </label>
           <Link to="/instructor/scenarios/new" className="btn-primary">
-            <Plus size={14} /> Tạo từ YAML
+            <Plus size={14} /> Create from YAML
           </Link>
         </div>
       </div>
       <ApiErrorBox error={q.error ?? write.error ?? upload.error} />
-      {q.isPending && <p>Đang tải scenario…</p>}
-      {q.data?.total === 0 && <p>Chưa có scenario.</p>}
+      {q.isPending && <p>Loading scenarios…</p>}
+      {q.data?.total === 0 && <p>No scenarios yet.</p>}
       {assigning && <AssignmentPanel key={assigning.id} scenario={assigning} close={() => setAssigning(null)} />}
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-slate-400">
-            <tr><th className="py-2">Scenario</th><th>Version</th><th>Trạng thái</th><th>Thao tác</th></tr>
+            <tr><th className="py-2">Scenario</th><th>Version</th><th>Status</th><th>Actions</th></tr>
           </thead>
           <tbody>
             {q.data?.items.map((s) => (
@@ -74,17 +74,17 @@ export default function ScenariosPage() {
                   <div className="font-mono text-xs text-slate-400">{s.slug}</div>
                 </td>
                 <td>{s.version}</td>
-                <td>{s.is_published ? "Đã công bố" : "Bản nháp"}</td>
+                <td>{s.is_published ? "Published" : "Draft"}</td>
                 <td className="space-x-2">
-                  <button className="btn-ghost" onClick={() => setAssigning(s)}>Giao bài</button>
+                  <button className="btn-ghost" onClick={() => setAssigning(s)}>Assign</button>
                   <button className="btn-ghost" disabled={write.isPending}
                     onClick={() => write.mutate({ scenario: s, op: "publish" })}>
-                    {s.is_published ? "Ẩn bài" : "Công bố"}
+                    {s.is_published ? "Unpublish" : "Publish"}
                   </button>
                   <button className="btn-danger" disabled={write.isPending}
                     onClick={() => {
-                      if (window.confirm(`Xóa “${s.title}”?`)) write.mutate({ scenario: s, op: "delete" });
-                    }}>Xóa</button>
+                      if (window.confirm(`Delete “${s.title}”?`)) write.mutate({ scenario: s, op: "delete" });
+                    }}>Delete</button>
                 </td>
               </tr>
             ))}
@@ -119,15 +119,15 @@ function AssignmentPanel({ scenario, close }: { scenario: ScenarioSummary; close
   });
 
   return (
-    <section className="card space-y-3" aria-label="Giao bài">
+    <section className="card space-y-3" aria-label="Assign lab">
       <div className="flex justify-between gap-2">
-        <h2 className="font-semibold">Giao bài: {scenario.title}</h2>
-        <button className="btn-ghost" onClick={close}>Đóng</button>
+        <h2 className="font-semibold">Assign: {scenario.title}</h2>
+        <button className="btn-ghost" onClick={close}>Close</button>
       </div>
       <ApiErrorBox error={students.error ?? roster.error ?? write.error} />
       <div className="flex flex-wrap gap-3">
-        <label>Tìm sinh viên <input className="input" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        <label>Hạn nộp <input className="input" type="datetime-local" value={deadline}
+        <label>Search students <input className="input" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <label>Deadline <input className="input" type="datetime-local" value={deadline}
           onChange={(e) => setDeadline(e.target.value)} /></label>
       </div>
       <div className="grid max-h-48 gap-2 overflow-auto md:grid-cols-2">
@@ -138,7 +138,7 @@ function AssignmentPanel({ scenario, close }: { scenario: ScenarioSummary; close
             <div key={student.id} className="flex items-center gap-2">
               <span>{name}</span>
               <button className="btn-ghost" disabled={write.isPending}
-                onClick={() => write.mutate(assigned)}>Hủy giao</button>
+                onClick={() => write.mutate(assigned)}>Unassign</button>
             </div>
           ) : (
             <label key={student.id} className="flex items-center gap-2">
@@ -153,7 +153,7 @@ function AssignmentPanel({ scenario, close }: { scenario: ScenarioSummary; close
         })}
       </div>
       <button className="btn-primary" disabled={!selected.length || roster.isPending || write.isPending}
-        onClick={() => write.mutate(undefined)}>Giao cho {selected.length} sinh viên</button>
+        onClick={() => write.mutate(undefined)}>Assign to {selected.length} student(s)</button>
     </section>
   );
 }

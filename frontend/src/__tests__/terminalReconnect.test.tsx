@@ -216,7 +216,7 @@ describe("WebTerminal & ws reconnect", () => {
         sock.triggerOpen();
         sock.triggerClose(WS_CLOSE.UNAUTHORIZED, "invalid ticket");
       });
-      expect(screen.getByText("Đang kết nối lại…")).toBeInTheDocument();
+      expect(screen.getByText("Reconnecting…")).toBeInTheDocument();
       // Backoff: 500, 1000, 2000...
       await advanceAndFlush(500 * 2 ** i);
       expect(FakeWebSocket.instances).toHaveLength(i + 2);
@@ -230,14 +230,14 @@ describe("WebTerminal & ws reconnect", () => {
       lastSock.triggerClose(WS_CLOSE.UNAUTHORIZED, "invalid ticket");
     });
 
-    expect(screen.getByText("Phiên hết hạn")).toBeInTheDocument();
-    const reconnectBtn = screen.getByRole("button", { name: "Kết nối lại" });
+    expect(screen.getByText("Session expired")).toBeInTheDocument();
+    const reconnectBtn = screen.getByRole("button", { name: "Reconnect" });
     expect(reconnectBtn).toBeInTheDocument();
 
     await advanceAndFlush(60_000);
     expect(FakeWebSocket.instances).toHaveLength(MAX_AUTH_RETRIES + 1);
 
-    // Nút "Kết nối lại" chủ động mở phiên mới với vé mới
+    // Nút "Reconnect" chủ động mở phiên mới với vé mới
     fireEvent.click(reconnectBtn);
     await flushMicrotasks();
     expect(FakeWebSocket.instances).toHaveLength(MAX_AUTH_RETRIES + 2);
@@ -252,7 +252,7 @@ describe("WebTerminal & ws reconnect", () => {
       FakeWebSocket.instances[0].triggerOpen();
       FakeWebSocket.instances[0].triggerClose(WS_CLOSE.FORBIDDEN, "forbidden");
     });
-    expect(screen.getByText("Không có quyền")).toBeInTheDocument();
+    expect(screen.getByText("Forbidden")).toBeInTheDocument();
     await advanceAndFlush(30_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
     first.unmount();
@@ -265,7 +265,7 @@ describe("WebTerminal & ws reconnect", () => {
       FakeWebSocket.instances[0].triggerOpen();
       FakeWebSocket.instances[0].triggerClose(WS_CLOSE.NOT_FOUND, "not found");
     });
-    expect(screen.getByText("Không có terminal")).toBeInTheDocument();
+    expect(screen.getByText("No terminal")).toBeInTheDocument();
     await advanceAndFlush(30_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
   });
@@ -279,7 +279,7 @@ describe("WebTerminal & ws reconnect", () => {
       FakeWebSocket.instances[0].triggerClose(WS_CLOSE.NOT_RUNNING, "container stopped");
     });
 
-    expect(screen.getByText("Node chưa chạy")).toBeInTheDocument();
+    expect(screen.getByText("Node not running")).toBeInTheDocument();
     // Dưới 5s chưa được reconnect
     await advanceAndFlush(4_500);
     expect(FakeWebSocket.instances).toHaveLength(1);
@@ -294,7 +294,7 @@ describe("WebTerminal & ws reconnect", () => {
       FakeWebSocket.instances[1].triggerOpen();
       FakeWebSocket.instances[1].triggerClose(WS_CLOSE.NOT_RUNNING, "container stopped");
     });
-    expect(screen.getByText("Node chưa chạy")).toBeInTheDocument();
+    expect(screen.getByText("Node not running")).toBeInTheDocument();
 
     // Khi nodeStatus chuyển sang running -> hủy timer backoff dài và kết nối lại ngay
     rerender(<WebTerminal sandboxId="sb-1" node="h1" nodeStatus="running" />);
@@ -318,7 +318,7 @@ describe("WebTerminal & ws reconnect", () => {
     await flushMicrotasks();
 
     expect(onAuthExpired).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Phiên hết hạn")).toBeInTheDocument();
+    expect(screen.getByText("Session expired")).toBeInTheDocument();
     expect(FakeWebSocket.instances).toHaveLength(0);
     await advanceAndFlush(30_000);
     expect(apiMock).toHaveBeenCalledTimes(1);
@@ -333,7 +333,7 @@ describe("WebTerminal & ws reconnect", () => {
 
     render(<WebTerminal sandboxId="sb-1" node="h1" onAuthExpired={onAuthExpired} />);
     await flushMicrotasks();
-    expect(screen.getByText("Đang kết nối lại…")).toBeInTheDocument();
+    expect(screen.getByText("Reconnecting…")).toBeInTheDocument();
     expect(apiMock).toHaveBeenCalledTimes(1);
 
     await advanceAndFlush(500);
@@ -353,13 +353,13 @@ describe("WebTerminal & ws reconnect", () => {
     await act(async () => {
       FakeWebSocket.instances[0].triggerOpen();
     });
-    expect(screen.getByText("Đã kết nối")).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
 
     // Đứt kết nối với 1011 trước STABLE_CONNECTION_MS
     await act(async () => {
       FakeWebSocket.instances[0].triggerClose(1011, "server error");
     });
-    expect(screen.getByText("Đang kết nối lại…")).toBeInTheDocument();
+    expect(screen.getByText("Reconnecting…")).toBeInTheDocument();
 
     await advanceAndFlush(500);
     expect(FakeWebSocket.instances).toHaveLength(2);
@@ -377,7 +377,7 @@ describe("WebTerminal & ws reconnect", () => {
     await act(async () => {
       FakeWebSocket.instances[2].triggerOpen();
     });
-    expect(screen.getByText("Đã kết nối")).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
     await advanceAndFlush(STABLE_CONNECTION_MS);
     expect(FakeWebSocket.openCount()).toBe(1);
   });
