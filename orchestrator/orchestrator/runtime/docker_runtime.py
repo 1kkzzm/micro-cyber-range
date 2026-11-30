@@ -55,7 +55,22 @@ CAPS_BY_KIND: dict[NodeKind, list[str]] = {
         "SETGID",
     ],
     NodeKind.HOST: ["NET_ADMIN", "NET_RAW"],  # student tự cấu hình iptables/ip route
-    NodeKind.SERVER: ["NET_ADMIN", "NET_RAW", "NET_BIND_SERVICE", "CHOWN", "SETUID", "SETGID"],
+    # WAF (owasp/modsecurity-crs:nginx-alpine): /etc/modsecurity.d thuoc ve user nginx
+    # (755). Entrypoint chay root nhung `touch`/`cp` vao thu muc nay can
+    # DAC_OVERRIDE (FOWNER cho chmod/chown file cua user khac). Thieu 2 cap nay
+    # entrypoint chet o 90-copy-modsecurity-config.sh ("read-only file system?")
+    # va container thoat ngay (exit 1) -> provision scenario 01 that bai o
+    # _post_exec (da thu tren WSL 30/11/2026).
+    NodeKind.SERVER: [
+        "NET_ADMIN",
+        "NET_RAW",
+        "NET_BIND_SERVICE",
+        "CHOWN",
+        "DAC_OVERRIDE",
+        "FOWNER",
+        "SETUID",
+        "SETGID",
+    ],
     NodeKind.ATTACKER: ["NET_RAW", "NET_ADMIN"],  # nmap SYN scan, hping3
     NodeKind.IDS: ["NET_RAW", "NET_ADMIN", "SYS_NICE"],
     NodeKind.TRAFFIC: ["NET_RAW"],

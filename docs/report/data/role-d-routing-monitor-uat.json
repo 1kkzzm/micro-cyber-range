@@ -1,0 +1,231 @@
+{
+  "tested_at_utc": "2026-11-30T03:28:14.514224+00:00",
+  "base_commit": "44decac620a1737e7fc9aa196db2aca70aa7f0a8",
+  "source_state": "working tree including local defensive check changes",
+  "environment": {
+    "runtime": "Docker Desktop 29.9.3",
+    "worker_network": "shared with isolated UAT API namespace",
+    "worker_pid": "host",
+    "driver": "linux-bridge",
+    "browser": "Chromium 158.0.8127.36"
+  },
+  "scenario_source": "topologies/scenario-02-routing-monitor/topology.yaml",
+  "provision_api_seconds": 6.34,
+  "rest_steps": [
+    "instructor validate",
+    "preview",
+    "ZIP import",
+    "publish with If-Match",
+    "assignment",
+    "student create sandbox"
+  ],
+  "beat_jobs": [
+    "run-checks",
+    "ingest-ids-alerts",
+    "recover-lab-jobs"
+  ],
+  "observation": {
+    "scenario_source": "topologies/scenario-02-routing-monitor/topology.yaml",
+    "sandbox": "3a27733e-8721-47b3-af7b-f1adb0287928",
+    "baseline_solved": false,
+    "terminal_configuration": "student WebSocket",
+    "student_sensor_close_code": 4403,
+    "cross_sandbox_status": 403,
+    "observed_alerts": [
+      {
+        "id": "183715dd-e1f3-5968-824a-3c65be6f2a5a",
+        "ts": "2026-11-30T03:25:35.722290Z",
+        "signature": "Routing lab ICMP echo observed",
+        "signature_id": 9000010,
+        "severity": 3,
+        "src_ip": "10.250.11.10",
+        "src_port": 0,
+        "dest_ip": "10.250.13.10",
+        "dest_port": 0,
+        "proto": "ICMP"
+      },
+      {
+        "id": "0c57916d-4462-5609-a5f5-b5e7c03c1b5f",
+        "ts": "2026-11-30T03:25:34.708877Z",
+        "signature": "Routing lab ICMP echo observed",
+        "signature_id": 9000010,
+        "severity": 3,
+        "src_ip": "10.250.11.10",
+        "src_port": 0,
+        "dest_ip": "10.250.13.10",
+        "dest_port": 0,
+        "proto": "ICMP"
+      }
+    ],
+    "challenge": {
+      "key": "ospf-converged",
+      "title": "Restore end-to-end reachability",
+      "description": "",
+      "points": 200,
+      "type": "check",
+      "solved": true,
+      "last_checked_at": "2026-11-30T03:25:35.746936Z",
+      "last_detail": "Đạt",
+      "hints": [
+        "Use area 0 and a unique router ID.",
+        "Use point-to-point on both transit links and keep the LAN interface passive."
+      ]
+    },
+    "scoreboard": {
+      "scenario_id": "a71e6d03-e4b5-433a-a2bd-5fb0c79b0028",
+      "entries": [
+        {
+          "rank": 1,
+          "user_id": "988e320e-ccfd-46e8-8db0-f508b5c8f9fa",
+          "username": "uat-student1-6b00f46cd5",
+          "score": 200,
+          "solved": 1,
+          "last_award_at": "2026-11-30T03:25:35.751874Z"
+        }
+      ],
+      "generated_at": "2026-11-30T03:25:36.635843Z"
+    },
+    "configuration_to_observation_seconds": 28.32
+  },
+  "runtime": {
+    "award_count": 1,
+    "award_points": [
+      200
+    ],
+    "check_results": [
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1325,
+        "checked_at": "2026-11-30T03:22:47.639807+00:00"
+      },
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1262,
+        "checked_at": "2026-11-30T03:23:02.554195+00:00"
+      },
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1188,
+        "checked_at": "2026-11-30T03:23:17.468277+00:00"
+      },
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1600,
+        "checked_at": "2026-11-30T03:23:32.869839+00:00"
+      },
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1271,
+        "checked_at": "2026-11-30T03:23:47.557675+00:00"
+      },
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1605,
+        "checked_at": "2026-11-30T03:24:02.878217+00:00"
+      },
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1558,
+        "checked_at": "2026-11-30T03:24:17.854930+00:00"
+      },
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1254,
+        "checked_at": "2026-11-30T03:24:32.547084+00:00"
+      },
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1258,
+        "checked_at": "2026-11-30T03:24:47.552015+00:00"
+      },
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1266,
+        "checked_at": "2026-11-30T03:25:02.574696+00:00"
+      },
+      {
+        "passed": false,
+        "detail": "Chưa đạt",
+        "duration_ms": 1268,
+        "checked_at": "2026-11-30T03:25:17.565915+00:00"
+      },
+      {
+        "passed": true,
+        "detail": "Đạt",
+        "duration_ms": 4372,
+        "checked_at": "2026-11-30T03:25:35.746936+00:00"
+      }
+    ],
+    "alert_count": 2,
+    "eve_alerts": [
+      {
+        "timestamp": "2026-11-30T03:25:34.708877+0000",
+        "src_ip": "10.250.11.10",
+        "dest_ip": "10.250.13.10",
+        "in_iface": "eth1"
+      },
+      {
+        "timestamp": "2026-11-30T03:25:35.722290+0000",
+        "src_ip": "10.250.11.10",
+        "dest_ip": "10.250.13.10",
+        "in_iface": "eth1"
+      }
+    ],
+    "r3_neighbors": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n10.250.12.2       1 Full/-          1m29s             30.887s 10.250.12.5     eth1:10.250.12.6                     0     0     0\n10.250.12.1       1 Full/-          1m24s             31.913s 10.250.12.9     eth2:10.250.12.10                    0     0     0\n\n",
+    "mirrors": {
+      "cv3a2773032": "filter protocol all pref 1 matchall chain 0 \nfilter protocol all pref 1 matchall chain 0 handle 0x1 \n  not_in_hw (rule hit 12)\n\taction order 1: mirred (Egress Mirror to device cv3a2773050) pipe\n\tindex 1 ref 1 bind 1 installed 250 sec used 66 sec firstused 249 sec\n\tAction statistics:\n\tSent 712 bytes 12 pkt (dropped 0, overlimits 0 requeues 0) \n\tbacklog 0b 0p requeues 0\n\n",
+      "cv3a2773040": "filter protocol all pref 1 matchall chain 0 \nfilter protocol all pref 1 matchall chain 0 handle 0x1 \n  not_in_hw (rule hit 12)\n\taction order 1: mirred (Egress Mirror to device cv3a2773050) pipe\n\tindex 2 ref 1 bind 1 installed 250 sec used 66 sec firstused 249 sec\n\tAction statistics:\n\tSent 712 bytes 12 pkt (dropped 0, overlimits 0 requeues 0) \n\tbacklog 0b 0p requeues 0\n\n"
+    }
+  },
+  "browser": {
+    "alert_signature_id": 9000010,
+    "challenge_solved": true,
+    "score": 200,
+    "solved_count": 1
+  },
+  "destroy": {
+    "delete_status": 202,
+    "job_status": "succeeded",
+    "sandbox_status": "destroyed",
+    "elapsed_seconds": 2.09
+  },
+  "cleanup": {
+    "managed_containers_remaining": 0,
+    "managed_links_remaining": 0
+  },
+  "latency_follow_up": {
+    "tested_at_utc": "2026-11-30T04:06:19.083556Z",
+    "check_interval_seconds": 5,
+    "beat_loaded_schedule_seconds": 5.0,
+    "scenario_import_publish_assign_via_api": true,
+    "sandbox": "d613c5f7-a13d-4f42-9258-d5c323e6a8de",
+    "provision_api_seconds": 16.69,
+    "r3_configured_via_student_terminal_websocket": true,
+    "challenge_solved": true,
+    "scoreboard_score": 200,
+    "matching_alert_sid": 9000010,
+    "configuration_to_observation_seconds": 26.46,
+    "uat_04_target_seconds": 15,
+    "target_met": false,
+    "cleanup": {
+      "destroy_api_status": 202,
+      "destroy_job_status": "succeeded",
+      "sandbox_status": "destroyed",
+      "destroy_seconds": 2.13,
+      "compose_project_volumes_and_network_removed": true,
+      "matching_containers_after_down": 0,
+      "matching_networks_after_down": 0
+    },
+    "scope_note": "This follow-up checked scoring latency through REST and the real student terminal WebSocket. It did not repeat the Chromium step. A five-second Beat interval improved the prior 28.32-second result only to 26.46 seconds, so scheduler polling alone does not explain the delay."
+  }
+}

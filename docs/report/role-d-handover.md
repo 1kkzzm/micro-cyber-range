@@ -13,20 +13,22 @@ This handover records changes to the supplied working tree, not a Git commit or 
 
 ## Requirements and acceptance status
 
+Update 30 November 2026: later Docker Desktop evidence is recorded in [the acceptance update](role-d-acceptance.md). D2 passed through the direct Docker Orchestrator; D3/D7/D12 passive IDS integration passed on the managed routing lab and Chromium; the PostgreSQL D10 worker/manual-grade race regression passed. UAT-04 took 28.32 seconds, then 26.46 seconds with a verified 5-second Beat schedule, both above the 15-second target. The WAF/flag topology is not yet accepted by the managed runtime policy.
+
 | Ticket | Implementation / evidence | Remaining acceptance |
 |---|---|---|
 | D1 | Existing images and verification script retained | Build and probe all images on target host |
-| D2 | Existing WAF, web scenario and historical evidence retained | Full provisioned Scenario 1 WAF test |
-| D3 | Existing Suricata and mirror implementation retained | Verify real mirror on provisioned topology |
+| D2 | Scenario 1 WAF acceptance passed on Docker Desktop through direct Docker Orchestrator | Managed-runtime policy integration |
+| D3 | Live tc mirror, Suricata EVE, Beat ingestion and Chromium alert verified on passive-routing topology | Other signatures and topologies |
 | D4 | Existing rules retained | Capture separate real EVE evidence for required signatures |
 | D5 | Streaming and failure-state fixes; mocked regression tests passed | Real Docker stream, timeout, Redis/Celery integration |
 | D6 | Existing traffic profiles, start/stop and autostart retained | Provisioning integration and live DNS profile verification |
-| D7 | Ingest resilience and UI reconnection changes | Live EVE → database → browser; rotation/concurrency stress |
+| D7 | Live EVE → database → browser verified on passive-routing topology | Rotation/concurrency stress and broader signatures |
 | D8 | Existing check planner; failure regression tests passed | Run every probe in actual lab |
 | D9 | Existing path traversal protection, flag injection and tests retained | Fresh provisioned-node verification |
-| D10 | Existing scoring, rate limit and manual grade; defensive worker hardening | PostgreSQL/Redis concurrent end-to-end test |
+| D10 | PostgreSQL concurrent worker/manual-grade regression passes; live score persisted | Meet UAT-04 15-second target; Redis notification was mocked in the race test |
 | D11 | Existing challenges and scoreboard retained | Frontend build/tests and live scoreboard |
-| D12 | Live output and alert UI changes; staff-only WS regression passed | Chromium UAT with live sensor and worker |
+| D12 | Chromium displayed alert from live sensor/worker | Attack/campaign output browser UAT |
 | D13 | Existing flag-sharing audit and selective firewall checks retained; targeted tests passed | Real r3/OSPF provisioning UAT |
 | D14 | This status matrix, fresh test results and historical report retained | Collect missing UAT and benchmark evidence; no simulated measurements |
 | D15 | Sequential chain, active-run guard and failed-probe checks | Actual Celery chain/Beat and defensive check acceptance |
@@ -39,9 +41,11 @@ This handover records changes to the supplied working tree, not a Git commit or 
 3. Run `cd backend && uv run pytest`, and separately `cd orchestrator && uv run pytest` from the root.
 4. Run `cd frontend && npm ci && npm run build && npm test -- --run` (use a Node version satisfying the lockfile). Consult `frontend/package.json` for the exact scripts.
 5. For the standalone scoring smoke test, follow `docs/instructions-role-d.md`: start `docker-compose.scoring.yml`, check readiness, then run `scripts/smoke_scoring.py` in the API container.
-6. For the integrated deployment, follow `docs/11-deployment.md` and the UAT table in `docs/09-testing-benchmarks.md`. Role B provisioning/lifecycle stubs must be completed by the integration owner before integrated acceptance. Record actual runtime evidence in `docs/report/data`.
+6. For the integrated deployment, follow `docs/11-deployment.md` and the UAT table in `docs/09-testing-benchmarks.md`. Role B provides a managed routing lifecycle on main 44decac; integration of the original Role D scenarios must account for the capabilities allowed by routing_policy.supports_runtime. Record actual runtime evidence in `docs/report/data`.
 
-## Verification in the editing environment
+## Verification from the earlier archive review
+
+This environment snapshot predates the Docker Desktop runs recorded in the later acceptance update. Its statements below describe that earlier review session only.
 
 The environment had no Docker daemon or cached frontend dependencies. An offline frozen `uv sync` also failed because dependency wheels were unavailable. Python tests were run with the environment's Python 3.13 and compatible dependencies extracted from the uploaded Python environment, rather than a clean locked Python 3.12 installation. This is not a substitute for the target-host CI and privileged tests.
 
@@ -49,4 +53,8 @@ The environment had no Docker daemon or cached frontend dependencies. An offline
 - Fresh non-privileged orchestrator suite: 74 passed, 3 privileged tests deselected.
 - Fresh final targeted backend suite (`test_attack_engine.py`, `test_defensive_checks.py`, `test_services.py`, `test_ws_events.py`): 41 passed.
 - Frontend dependency install: blocked offline; build and Vitest not run.
-- No live attack, Docker, Suricata, PostgreSQL, or browser acceptance tests were executed in this environment.
+- That review session did not execute live Docker, Suricata, PostgreSQL, or browser acceptance tests. Later Docker Desktop evidence is linked above.
+
+## Latest main follow-up
+
+See [Role D acceptance handover](role-d-acceptance.md) for the subsequent defensive grading fixes, restored benchmark data and fresh verification results.

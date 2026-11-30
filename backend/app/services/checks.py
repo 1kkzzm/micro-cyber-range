@@ -76,12 +76,29 @@ def plan_check(spec: CheckSpec) -> CheckPlan:
     return plan
 
 
+def plan_challenge_checks(spec: object) -> list[CheckPlan]:
+    """Validate the entire stored check configuration before running any probe."""
+    if not isinstance(spec, dict) or not isinstance(spec.get("check"), dict):
+        raise ValueError("Cấu hình check không hợp lệ")
+    hidden = spec.get("hidden_checks", [])
+    if not isinstance(hidden, list):
+        raise ValueError("hidden_checks phải là danh sách")
+    plans = [plan_check(CheckSpec.model_validate(item)) for item in [spec["check"], *hidden]]
+    for plan in plans:
+        for pattern in (plan.expect_regex, plan.forbidden_regex):
+            if pattern is not None:
+                re.compile(pattern)
+        if plan.expect_exit is None and plan.expect_regex is None:
+            raise ValueError("Check cần ít nhất một điều kiện thành công")
+    return plans
+
+
 def evaluate(plan: CheckPlan, exit_code: int, output: str) -> bool:
     # Lenh loi/timeout/bi kill khong duoc tinh la dat. Chu y: `timeout` cua
     # BusyBox (image host/router) tra 143 (SIGTERM) khi het gio, khac voi GNU
     # timeout (image attacker) tra 124. Moi exit code >= 128 deu la chet vi
     # signal (128 + so signal: 137 SIGKILL, 143 SIGTERM...).
-    if exit_code == -1 or exit_code >= 128 or exit_code in {124, 125, 126, 127}:
+    if exit_code < 0 or exit_code >= 128 or exit_code in {124, 125, 126, 127}:
         return False
     if plan.expect_exit is not None and exit_code != plan.expect_exit:
         return False
