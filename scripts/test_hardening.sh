@@ -43,10 +43,10 @@ kind: Lab
 metadata: {name: hardening-check, title: "Hardening check (mọi kind)"}
 defaults:
   resources: {cpus: 0.25, memory: 128m, pids: 256}
-networks: [{name: lan, subnet: 10.9.0.0/24}]
+networks: [{name: lan, subnet: 10.9.0.0/24}, {name: lan2, subnet: 10.9.1.0/24}]  # router cần >= 2 iface (validator #44)
 nodes:
   - {name: r1, kind: router, image: "cyberrange/router:latest",
-     interfaces: [{name: eth1, network: lan, ip: 10.9.0.1/24}]}
+     interfaces: [{name: eth1, network: lan, ip: 10.9.0.1/24}, {name: eth2, network: lan2, ip: 10.9.1.1/24}]}
   - {name: h1, kind: host, image: "cyberrange/host:latest",
      interfaces: [{name: eth1, network: lan, ip: 10.9.0.10/24}]}
   - {name: web, kind: server, image: "cyberrange/webapp:latest",
