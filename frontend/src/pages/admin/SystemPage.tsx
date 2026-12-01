@@ -7,25 +7,15 @@ import type { components } from "../../api/schema";
 import ApiErrorBox from "../../components/ApiErrorBox";
 import { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
+import { appendPoint, appMemMb, HISTORY, RAM_BUDGET_MB, type Point, type Stats } from "./systemStats";
 
-type Stats = components["schemas"]["SystemStats"];
 type Job = components["schemas"]["JobAccepted"];
-
-const HISTORY = 60; // 60 mẫu x 5 s = 5 phút
-const RAM_BUDGET_MB = 2560; // spec: RAM idle < 2.5 GB
-
-/** RAM Cyber Range đang dùng (MB); null khi worker chưa gửi snapshot. */
-function appMemMb(stats: Stats): number | null {
-  if (stats.app_mem_platform_mb == null || stats.app_mem_sandboxes_mb == null) return null;
-  return stats.app_mem_platform_mb + stats.app_mem_sandboxes_mb;
-}
 
 /**
  * Admin › System (Step 9, A14): tài nguyên host + tài nguyên sandbox + nút dọn tài nguyên mồ côi.
  * CPU là số của cả host; RAM chỉ tính container của Cyber Range (nền tảng + node sandbox), không tính
  * process khác trên máy. RAM, container/bridge/veth do worker đo mỗi 10 s.
  */
-type Point = { cpu: number; mem: number };
 type SystemView = { stats: Stats; history: Point[] };
 
 export default function SystemPage() {
@@ -36,8 +26,7 @@ export default function SystemPage() {
     queryFn: async (): Promise<SystemView> => {
       const stats = await api<Stats>("/admin/system");
       const prev = qc.getQueryData<SystemView>(["system"])?.history ?? [];
-      const mem = (100 * (appMemMb(stats) ?? 0)) / RAM_BUDGET_MB;
-      return { stats, history: [...prev.slice(-(HISTORY - 1)), { cpu: stats.cpu_percent, mem }] };
+      return { stats, history: appendPoint(prev, stats) };
     },
     refetchInterval: 5_000,
   });

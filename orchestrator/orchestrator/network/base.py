@@ -53,7 +53,8 @@ class NetworkDriver(ABC):
     @abstractmethod
     def mirror_to(self, *, source_ifnames: list[str], target_ifname: str) -> None:
         """Mirror mọi frame đi vào các veth `source_ifnames` sang `target_ifname`
-        (dùng cho IDS). Linux bridge: tc qdisc ingress + matchall + mirred."""
+        (dùng cho IDS). Linux bridge: tc qdisc ingress + matchall + mirred; kernel thiếu các
+        module đó thì dùng chế độ hub (xem `linux_bridge.IDS_MIRROR_MODES`)."""
 
     @abstractmethod
     def delete_segment(self, bridge: str) -> None:

@@ -231,6 +231,19 @@ ping/nmap/ARP từ A, bắt gói trên bridge của B → phải **0 gói**.
 - Cần module `sch_ingress`, `cls_matchall`, `act_mirred` (setup.sh nạp sẵn).
 - Suricata đọc `af-packet` trên `eth1`; entrypoint chờ `eth1` xuất hiện.
 
+**Chế độ dự phòng hub** (`ORCH_IDS_MIRROR=hub`, cho kernel thiếu 3 module trên — vd WSL2; `auto` tự
+chuyển khi `tc` báo không hỗ trợ):
+
+```
+              ┌──────── cbXXXXXX01 (lan-b), ageing_time 0 = hub ────────┐
+   cv..021 ───┤ port                                                     │
+   cv..051 ───┤ port      frame unicast không được học MAC -> flood ──►  ├── cv..061 ──► ids:eth1
+              └─────────────────────────────────────────────────────────┘   (port của bridge)
+```
+
+- Chỉ cần module `bridge`; mỗi IDS theo dõi 1 segment; IDS là port nên gửi được vào segment của
+  chính sandbox đó (đánh đổi — xem `11-deployment.md` §4).
+
 ## 8. Giới hạn tài nguyên (cgroup v2 qua Docker)
 
 | DSL | Docker | cgroup v2 |
@@ -252,7 +265,7 @@ Kiểm chứng: `cat /sys/fs/cgroup/system.slice/docker-<id>.scope/memory.max`.
 | `rp_filter` trên router | gói bất đối xứng bị drop | sysctl trong netns router `rp_filter=0` nếu cần |
 | MTU | không lỗi (veth mặc định 1500) | giữ nguyên |
 | IPv6 link-local trên bridge | host tự có `fe80::` trên `cb*` → có hiện diện L3 trong segment | driver ghi `disable_ipv6=1` cho bridge + veth host trước khi UP |
-| WSL2 kernel | thiếu `act_mirred`/`cls_matchall` | dùng VM Ubuntu (xem `11-deployment.md`) |
+| WSL2 kernel | thiếu `act_mirred`/`cls_matchall` | `setup.sh` thử kernel; thiếu thì IDS chạy chế độ hub (`ORCH_IDS_MIRROR=hub`, bridge `ageing_time 0`) — xem `11-deployment.md` §4 |
 | Worker chết giữa chừng | veth/bridge mồ côi | `cleanup_orphans` (beat 10 phút) + `make cleanup` |
 
 ## 10. Mở rộng (điểm cộng nếu còn thời gian)

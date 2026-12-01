@@ -41,6 +41,27 @@ log = logging.getLogger(__name__)
 #   - mcast_snooping=0: bridge flood multicast -> OSPF hello (224.0.0.5/6) tới được neighbor.
 BRIDGE_ATTRS = {"br_stp_state": 0, "br_forward_delay": 0, "br_mcast_snooping": 0}
 
+# Cách đưa bản sao traffic sang IDS (ORCH_IDS_MIRROR, setup.sh ghi vào .env):
+#   - tc:   tc ingress + matchall + mirred trên veth của từng node (cần sch_ingress, cls_matchall,
+#           act_mirred). IDS không là port của bridge -> không gửi ngược vào segment được.
+#   - hub:  dự phòng cho kernel thiếu các module trên (vd WSL2): bridge ageing_time=0 -> không học
+#           MAC, flood mọi frame ra mọi port; veth của IDS thành 1 port của bridge.
+#   - auto: thử tc, kernel không hỗ trợ thì chuyển sang hub (ghi cảnh báo).
+IDS_MIRROR_MODES = ("auto", "tc", "hub")
+
+# stderr của `tc` khi kernel thiếu qdisc/filter/action (khác với lỗi thao tác bình thường).
+_TC_UNSUPPORTED = (
+    "unknown",
+    "not found",
+    "no such file or directory",
+    "operation not supported",
+)
+
+
+class TcUnsupportedError(NetworkError):
+    """Kernel không có sch_ingress / cls_matchall / act_mirred (hoặc thiếu lệnh `tc`)."""
+
+
 # netns của CHÍNH thread đang chạy (/proc/self/ns/net là của main thread, có thể khác).
 _THREAD_NETNS = "/proc/thread-self/ns/net"
 _CLONE_NEWNET = 0x40000000  # <sched.h>; os.CLONE_NEWNET chỉ có từ Python 3.12
@@ -120,8 +141,17 @@ def _disable_ipv6(ifname: str) -> None:
         log.debug("Không tắt được IPv6 trên %s (bỏ qua)", ifname)
 
 
+def _ids_mirror_mode(value: str | None) -> str:
+    mode = (value or os.environ.get("ORCH_IDS_MIRROR") or "auto").strip().lower()
+    if mode not in IDS_MIRROR_MODES:
+        raise ValueError(
+            f"ORCH_IDS_MIRROR={mode!r} không hợp lệ (chọn: {', '.join(IDS_MIRROR_MODES)})"
+        )
+    return mode
+
+
 class LinuxBridgeDriver(NetworkDriver):
-    def __init__(self, manage_firewall: bool = True) -> None:
+    def __init__(self, manage_firewall: bool = True, ids_mirror: str | None = None) -> None:
         # Import trễ để unit test (không có quyền netlink / chạy Windows) vẫn import được module.
         from pyroute2 import IPRoute
         from pyroute2.netlink.exceptions import NetlinkError
@@ -130,6 +160,7 @@ class LinuxBridgeDriver(NetworkDriver):
         self._nl_error = NetlinkError
         self.manage_firewall = manage_firewall
         self._fw_ready = False
+        self.ids_mirror = _ids_mirror_mode(ids_mirror)
 
     # ------------------------------------------------------------------ #
     # Helpers
@@ -318,13 +349,59 @@ class LinuxBridgeDriver(NetworkDriver):
             )
 
     # ------------------------------------------------------------------ #
-    # IDS mirror (tc) — thuộc role D (SEC)
+    # IDS mirror — tc mirred (role D); chế độ dự phòng hub cho WSL2 (A19, #92)
     # ------------------------------------------------------------------ #
     def mirror_to(self, *, source_ifnames: list[str], target_ifname: str) -> None:
+        if not source_ifnames:
+            return
+        if self.ids_mirror != "hub":
+            try:
+                self._tc_mirror(source_ifnames, target_ifname)
+                return
+            except TcUnsupportedError as exc:
+                if self.ids_mirror == "tc":
+                    raise
+                log.warning("IDS: kernel không hỗ trợ tc mirred (%s) -> dùng chế độ hub", exc)
+                self.ids_mirror = "hub"  # nhớ cho các sandbox sau trong cùng tiến trình
+        self._hub_mirror(source_ifnames, target_ifname)
+
+    def _hub_mirror(self, source_ifnames: list[str], target_ifname: str) -> None:
+        """Chế độ dự phòng: bridge thành hub, veth của IDS thành 1 port của bridge.
+
+        Tương đương: ip link set <br> type bridge ageing_time 0; ip link set <ids-veth> master <br>
+        Mỗi IDS chỉ có 1 interface nên chỉ theo dõi được 1 bridge: chọn bridge của interface nguồn
+        đầu tiên (theo thứ tự `monitoring.ids.networks`), các bridge còn lại ghi cảnh báo.
+        """
+        with self._ipr_cls() as ipr:
+            bridges: list[int] = []
+            for source in source_ifnames:
+                link = ipr.get_links(self._require(ipr, source))[0]
+                master = link.get_attr("IFLA_MASTER")
+                if master and master not in bridges:
+                    bridges.append(master)
+            if not bridges:
+                raise NetworkError(f"IDS hub: {source_ifnames} không thuộc bridge nào")
+            if len(bridges) > 1:
+                log.warning(
+                    "IDS hub chỉ theo dõi được 1 segment: bỏ qua %d bridge còn lại",
+                    len(bridges) - 1,
+                )
+            ipr.link("set", index=bridges[0], kind="bridge", br_ageing_time=0)
+            ipr.link("set", index=self._require(ipr, target_ifname), master=bridges[0])
+
+    @staticmethod
+    def _tc_mirror(source_ifnames: list[str], target_ifname: str) -> None:
         def tc(source: str, *args: str) -> str:
-            result = subprocess.run(["tc", *args], capture_output=True, text=True)  # noqa: S603,S607
+            try:
+                result = subprocess.run(["tc", *args], capture_output=True, text=True)  # noqa: S603,S607
+            except FileNotFoundError as exc:
+                raise TcUnsupportedError("không có lệnh tc (cài iproute2)") from exc
             if result.returncode:
-                raise NetworkError(f"tc mirror {source}: {result.stderr.strip()}")
+                err = result.stderr.strip()
+                low = err.lower()
+                if "cannot find device" not in low and any(s in low for s in _TC_UNSUPPORTED):
+                    raise TcUnsupportedError(f"tc mirror {source}: {err}")
+                raise NetworkError(f"tc mirror {source}: {err}")
             return result.stdout
 
         for source in source_ifnames:
