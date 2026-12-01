@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { Sparkline, StatsView } from "../pages/admin/SystemPage";
+import { appendPoint } from "../pages/admin/systemStats";
 
 const base = {
   cpu_percent: 12.5,
@@ -51,6 +52,25 @@ describe("SystemPage / StatsView", () => {
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(4);
     expect(screen.getByText("chưa có số liệu từ worker")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Chưa có số liệu mới");
+  });
+});
+
+describe("appendPoint", () => {
+  it("tính RAM theo % ngân sách 2.5 GB", () => {
+    expect(appendPoint([], base)).toEqual([{ cpu: 12.5, mem: 31.25 }]);
+  });
+
+  it("chưa có snapshot RAM thì giữ giá trị trước, không vẽ 0% giả", () => {
+    const stale = { ...base, app_mem_platform_mb: null, app_mem_sandboxes_mb: null };
+    expect(appendPoint([{ cpu: 1, mem: 40 }], stale).at(-1)).toEqual({ cpu: 12.5, mem: 40 });
+    expect(appendPoint([], stale)).toEqual([{ cpu: 12.5, mem: 0 }]);
+  });
+
+  it("giữ tối đa 60 điểm", () => {
+    const full = Array.from({ length: 60 }, (_, i) => ({ cpu: i, mem: i }));
+    const next = appendPoint(full, base);
+    expect(next).toHaveLength(60);
+    expect(next[0]).toEqual({ cpu: 1, mem: 1 });
   });
 });
 
