@@ -48,6 +48,8 @@ async def system_stats(db: DbSession, _: AdminUser) -> SystemStats:
         containers_running=snap.get("containers_running"),
         bridges=snap.get("bridges"),
         veths=snap.get("veths"),
+        app_mem_platform_mb=snap.get("mem_platform_mb"),
+        app_mem_sandboxes_mb=snap.get("mem_sandboxes_mb"),
         snapshot_age_s=snap.get("age_s"),
     )
 

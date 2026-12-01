@@ -65,7 +65,7 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | POST | `/sandboxes/{id}/checks/run` | owner, staff | chạy check ngay | 🔧 SEC |
 | POST | `/sandboxes/{id}/grade` | staff | chấm tay | 🔧 SEC |
 | GET | `/scoreboard?scenario_id=` | any | leaderboard | 🔧 SEC |
-| GET | `/admin/system` | admin | CPU/RAM/load của host (`/proc`) + số sandbox active + container/bridge/veth (snapshot worker mỗi 10 s, Redis `system:snapshot`) | ✅ |
+| GET | `/admin/system` | admin | CPU/load của host (`/proc`) + RAM riêng của Cyber Range (`app_mem_platform_mb`/`app_mem_sandboxes_mb`: tổng Docker stats của container compose + node sandbox, không tính process khác trên host) + số sandbox active + container/bridge/veth (snapshot worker mỗi 10 s, Redis `system:snapshot`) | ✅ |
 | POST | `/admin/cleanup` | admin | 202 + `job_id`: Celery `cleanup_orphans` (container/veth/bridge/rule); body `{"prune_storage": true}` dọn thêm image `<none>` + build cache | ✅ |
 | GET | `/admin/audit?limit=` | admin | audit log, mới nhất trước (`limit` 1–500) | ✅ |
 

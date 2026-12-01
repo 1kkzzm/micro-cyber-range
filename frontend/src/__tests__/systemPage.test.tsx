@@ -14,14 +14,19 @@ const base = {
   containers_running: 4,
   bridges: 2,
   veths: 6,
+  app_mem_platform_mb: 600,
+  app_mem_sandboxes_mb: 200,
   snapshot_age_s: 3,
 };
 
 describe("SystemPage / StatsView", () => {
-  it("hiển thị CPU, RAM và số tài nguyên sandbox", () => {
+  it("hiển thị CPU, RAM của Cyber Range và số tài nguyên sandbox", () => {
     render(<StatsView data={base} history={[]} />);
     expect(screen.getByText("12.5%")).toBeInTheDocument();
-    expect(screen.getByText("697 / 5925 MB")).toBeInTheDocument();
+    // RAM chỉ gồm container của Cyber Range, không phải số "used" của cả host (697 MB)
+    expect(screen.getByText("800 MB")).toBeInTheDocument();
+    expect(screen.getByText(/platform 600 MB · sandboxes 200 MB · 31% of the 2.5 GB budget/)).toBeInTheDocument();
+    expect(screen.queryByText(/697/)).not.toBeInTheDocument();
     expect(screen.getByText("4 / 5")).toBeInTheDocument();
     expect(screen.getByText("6")).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -36,12 +41,15 @@ describe("SystemPage / StatsView", () => {
           containers_running: null,
           bridges: null,
           veths: null,
+          app_mem_platform_mb: null,
+          app_mem_sandboxes_mb: null,
           snapshot_age_s: null,
         }}
         history={[]}
       />,
     );
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(4);
+    expect(screen.getByText("no data from the worker yet")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("No fresh data from the worker");
   });
 });
