@@ -107,3 +107,55 @@ def test_teardown_leaves_nothing():
     assert not [n for n in managed["bridges"] + managed["veths"] if "e2e000" in n]
     assert not orch.runtime.list_managed(sid)
     assert not [b for b in firewall.list_allowed_bridges() if b.startswith("cbe2e000")]
+
+
+IDS_LAB = """
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata: {name: ids-mirror, title: IDS mirror}
+networks:
+  - {name: lan, subnet: 10.0.9.0/24}
+nodes:
+  - {name: h1, kind: host, image: cyberrange/host:latest,
+     interfaces: [{name: eth1, network: lan, ip: 10.0.9.10/24}]}
+  - {name: h2, kind: host, image: cyberrange/host:latest,
+     interfaces: [{name: eth1, network: lan, ip: 10.0.9.20/24}]}
+  - {name: ids, kind: ids, image: cyberrange/ids:latest, student_access: false,
+     interfaces: [{name: eth1, network: lan}]}
+monitoring:
+  ids: {node: ids, networks: [lan]}
+"""
+
+
+@pytest.mark.privileged
+@pytest.mark.parametrize("mode", ["tc", "hub"])
+def test_ids_receives_unicast_between_other_nodes(mode):
+    """A19 (#92): cả tc mirred lẫn chế độ dự phòng hub đều đưa traffic unicast h1 -> h2 tới IDS.
+
+    Hub: bridge ageing_time=0 nên không học MAC -> frame unicast vẫn flood tới port của IDS.
+    """
+    from orchestrator.engine import Orchestrator
+    from orchestrator.network.linux_bridge import LinuxBridgeDriver
+    from orchestrator.topology import parse_topology
+
+    orch = Orchestrator(network=LinuxBridgeDriver(ids_mirror=mode))
+    sid = f"e2e09{'1' if mode == 'tc' else '2'}00-0000-0000-0000-000000000000"  # short id riêng
+
+    def rx(container) -> int:
+        res = orch.runtime.exec(container, "cat /sys/class/net/eth1/statistics/rx_packets")
+        assert res.exit_code == 0, res.output
+        return int(res.output.strip())
+
+    try:
+        state = orch.provision(sid, parse_topology(IDS_LAB), base_dir=ROOT)
+        h1 = orch.runtime.get(state.nodes["h1"].container_id)
+        ids = orch.runtime.get(state.nodes["ids"].container_id)
+        warm = orch.runtime.exec(h1, "ping -c 2 -W 2 10.0.9.20")  # ARP + bridge học MAC (nếu có)
+        assert warm.exit_code == 0, warm.output
+        before = rx(ids)
+        res = orch.runtime.exec(h1, "ping -c 20 -i 0.2 -W 2 10.0.9.20")
+        assert res.exit_code == 0, res.output
+        # 20 echo request + 20 echo reply, đều là unicast giữa h1 và h2
+        assert rx(ids) - before >= 40
+    finally:
+        orch.teardown(sid)
