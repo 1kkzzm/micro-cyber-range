@@ -1,4 +1,4 @@
-import cytoscape, { type Core } from "cytoscape";
+import cytoscape, { type Core, type CoseLayoutOptions } from "cytoscape";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { TopologyGraph as Graph } from "../../api/types";
 import { LayoutGrid, Network } from "lucide-react";
@@ -14,7 +14,26 @@ interface Props {
   viewportKey?: string;
 }
 
-const autoLayout = { name: "cose", animate: false, padding: 30, nodeRepulsion: () => 9000 };
+const autoLayout: CoseLayoutOptions = {
+  name: "cose",
+  animate: false,
+  fit: false,
+  nodeDimensionsIncludeLabels: true,
+  idealEdgeLength: () => 58,
+  nodeRepulsion: () => 3800,
+  stop: ({ cy }) => {
+    const nodes = cy.nodes();
+    const bounds = nodes.boundingBox({ includeLabels: false });
+    if (cy.width() > cy.height() && bounds.h > bounds.w * 1.2) {
+      // Keep long topologies readable on wide canvases.
+      nodes.positions((node) => {
+        const { x, y } = node.position();
+        return { x: y, y: -x };
+      });
+    }
+    cy.fit(undefined, 30);
+  },
+};
 
 export default function TopologyGraph({
   graph, statusOverrides, onSelectNode, height = 520, layoutKey, viewportKey,
@@ -47,45 +66,62 @@ export default function TopologyGraph({
           selector: "node",
           style: {
             label: "data(label)",
-            "background-color": "data(color)",
-            shape: "data(shape)" as never,
-            "border-width": 3,
-            "border-color": "data(border)",
-            color: "#d7dae2",
-            "font-family": "ui-sans-serif, system-ui, sans-serif",
-            "text-background-color": "#12151c",
-            "text-background-opacity": 0.75,
-            "text-background-padding": "2px",
-            "font-size": 11,
+            "background-color": "#131f2e",
+            shape: "round-rectangle",
+            color: "#eef4fb",
+            "font-size": 13,
+            "font-weight": 600,
             "text-valign": "bottom",
-            "text-margin-y": 4,
+            "text-margin-y": 6,
             "text-wrap": "wrap",
-            width: 38,
-            height: 38,
+            "text-max-width": "120px",
+            width: 62,
+            height: 49,
+          },
+        },
+        {
+          selector: 'node[kind != "network"]',
+          style: {
+            "background-image": "data(image)",
+            "background-width": 54,
+            "background-height": 42,
+            "border-width": 2,
+            "border-color": "data(border)",
           },
         },
         {
           selector: 'node[kind = "network"]',
           style: {
-            width: 70,
-            height: 22,
+            width: 108,
+            height: 34,
+            "background-color": "#192a3b",
             "border-width": 1,
-            "font-size": 9,
+            "border-color": "#455b72",
+            color: "data(color)",
+            "font-size": 11,
             "text-valign": "center",
-            "text-background-opacity": 0,
+            "text-max-width": "100px",
+            "text-margin-y": 0,
           },
         },
-        { selector: "node:selected", style: { "overlay-color": "#5ab4f2", "overlay-opacity": 0.25 } },
+        {
+          selector: "node:selected",
+          style: { "underlay-color": "#67d7fc", "underlay-opacity": 0.25, "underlay-padding": 5 },
+        },
         {
           selector: "edge",
+          style: { width: 2, "line-color": "#536880", "curve-style": "bezier" },
+        },
+        {
+          selector: "edge.link-hover, edge:selected",
           style: {
-            width: 2,
-            "line-color": "#4b5263",
+            "line-color": "#93b5d0",
             label: "data(label)",
-            "font-size": 8,
-            color: "#8b92a3",
-            "text-rotation": "autorotate",
-            "curve-style": "bezier",
+            "font-size": 11,
+            color: "#eef4fb",
+            "text-background-color": "#101c29",
+            "text-background-opacity": 1,
+            "text-background-padding": "3px",
           },
         },
       ],
@@ -96,6 +132,8 @@ export default function TopologyGraph({
       selectRef.current?.(id.startsWith("net:") ? null : id);
     });
     instance.on("tap", (e) => e.target === instance && selectRef.current?.(null));
+    instance.on("mouseover", "edge", (e) => e.target.addClass("link-hover"));
+    instance.on("mouseout", "edge", (e) => e.target.removeClass("link-hover"));
     if (layoutKey) {
       const key = `cyberrange:layout:${layoutKey}`;
       try {

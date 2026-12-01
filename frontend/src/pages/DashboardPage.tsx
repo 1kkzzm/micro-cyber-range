@@ -1,23 +1,35 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Calendar, Play, Server, SquareArrowOutUpRight } from "lucide-react";
+import { useCallback, useEffect } from "react";
 import { Link, useNavigate } from "react-router";
-import { useAssignments, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../api/hooks";
-import type { Sandbox } from "../api/types";
+import { qk, useAssignments, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../api/hooks";
+import type { Sandbox, SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import LabOperationStatus from "../components/topology/LabOperationStatus";
 import EmptyState, { SkeletonRows } from "../components/ui/EmptyState";
 import PageHeader from "../components/ui/PageHeader";
 import StatusBadge from "../components/ui/StatusBadge";
+import ProvisionBanner from "../components/topology/ProvisionBanner";
+import { useSandboxSync } from "../lib/sandboxSync";
+import { useSandboxEvents } from "../lib/ws";
 import { useAuth } from "../store/auth";
 
 export default function DashboardPage() {
   const user = useAuth((s) => s.user);
+  const qc = useQueryClient();
+  const filters = user ? `owner_id=${user.id}` : "";
   const scenarios = useScenarios();
-  const sandboxes = useSandboxes(user ? `owner_id=${user.id}` : "");
+  const sandboxes = useSandboxes(filters);
   // Destroyed sandboxes are history only: hide them from the student dashboard.
   const liveSandboxes = sandboxes.data?.items.filter((s) => s.status !== "destroyed");
   const assignments = useAssignments();
   const navigate = useNavigate();
   const create = useCreateSandbox();
+  const { refetch } = sandboxes;
+  const refreshSandboxes = useCallback(async () => {
+    await qc.cancelQueries({ queryKey: [...qk.sandboxes, filters], exact: true });
+    await refetch();
+  }, [filters, qc, refetch]);
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8">
@@ -41,7 +53,7 @@ export default function DashboardPage() {
         )}
         {!!liveSandboxes?.length && (
           <div className="card card-flush divide-y divide-line">
-            {liveSandboxes.map((sandbox) => <SandboxRow key={sandbox.id} sandbox={sandbox} />)}
+            {liveSandboxes.map((sandbox) => <SandboxRow key={sandbox.id} sandbox={sandbox} onReady={refreshSandboxes} />)}
           </div>
         )}
       </section>
@@ -97,9 +109,21 @@ export default function DashboardPage() {
   );
 }
 
-function SandboxRow({ sandbox }: { sandbox: Sandbox }) {
+function SandboxRow({ sandbox, onReady }: { sandbox: Sandbox; onReady: () => Promise<void> }) {
   const action = useSandboxAction(sandbox.id);
-  const canClose = ["pending", "running", "stopped", "error"].includes(sandbox.status);
+  const { state, handleEvent, reconcileStatus } = useSandboxSync(sandbox.id);
+  useEffect(() => reconcileStatus(sandbox), [reconcileStatus, sandbox]);
+  const onEvent = useCallback((event: SandboxEvent) => {
+    if (event.type === "sandbox.status" || event.type === "sandbox.destroyed") {
+      handleEvent(event);
+      void onReady();
+    } else if (event.type === "provision.step") {
+      handleEvent(event);
+    }
+  }, [handleEvent, onReady]);
+  useSandboxEvents(sandbox.status === "destroyed" ? "" : sandbox.id, onEvent, { onReady });
+  const status = state.status ?? sandbox.status;
+  const canClose = ["pending", "running", "stopped", "error"].includes(status);
   return (
     <div className="space-y-2 px-4 py-3">
       <div className="flex items-center justify-between gap-3">
@@ -107,7 +131,7 @@ function SandboxRow({ sandbox }: { sandbox: Sandbox }) {
           {sandbox.id.slice(0, 8)}
         </Link>
         <div className="ml-auto flex items-center gap-3">
-          <StatusBadge status={sandbox.status} />
+          <StatusBadge status={status} />
           {canClose && (
             <button className="btn-danger-quiet btn-sm" disabled={action.isPending || action.tracking}
               onClick={() => {
@@ -117,6 +141,7 @@ function SandboxRow({ sandbox }: { sandbox: Sandbox }) {
         </div>
       </div>
       {sandbox.error_message && <p className="text-sm text-bad">{sandbox.error_message}</p>}
+      {state.provision.phase === "running" && <ProvisionBanner provision={state.provision} destroyed={false} />}
       <ApiErrorBox error={action.error} />
       <LabOperationStatus operation={action.operation} tracking={action.tracking} error={action.trackingError} />
     </div>

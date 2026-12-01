@@ -10,7 +10,7 @@ export default function ScoreboardPage() {
   const refresh = () => { void lb.refetch(); };
   useEventStream<{ type: string }>("/ws/scoreboard", event => {
     if (event.type === "score.updated") refresh();
-  }, { onOpen: refresh });
+  }, { onReady: refresh });
   return (
     <div className="w-full max-w-4xl space-y-4">
       <PageHeader title="Scoreboard" description="Live ranking of students by points. Updates as flags are scored." />

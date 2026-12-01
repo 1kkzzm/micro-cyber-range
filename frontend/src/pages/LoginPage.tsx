@@ -7,6 +7,8 @@ import type { AccessToken, User } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import BrandMark from "../components/ui/BrandMark";
 import { KIND_STYLE } from "../components/topology/graphStyle";
+
+const KIND_ICON: Record<string, string> = { router: "R", host: "H", server: "S", attacker: "A", ids: "I" };
 import { useAuth } from "../store/auth";
 
 export default function LoginPage() {
@@ -148,7 +150,7 @@ function RangeSketch() {
             fill={KIND_STYLE[n.kind].color}
             fontFamily="var(--font-mono)"
           >
-            {KIND_STYLE[n.kind].icon}
+            {KIND_ICON[n.kind]}
           </text>
           <text
             x={n.x}

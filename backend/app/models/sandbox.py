@@ -32,6 +32,7 @@ class Sandbox(UUIDPk, Timestamped, Base):
         ForeignKey("scenarios.id", ondelete="RESTRICT"), index=True
     )
     scenario_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    lifecycle_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     owner_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
@@ -54,6 +55,10 @@ class Sandbox(UUIDPk, Timestamped, Base):
     nodes: Mapped[list[SandboxNode]] = relationship(
         back_populates="sandbox", cascade="all, delete-orphan"
     )
+
+    @property
+    def runtime_generation(self) -> str | None:
+        return self.runtime_state.get("generation") if self.runtime_state else None
 
 
 class SandboxNode(UUIDPk, Base):

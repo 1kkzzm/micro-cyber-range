@@ -41,13 +41,19 @@ class NodeKind(StrEnum):
     IDS = "ids"  # Suricata, nhận traffic mirror
     TRAFFIC = "traffic"  # benign traffic generator
     DESKTOP = "desktop"  # node có GUI (VNC) - tùy chọn, truy cập qua Guacamole
+    VPN = "vpn"  # managed WireGuard ingress for one sandbox segment
     VM = "vm"  # VM nhẹ: QEMU/KVM chạy trong container (images/vm), guest có kernel riêng
 
 
 class ConsoleType(StrEnum):
     SHELL = "shell"  # xterm.js <-> WS <-> docker exec
-    VNC = "vnc"  # guacd -> VNC (stretch goal)
+    VNC = "vnc"
+    SSH = "ssh"
+    RDP = "rdp"
     NONE = "none"
+
+
+DESKTOP_PORTS = {ConsoleType.VNC: 5900, ConsoleType.SSH: 2222, ConsoleType.RDP: 3389}
 
 
 # --------------------------------------------------------------------------- #

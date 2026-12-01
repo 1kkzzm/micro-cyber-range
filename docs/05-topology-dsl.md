@@ -52,7 +52,7 @@ Field lạ → **lỗi** (`extra="forbid"`), để bắt lỗi gõ sai tên.
 | Field | Kiểu | Mặc định | Ghi chú |
 |---|---|---|---|
 | `name` | string | — | như tên network; dùng làm hostname |
-| `kind` | `router\|host\|server\|attacker\|ids\|traffic\|desktop\|vm` | — | quyết định capabilities (xem `08-security.md`); `vm` = VM QEMU/KVM, xem §5.1 |
+| `kind` | `router\|host\|server\|attacker\|ids\|traffic\|desktop\|vm\|vpn` | — | quyết định capabilities (xem `08-security.md`). Node `vm` và `vpn` có quy tắc riêng bên dưới. |
 | `image` | string | — | thường là `cyberrange/<kind>:latest` |
 | `resources` | object | `defaults.resources` | |
 | `interfaces[]` | `{name: ethN, network, ip?}` | `[]` | `eth1`..`eth15` (eth0 không dùng); `ip` dạng CIDR, bỏ trống = không L3 |
@@ -86,6 +86,15 @@ Field lạ → **lỗi** (`extra="forbid"`), để bắt lỗi gõ sai tên.
 - Không hỗ trợ trên node VM: `files`, `exec`, flag `inject`, `check` chạy trên node VM, `traffic.from`
   là VM — các thao tác này chạy bằng `docker exec`/`put_archive` vào container QEMU, không vào guest.
 - Đăng nhập guest CirrOS: `cirros` / `gocubsgo`.
+
+### 5.2 Node `kind: vpn` (WireGuard)
+
+Topology quản lý có thể khai báo một VPN node trên một segment IPv4
+với driver `linux-bridge`. Worker dùng subnet của segment để giới hạn
+`AllowedIPs` và forwarding. Node dùng `cyberrange/vpn:latest`,
+`console: { type: none }` và `student_access: false`. Node VPN không nhận
+`exec`, `files`, `env` hoặc `routes`. Xem [thiết kế C14](pr/feat-93-managed-wireguard.md)
+và [topology mẫu](../topologies/examples/managed-wireguard.yaml).
 
 ## 6. `monitoring.ids`
 

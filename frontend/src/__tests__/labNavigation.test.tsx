@@ -57,7 +57,7 @@ it("only submits a nonempty flag for the selected challenge", () => {
   expect(screen.getByText("Đọc hướng dẫn của lab")).toBeVisible();
 });
 
-it("refreshes the challenge snapshot on socket open and when grading finishes", () => {
+it("refreshes the challenge snapshot after subscription and when grading finishes", () => {
   render(
     <MemoryRouter initialEntries={["/labs/active"]}>
       <Routes><Route path="/labs/:sandboxId" element={<LabPage />} /></Routes>
@@ -65,7 +65,7 @@ it("refreshes the challenge snapshot on socket open and when grading finishes", 
   );
   const [id, receive, options] = vi.mocked(useSandboxEvents).mock.lastCall!;
   expect(id).toBe("active");
-  act(() => options?.onOpen?.());
+  act(() => options?.onReady?.());
   expect(refreshChallenges).toHaveBeenCalledTimes(1);
   expect(refreshAlerts).toHaveBeenCalledOnce();
   act(() => receive({ type: "check.result", challenge: "routing", passed: true,

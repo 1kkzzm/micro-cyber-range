@@ -1,4 +1,4 @@
-# Image VPN thử nghiệm cho C14
+# Image VPN cho C14
 
 Image `cyberrange/vpn:latest` chứa `wg`, `ip` và `iptables` dựa trên
 nf_tables. Lệnh mặc định giữ container chạy để lớp triển khai có thể gắn
@@ -28,7 +28,7 @@ và cho tạo hai chain riêng trong netns. Shell đối chiếu cả capability
 hiệu lực lẫn giới hạn từ `/proc/self/status` vì Docker có thể hiển thị tên
 capability theo cách khác nhau giữa các phiên bản.
 
-## Phần cần ghép với A/B
+## Cấu hình trong vòng đời B8
 
 Sau khi worker gắn interface lab và đặt IPv4, gọi lệnh bên dưới trong
 container VPN khi `wg0` đang down. Lệnh lấy subnet trực tiếp từ route
@@ -54,8 +54,43 @@ và bộ đếm INPUT tăng. Peer A bị B từ chối. Xóa interface A giải 
 socket A trong khi B còn kết nối. Đã kiểm lại rule, route và forwarding
 của VM cùng cleanup của container và namespace thử.
 
-C14 còn cần ghép đường UDP theo #93, provision/reset/destroy và phân quyền
-tải file cho owner. Nghiệm thu trên lab thật cần hai sandbox trùng IP và
-kiểm thu hồi interface/socket theo phương án đã chốt với A/B.
+Worker B8 nối endpoint UDP và tunnel với provision, node action, reset,
+destroy và TTL. Owner tải file từ LabPage. Xem cách bật, giới hạn driver
+và vòng đời trong [thiết kế C14](../../docs/pr/feat-93-managed-wireguard.md).
 [Issue C14](https://github.com/1kkzzm/micro-cyber-range/issues/93)
 · [WireGuard và network namespace](https://www.wireguard.com/netns/)
+
+## Tạo file cấu hình client cho phiên thử
+
+`crange vpn-config` soạn file cho một peer đã được cấu hình trên VPN node.
+Địa chỉ peer, subnet và endpoint phải lấy từ cùng phiên VPN. Subnet cấp
+cho client trùng với route mà firewall của node VPN dùng để giới hạn đích.
+
+```bash
+uv run crange vpn-config sandbox.conf \
+  --private-key-file ./client.key --server-key-file ./server.pub \
+  --peer-ipv4 198.51.100.2 --lab-subnet 192.0.2.0/24 \
+  --endpoint-host vpn.example.test --endpoint-port 51820
+```
+
+Ví dụ dùng các giá trị minh họa. Khi triển khai, hostname của endpoint phải
+phân giải tới địa chỉ bên ngoài subnet lab. Giữ file khóa và cấu hình trong
+thư mục riêng. Trên Ubuntu, CLI chỉ xuất file sau khi ghi xong vào tệp tạm
+cùng filesystem. File có quyền `0600`. Nếu đường dẫn đích đã có file hoặc
+symlink, lệnh trả lỗi và giữ nguyên đường dẫn đó. Nội dung khóa chỉ được
+đưa vào file cấu hình.
+
+- `Address` dùng một IPv4 /32 của peer. Địa chỉ này nằm ngoài subnet lab.
+- `AllowedIPs` dùng đúng một subnet IPv4 của lab, với độ dài prefix cụ thể.
+  `wg-quick` cài route cho subnet đó. Cấu hình tạo ra chỉ gồm các trường
+  cần cho WireGuard, không sinh lệnh shell, DNS hoặc route mặc định.
+- `Endpoint` lấy hostname hoặc IPv4 và cổng UDP. `PersistentKeepalive`
+  25 giây duy trì ánh xạ NAT cho máy khách khi ít gửi gói.
+  [Tài liệu WireGuard](https://git.zx2c4.com/wireguard-tools/about/src/man/wg.8)
+  · [Tài liệu wg-quick](https://git.zx2c4.com/wireguard-tools/about/src/man/wg-quick.8)
+
+Trên Ubuntu 24.04.5 LTS, thử với ba network namespace riêng cho client, node
+VPN và node lab. `wg-quick up` đọc file do CLI tạo, chỉ thêm route lab và
+ping tới node qua WireGuard sau khi bắt tay. `wg-quick down` dọn route.
+Bảng định tuyến của VM giữ nguyên, namespace và khóa thử được dọn sau lượt chạy.
+Với lab B8, LabPage cấp file của runtime hiện hành sau khi API xác thực owner.

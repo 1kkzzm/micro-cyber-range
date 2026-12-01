@@ -5,12 +5,20 @@ import { MOCK_GRAPH } from "../mocks/topology";
 import { useAuth } from "../store/auth";
 
 describe("graphStyle.toElements", () => {
-  it("map node + edge sang element Cytoscape với màu theo kind", () => {
+  it("gán biểu tượng thiết bị, giữ nhãn liên kết và dùng máy trạm cho loại chưa nhận diện", () => {
     const els = toElements(MOCK_GRAPH.nodes, MOCK_GRAPH.edges);
     const r1 = els.find((e) => e.data.id === "r1");
     expect(r1?.group).toBe("nodes");
-    expect(r1?.data).toMatchObject({ kind: "router", color: KIND_STYLE.router.color });
+    expect(r1?.data).toMatchObject({
+      kind: "router",
+      color: KIND_STYLE.router.color,
+      image: expect.stringMatching(/\/router\.png$/),
+    });
+    expect(els.find((e) => e.data.id === "net:lan-a")?.data).toMatchObject({ image: "" });
+    expect(els.find((e) => e.data.id === "r1:eth1")?.data.label).toBe("eth1 10.20.1.1/24");
     expect(els.filter((e) => e.group === "edges")).toHaveLength(MOCK_GRAPH.edges.length);
+    const [unknown] = toElements([{ ...MOCK_GRAPH.nodes[0], kind: "unknown" }], []);
+    expect(unknown?.data).toMatchObject({ image: expect.stringMatching(/\/host\.png$/) });
   });
 });
 

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError } from "../api/client";
+import { api, ApiError, logout, refreshSession } from "../api/client";
 import type { User } from "../api/types";
 import AppLayout from "../components/layout/AppLayout";
 import RequireRole from "../components/layout/RequireRole";
@@ -211,5 +211,53 @@ describe("AppLayout đăng xuất", () => {
     expect(calls).toContain("/auth/logout");
     expect(logoutMethod).toBe("POST");
     expect(qc.getQueryData(["scenarios"])).toBeUndefined();
+  });
+});
+
+describe("Đăng xuất đồng thời với refresh", () => {
+  it("chờ refresh cùng tab và bỏ qua access token của response đến muộn", async () => {
+    useAuth.getState().setAccessToken("cu");
+    let respond!: (response: Response) => void;
+    routes["/auth/refresh"] = () => new Promise((resolve) => { respond = resolve; });
+    routes["/auth/logout"] = () => new Response(null, { status: 204 });
+
+    const refresh = refreshSession();
+    const done = logout();
+    expect(logout()).toBe(done);
+    expect(await refreshSession()).toBe("unauthorized");
+    expect(calls).toEqual(["/auth/refresh"]);
+    respond(json(200, { access_token: "moi" }));
+
+    await expect(refresh).resolves.toBe("unauthorized");
+    await done;
+    expect(calls).toEqual(["/auth/refresh", "/auth/logout"]);
+    expect(useAuth.getState().accessToken).toBeNull();
+  });
+
+  it("dùng khóa refresh ở cùng origin cho yêu cầu logout", async () => {
+    let release!: () => void;
+    const occupied = new Promise<void>((resolve) => { release = resolve; });
+    const request = vi.fn(async (_name: string, work: () => Promise<unknown>) => {
+      await occupied;
+      return work();
+    });
+    vi.stubGlobal("navigator", { locks: { request } });
+    routes["/auth/logout"] = () => new Response(null, { status: 204 });
+
+    const done = logout();
+    await vi.waitFor(() => expect(request).toHaveBeenCalledWith("cr-refresh", expect.any(Function)));
+    expect(calls).toEqual([]);
+    release();
+    await done;
+    expect(calls).toEqual(["/auth/logout"]);
+  });
+
+  it("xóa phiên trong bộ nhớ khi gửi logout bị lỗi mạng", async () => {
+    useAuth.getState().setAccessToken("cu");
+    useAuth.getState().setUser(student);
+    routes["/auth/logout"] = () => { throw new TypeError("Failed to fetch"); };
+    await expect(logout()).resolves.toBeUndefined();
+    expect(useAuth.getState().accessToken).toBeNull();
+    expect(useAuth.getState().user).toBeNull();
   });
 });

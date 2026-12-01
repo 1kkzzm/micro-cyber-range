@@ -1,42 +1,46 @@
 import type { GraphEdge, GraphNode } from "../../api/types";
 
-/** Màu & hình theo loại node — dùng chung cho graph và legend. */
-export const KIND_STYLE: Record<string, { color: string; shape: string; icon: string }> = {
-  router: { color: "#5ab4f2", shape: "round-rectangle", icon: "R" },
-  host: { color: "#8fd07a", shape: "ellipse", icon: "H" },
-  server: { color: "#a69cf5", shape: "round-rectangle", icon: "S" },
-  attacker: { color: "#f07f86", shape: "diamond", icon: "A" },
-  ids: { color: "#f0c056", shape: "hexagon", icon: "I" },
-  traffic: { color: "#8b92a3", shape: "ellipse", icon: "T" },
-  desktop: { color: "#c79bf0", shape: "round-rectangle", icon: "D" },
-  network: { color: "#3a4150", shape: "barrel", icon: "" },
+export const KIND_STYLE: Record<string, { color: string }> = {
+  router: { color: "#67d7fc" },
+  host: { color: "#9bdfb0" },
+  server: { color: "#a8b5ff" },
+  attacker: { color: "#f8a291" },
+  ids: { color: "#f9cc79" },
+  traffic: { color: "#a7bace" },
+  desktop: { color: "#d3aefa" },
+  vm: { color: "#9ec9fb" },
+  vpn: { color: "#73dfd3" },
+  network: { color: "#b1c4da" },
 };
 
 export const STATUS_COLOR: Record<string, string> = {
-  running: "#4cc38a",
-  up: "#4cc38a",
-  created: "#e5b94a",
-  pending: "#e5b94a",
-  stopped: "#6f7787",
-  error: "#ef6b73",
-  unknown: "#4b5263",
+  running: "#52d598",
+  up: "#52d598",
+  created: "#f4c75b",
+  pending: "#f4c75b",
+  stopped: "#94a3b8",
+  error: "#fb7c8d",
+  unknown: "#475569",
 };
 
 /** GraphNode/GraphEdge (API) -> elements của Cytoscape. */
 export function toElements(nodes: GraphNode[], edges: GraphEdge[]) {
   return [
-    ...nodes.map((n) => ({
-      group: "nodes" as const,
-      data: {
-        id: n.id,
-        label: n.label,
-        kind: n.kind,
-        status: n.status ?? "unknown",
-        color: (KIND_STYLE[n.kind] ?? KIND_STYLE.host).color,
-        shape: (KIND_STYLE[n.kind] ?? KIND_STYLE.host).shape,
-        border: STATUS_COLOR[n.status ?? "unknown"] ?? STATUS_COLOR.unknown,
-      },
-    })),
+    ...nodes.map((n) => {
+      const kind = Object.hasOwn(KIND_STYLE, n.kind) ? n.kind : "host";
+      return {
+        group: "nodes" as const,
+        data: {
+          id: n.id,
+          label: n.label,
+          kind: n.kind,
+          status: n.status ?? "unknown",
+          color: KIND_STYLE[kind].color,
+          image: kind === "network" ? "" : `${import.meta.env.BASE_URL}topology-devices/${kind}.png`,
+          border: STATUS_COLOR[n.status ?? "unknown"] ?? STATUS_COLOR.unknown,
+        },
+      };
+    }),
     ...edges.map((e) => ({
       group: "edges" as const,
       data: { id: e.id, source: e.source, target: e.target, label: e.label ?? "" },

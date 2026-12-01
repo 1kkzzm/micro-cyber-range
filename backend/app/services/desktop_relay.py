@@ -20,12 +20,12 @@ _CHUNK = 65536
 _DOCKER_HEADER = struct.Struct("!B3xI")
 
 
-def _start(api: DockerExecAPI, container_name: str) -> tuple[Any, socket.socket]:
+def _start(api: DockerExecAPI, container_name: str, target_port: int) -> tuple[Any, socket.socket]:
     # Đường dẫn cố định. Docker proxy kiểm danh sách container được phép.
-    cmd = ["socat", "-t", "1", "STDIO", "TCP:127.0.0.1:5900,connect-timeout=2"]
-    exec_id = api.exec_create(container_name, cmd, stdin=True, stdout=True, stderr=True, tty=False)[
-        "Id"
-    ]
+    cmd = ["socat", "-t", "1", "STDIO", f"TCP:127.0.0.1:{target_port},connect-timeout=2"]
+    exec_id = api.exec_create(
+        container_name, cmd, stdin=True, stdout=True, stderr=True, tty=False, user="1000:1000"
+    )["Id"]
     stream = api.exec_start(exec_id, socket=True, tty=False)
     raw = getattr(stream, "_sock", stream)
     try:
@@ -72,10 +72,11 @@ async def _relay(
     container_name: str,
     reader: asyncio.StreamReader,
     writer: asyncio.StreamWriter,
+    target_port: int,
 ) -> None:
     opened = None
     try:
-        startup = asyncio.create_task(asyncio.to_thread(_start, api, container_name))
+        startup = asyncio.create_task(asyncio.to_thread(_start, api, container_name, target_port))
         try:
             opened = await asyncio.shield(startup)
         except asyncio.CancelledError:
@@ -109,6 +110,7 @@ async def open_vnc_relay(
     *,
     bind_address: str,
     guacd_peer: str,
+    target_port: int = 5900,
 ) -> AsyncIterator[int]:
     """Cấp cổng tạm trên mạng nội bộ cho đúng peer của một phiên guacd.
 
@@ -131,7 +133,7 @@ async def open_vnc_relay(
             return
         listener.close()
         connection = writer
-        task = asyncio.create_task(_relay(api, container_name, reader, writer))
+        task = asyncio.create_task(_relay(api, container_name, reader, writer, target_port))
 
     listener = await asyncio.start_server(
         connect, str(bind), 0, family=socket.AF_INET, start_serving=False

@@ -28,11 +28,23 @@ class NetworkState:
 
 
 @dataclass
+class WireGuardState:
+    node: str
+    container_id: str
+    generation: str
+    port: int
+    lab_subnet: str
+    server_public_key: str
+    client_key_tag: str
+
+
+@dataclass
 class SandboxState:
     sandbox_id: str
     nodes: dict[str, NodeState] = field(default_factory=dict)
     networks: dict[str, NetworkState] = field(default_factory=dict)
     provision_seconds: float | None = None
+    vpn: WireGuardState | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -46,4 +58,5 @@ class SandboxState:
             nodes={name: NodeState(**node) for name, node in data["nodes"].items()},
             networks={name: NetworkState(**net) for name, net in data["networks"].items()},
             provision_seconds=data.get("provision_seconds"),
+            vpn=WireGuardState(**data["vpn"]) if data.get("vpn") else None,
         )

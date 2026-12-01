@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -44,9 +45,23 @@ class Settings(BaseSettings):
     max_active_sandboxes_per_user: int = 1
     max_active_sandboxes_total: int = 4  # 16GB RAM host -> giữ an toàn
     sandbox_ttl_minutes: int = 180
+    vpn_public_host: str = ""
+    vpn_peer_secret: SecretStr = SecretStr("")
 
     # --- web ------------------------------------------------------------- #
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]
+
+    # --- managed desktop ------------------------------------------------ #
+    desktop_vnc_secret: SecretStr = SecretStr("")
+    guacd_host: str = "guacd"
+
+    @property
+    def desktop_enabled(self) -> bool:
+        return len(self.desktop_vnc_secret.get_secret_value()) >= 32
+
+    @property
+    def vpn_enabled(self) -> bool:
+        return bool(self.vpn_public_host) and len(self.vpn_peer_secret.get_secret_value()) >= 32
 
     @property
     def is_test(self) -> bool:

@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
+from app.core.config import settings
 from app.models import LabOperation, SandboxStatus, Scenario, User, UserRole
 from app.schemas.common import Page
 from app.schemas.sandbox import (
@@ -18,8 +19,9 @@ from app.schemas.sandbox import (
     SandboxOut,
     TopologyGraph,
 )
-from app.services import graph_service, sandbox_service
+from app.services import audit, graph_service, lab_operations, sandbox_service, vpn_keys
 from orchestrator.topology import parse_topology
+from orchestrator.topology.schema import DESKTOP_PORTS, NodeKind
 
 router = APIRouter(prefix="/sandboxes", tags=["sandboxes"])
 ACCEPTED = {
@@ -111,6 +113,56 @@ async def get_sandbox(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
     return await sandbox_service.get_sandbox_for_user(db, sandbox_id, user, load_nodes=True)
 
 
+def _vpn_operation_pending(pending: LabOperation | None, node: str) -> bool:
+    return pending is not None and pending.node in (None, node)
+
+
+@router.get(
+    "/{sandbox_id}/vpn-config",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            }
+        }
+    },
+    summary="Tải cấu hình WireGuard của sandbox đang chạy (chỉ owner)",
+)
+async def download_vpn_config(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    sandbox = await sandbox_service.get_sandbox_for_user(
+        db, sandbox_id, user, lock=True, load_nodes=True
+    )
+    if sandbox.owner_id != user.id:
+        raise HTTPException(403, "Chỉ owner được tải cấu hình WireGuard")
+    vpn = vpn_keys.ready_state(sandbox)
+    if vpn is None or _vpn_operation_pending(
+        await db.scalar(lab_operations.pending_for(sandbox_id)), vpn.node
+    ):
+        raise HTTPException(409, "Cấu hình WireGuard chưa sẵn sàng")
+    try:
+        profile = vpn_keys.client_config(str(sandbox_id), vpn)
+    except ValueError:
+        raise HTTPException(409, "Cấu hình WireGuard đã thay đổi, hãy khởi động lại lab") from None
+    audit.record(
+        db,
+        action="vpn.config.download",
+        user_id=user.id,
+        target_type="sandbox",
+        target_id=str(sandbox_id),
+        detail={"node": vpn.node},
+    )
+    await db.commit()
+    return Response(
+        profile,
+        media_type="application/octet-stream",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="lab-{sandbox_id.hex[:8]}.conf"',
+        },
+    )
+
+
 @router.get(
     "/{sandbox_id}/topology",
     response_model=TopologyGraph,
@@ -124,7 +176,25 @@ async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUs
         {node.name: node.status for node in sandbox.nodes},
         hide_restricted=user.role == UserRole.STUDENT,
     )
+    if sandbox.owner_id == user.id:
+        vpn_node = next((node for node in sandbox.nodes if node.kind == NodeKind.VPN), None)
+        if vpn_node is not None:
+            pending = await db.scalar(lab_operations.pending_for(sandbox_id))
+            if _vpn_operation_pending(pending, vpn_node.name):
+                graph.vpn_config_status = "pending"
+            elif vpn_keys.ready_state(sandbox) is not None:
+                graph.vpn_config_status = "ready"
+            else:
+                graph.vpn_config_status = "unavailable"
+    if not settings.desktop_enabled:
+        for node in graph.nodes:
+            if node.console in DESKTOP_PORTS:
+                node.accessible = False
     graph.sandbox_id = sandbox.id
+    graph.sandbox_status = sandbox.status
+    graph.lifecycle_revision = sandbox.lifecycle_revision
+    graph.runtime_generation = sandbox.runtime_generation
+    graph.provision_seconds = sandbox.provision_seconds
     graph.layout_key = f"{scenario.id}:{sandbox.scenario_version}"
     return graph
 

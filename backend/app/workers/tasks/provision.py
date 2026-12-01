@@ -12,14 +12,17 @@ from app.core.config import settings
 from app.db.base import utcnow
 from app.db.session import sync_session
 from app.models import LabOperation, Sandbox, SandboxStatus, Scenario
-from app.services import event_bus, lab_operations, routing_policy, scenario_bundle
+from app.services import desktop_access, event_bus, lab_operations, routing_policy, scenario_bundle
 from app.services.sandbox_service import dispatch, transition
+from app.workers import vpn_runtime
 from app.workers.celery_app import celery_app
 from app.workers.runtime_locks import runtime_lock
 from orchestrator.engine import Orchestrator
 from orchestrator.network import get_driver
+from orchestrator.runtime.docker_runtime import DockerRuntime
 from orchestrator.state import SandboxState
 from orchestrator.topology import parse_topology
+from orchestrator.topology.schema import NodeKind
 
 log = logging.getLogger(__name__)
 S = SandboxStatus
@@ -29,7 +32,12 @@ RECOVER_AFTER = timedelta(seconds=150)
 
 
 def build_engine() -> Orchestrator:
-    return Orchestrator(network=get_driver(settings.network_driver))
+    runtime = (
+        DockerRuntime(desktop_password=desktop_access.desktop_password)
+        if settings.desktop_enabled
+        else None
+    )
+    return Orchestrator(runtime=runtime, network=get_driver(settings.network_driver))
 
 
 def _publish(sandbox_id: str, event: dict) -> None:
@@ -39,12 +47,36 @@ def _publish(sandbox_id: str, event: dict) -> None:
         log.warning("Lab event %s was not delivered for %s", event["type"], sandbox_id)
 
 
-def _progress(sandbox_id: str):
+def _status_event(sb: Sandbox) -> dict:
+    return {
+        "type": "sandbox.status",
+        "status": sb.status,
+        "lifecycle_revision": sb.lifecycle_revision,
+        "runtime_generation": sb.runtime_generation,
+        "provision_seconds": sb.provision_seconds,
+    }
+
+
+def _progress(sandbox_id: str, revision: int):
+    step_order = 0
+
     def emit(event: dict) -> None:
+        nonlocal step_order
         if event["type"] == "provision.step":
-            _publish(sandbox_id, event)
+            step_order += 1
+            _publish(
+                sandbox_id, {**event, "lifecycle_revision": revision, "step_order": step_order}
+            )
 
     return emit
+
+
+def _teardown(engine, sandbox: Sandbox) -> None:
+    try:
+        if sandbox.runtime_state and sandbox.runtime_state.get("vpn"):
+            vpn_runtime.deactivate(engine.runtime, SandboxState.from_dict(sandbox.runtime_state))
+    finally:
+        engine.teardown(str(sandbox.id))
 
 
 def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed: bool):
@@ -52,17 +84,25 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
     action = op.action
     if action == "destroy" and op.node is None:
         if sb.needs_cleanup or sb.runtime_state:
-            engine.teardown(sid)
+            _teardown(engine, sb)
         return None
 
     base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
     topo = parse_topology(scenario.topology_yaml, base_dir=base_dir)
-    if not routing_policy.supports_runtime(topo, network_driver=settings.network_driver):
+    if not routing_policy.supports_runtime(
+        topo,
+        network_driver=settings.network_driver,
+        desktop_enabled=settings.desktop_enabled,
+        vpn_endpoint=settings.vpn_public_host if settings.vpn_enabled else None,
+    ):
         raise ValueError("Unsupported routing lab topology")
+    vpn = next((node for node in topo.nodes if node.kind == NodeKind.VPN), None)
     if op.node is None and action in {"provision", "reset"}:
         if resumed or action == "reset":
-            engine.teardown(sid)
-        state = engine.provision(sid, topo, base_dir=base_dir, on_event=_progress(sid))
+            _teardown(engine, sb)
+        state = engine.provision(
+            sid, topo, base_dir=base_dir, on_event=_progress(sid, sb.lifecycle_revision)
+        )
         for router in topo.nodes:
             if not router.files:
                 continue
@@ -70,14 +110,25 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
             result = engine.runtime.exec(container, ["/usr/bin/vtysh", "-b"], timeout=10)
             if result.exit_code != 0:
                 raise RuntimeError(f"{router.name}: could not load integrated FRR config")
+        if vpn is not None:
+            vpn_runtime.activate(engine.runtime, state, vpn)
         return state
     if resumed and op.node is not None and action == "restart":
         # A lost result cannot tell us whether it is safe to restart again.
         raise RuntimeError("Node restart was interrupted")
     state = SandboxState.from_dict(sb.runtime_state)
     names = [op.node] if op.node is not None else [node.name for node in topo.nodes]
+    changes_vpn = vpn is not None and vpn.name in names
+    if changes_vpn and action in {"stop", "restart"}:
+        vpn_runtime.deactivate(engine.runtime, state)
     for name in names:
         engine.node_action(sid, name, action, topology=topo, state=state)
+    if changes_vpn and action in {"start", "restart"}:
+        try:
+            vpn_runtime.activate(engine.runtime, state, vpn)
+        except Exception:
+            engine.node_action(sid, vpn.name, "stop", topology=topo, state=state)
+            raise
     return state
 
 
@@ -112,6 +163,7 @@ def _claim(job_id: UUID, sandbox_id: UUID):
         resumed = op.status == "running"
         if op.action == "provision" and not resumed:
             transition(sb, S.PROVISIONING)
+        sb.lifecycle_revision += 1
         op.status = "running"
         op.retry_at = None
         exhausted = op.attempts >= MAX_ATTEMPTS
@@ -128,7 +180,7 @@ def _claim(job_id: UUID, sandbox_id: UUID):
 def _complete(sandbox_id: UUID, job_id: UUID, state: SandboxState | None) -> list[dict]:
     events: list[dict] = []
     with sync_session() as db:
-        sb = db.get(Sandbox, sandbox_id)
+        sb = db.scalar(select(Sandbox).where(Sandbox.id == sandbox_id).with_for_update())
         op = db.get(LabOperation, job_id)
         action = op.action
         if op.node is None and action == "destroy":
@@ -142,7 +194,12 @@ def _complete(sandbox_id: UUID, job_id: UUID, state: SandboxState | None) -> lis
                 node.status = "stopped"
             events.append({"type": "sandbox.destroyed"})
         else:
-            sb.runtime_state = state.to_dict()
+            generation = (
+                str(job_id)
+                if op.node is None and action in {"provision", "reset"}
+                else sb.runtime_generation
+            )
+            sb.runtime_state = {**state.to_dict(), "generation": generation}
             for node in sb.nodes:
                 if op.node is not None and node.name != op.node:
                     continue
@@ -163,27 +220,33 @@ def _complete(sandbox_id: UUID, job_id: UUID, state: SandboxState | None) -> lis
         sb.error_message = None
         op.status = "succeeded"
         op.updated_at = utcnow()
-    return events
+        sb.lifecycle_revision += 1
+        committed = _status_event(sb)
+    return [
+        {**event, "lifecycle_revision": committed["lifecycle_revision"]} for event in events
+    ] + [committed]
 
 
-def _fail(sandbox_id: UUID, job_id: UUID, *, cleaned: bool) -> dict | None:
+def _fail(sandbox_id: UUID, job_id: UUID, *, cleaned: bool) -> list[dict]:
     with sync_session() as db:
-        sb = db.get(Sandbox, sandbox_id)
+        sb = db.scalar(select(Sandbox).where(Sandbox.id == sandbox_id).with_for_update())
         op = db.get(LabOperation, job_id)
         op.updated_at = utcnow()
         teardown = op.node is None and op.action == "destroy"
         if teardown and op.attempts < MAX_ATTEMPTS:
             op.retry_at = op.updated_at + TEARDOWN_RETRY_DELAY
-            return None
+            return []
         op.status = "failed"
         op.retry_at = None
         op.error_message = f"Không thể hoàn tất thao tác {op.action}. Mã xử lý: {job_id}"
         sb.error_message = op.error_message
+        sb.lifecycle_revision += 1
         if op.node is not None:
             for node in sb.nodes:
                 if node.name == op.node:
                     node.status = "error"
-            return {"type": "node.status", "node": op.node, "status": "error"}
+            event = {"type": "node.status", "node": op.node, "status": "error"}
+            return [{**event, "lifecycle_revision": sb.lifecycle_revision}, _status_event(sb)]
         transition(sb, S.ERROR)
         if teardown:
             sb.cleanup_blocked = True
@@ -196,7 +259,10 @@ def _fail(sandbox_id: UUID, job_id: UUID, *, cleaned: bool) -> dict | None:
             node.status = "error"
             if cleaned:
                 node.container_name = None
-        return {"type": "provision.failed"}
+        return [
+            {"type": "provision.failed", "lifecycle_revision": sb.lifecycle_revision},
+            _status_event(sb),
+        ]
 
 
 @celery_app.task(ignore_result=True, soft_time_limit=120, time_limit=140)
@@ -216,6 +282,7 @@ def execute_lab_job(job_id: str) -> None:
         sb, scenario, op, resumed, exhausted = claimed
         engine = None
         sid = str(sandbox_id)
+        _publish(sid, _status_event(sb))
         try:
             if exhausted:
                 raise RuntimeError("Lifecycle retry budget exhausted")
@@ -232,8 +299,7 @@ def execute_lab_job(job_id: str) -> None:
                     cleaned = True
                 except Exception:
                     log.exception("Lifecycle cleanup for %s failed", job_id)
-            event = _fail(sandbox_id, uid, cleaned=cleaned)
-            if event is not None:
+            for event in _fail(sandbox_id, uid, cleaned=cleaned):
                 _publish(sid, event)
             return
         for event in _complete(sandbox_id, uid, state):
