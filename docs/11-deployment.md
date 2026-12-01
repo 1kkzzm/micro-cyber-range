@@ -70,15 +70,25 @@ phần lớn là build image; API healthy + đăng nhập admin OK.
   Engine **bên trong** Ubuntu WSL (để `setup.sh` tự cài), **không** dùng Docker Desktop integration:
   Docker Desktop chạy daemon trong VM riêng nên worker không thấy PID/netns của container.
   `setup.sh` dừng với thông báo rõ nếu thiếu systemd hoặc gặp Docker Desktop.
-- Kernel WSL2 build sẵn phần lớn module vào kernel và không có `/lib/modules`, nên `modprobe` báo lỗi
-  kể cả khi tính năng có sẵn. `setup.sh` vì vậy **thử thật** trong 1 netns tạm: tạo bridge, veth,
-  `tc qdisc ingress` + `matchall` + `mirred`, rồi ghi kết quả vào `.env`:
+- Kernel WSL2 chính thức (`config-wsl` của `microsoft/WSL2-Linux-Kernel`, đối chiếu 02/12/2026):
+
+  | Kernel WSL2 | bridge / veth | `sch_ingress` | `act_mirred` | `cls_matchall` | `cls_u32` | Kết quả |
+  |---|---|---|---|---|---|---|
+  | 5.15.y | `=y` / `=y` | `=y` | `=y` | **không có** | `=y` | `tc` bằng **u32** |
+  | 6.6.y | `=m` / `=y` | `=m` | `=m` | `=m` | `=m` | `tc` bằng matchall |
+
+  Bản 5.15 build thẳng tính năng vào kernel (`=y`) nên `modprobe` có thể báo lỗi dù tính năng có sẵn.
+  `setup.sh` vì vậy **thử thật** trong 1 netns tạm: tạo bridge, veth, `tc qdisc ingress` + filter
+  `matchall` (không có thì `u32 match u32 0 0` — khớp mọi frame) + `mirred`, rồi ghi `.env`:
 
   | Kết quả thử | `ORCH_IDS_MIRROR` | IDS nhận traffic bằng |
   |---|---|---|
-  | có `sch_ingress`, `cls_matchall`, `act_mirred` | `tc` | `tc mirred` từ veth của từng node (như Ubuntu native) |
-  | thiếu 1 trong 3 module trên | `hub` | **chế độ dự phòng hub** (dưới đây) — `setup.sh` in cảnh báo |
+  | có `sch_ingress`, `act_mirred` và `cls_matchall` hoặc `cls_u32` | `tc` | `tc mirred` từ veth của từng node (như Ubuntu native); driver tự chọn matchall, thiếu thì u32 |
+  | thiếu `sch_ingress`/`act_mirred`, hoặc thiếu cả 2 classifier | `hub` | **chế độ dự phòng hub** (dưới đây) — `setup.sh` in cảnh báo |
   | thiếu `bridge`/`veth` | — | `setup.sh` dừng: driver `linux-bridge` không chạy được |
+
+  Như vậy với kernel WSL2 chính thức, IDS dùng `tc` (không phải hub); hub dành cho kernel tự build
+  thiếu module.
 
 - **Chế độ hub** (`orchestrator/network/linux_bridge.py`, `_hub_mirror`): đặt bridge của segment được
   giám sát thành hub (`ip link set <br> type bridge ageing_time 0` → bridge không học MAC, flood mọi
@@ -94,8 +104,8 @@ phần lớn là build image; API healthy + đăng nhập admin OK.
   (`docker compose logs worker`). Xem chế độ đang dùng: `grep ORCH_IDS_MIRROR .env`.
 - Không có `br_netfilter`: `setup.sh` chỉ cảnh báo. Cô lập giữa các sandbox vẫn giữ vì mỗi segment là
   1 bridge riêng không có IP trên host; chỉ là iptables không thấy traffic bên trong bridge.
-- Kiểm chứng: `pytest orchestrator/tests -m privileged -k ids_receives` chạy cả 2 chế độ (`tc`, `hub`)
-  và kiểm IDS nhận được traffic unicast giữa 2 node khác. Đối chứng âm: cùng topology, trả
+- Kiểm chứng: `pytest orchestrator/tests -m privileged -k ids_receives` chạy 3 cách (`tc` matchall,
+  `tc` u32 như kernel WSL2 5.15, `hub`) và kiểm IDS nhận được traffic unicast giữa 2 node khác. Đối chứng âm: cùng topology, trả
   `ageing_time` về mặc định thì IDS nhận 0 gói (đo trên VPS Ubuntu 24.04.5 ARM64, kernel 7.0.0-1017-oracle, 02/12/2026).
 - Dev frontend/backend trên WSL vẫn được với `CR_NETWORK_DRIVER=docker` (xem mục driver `docker` bên dưới).
 

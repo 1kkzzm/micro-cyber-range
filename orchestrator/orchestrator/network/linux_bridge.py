@@ -42,12 +42,16 @@ log = logging.getLogger(__name__)
 BRIDGE_ATTRS = {"br_stp_state": 0, "br_forward_delay": 0, "br_mcast_snooping": 0}
 
 # Cách đưa bản sao traffic sang IDS (ORCH_IDS_MIRROR, setup.sh ghi vào .env):
-#   - tc:   tc ingress + matchall + mirred trên veth của từng node (cần sch_ingress, cls_matchall,
-#           act_mirred). IDS không là port của bridge -> không gửi ngược vào segment được.
-#   - hub:  dự phòng cho kernel thiếu các module trên (vd WSL2): bridge ageing_time=0 -> không học
-#           MAC, flood mọi frame ra mọi port; veth của IDS thành 1 port của bridge.
+#   - tc:   tc ingress + classifier + mirred trên veth của từng node (cần sch_ingress, act_mirred và
+#           cls_matchall; thiếu matchall thì dùng cls_u32 `match u32 0 0` — vd kernel WSL2 5.15 không
+#           có matchall nhưng có u32). IDS không là port của bridge -> không gửi ngược vào segment.
+#   - hub:  dự phòng cho kernel thiếu ingress/mirred: bridge ageing_time=0 -> không học MAC, flood
+#           mọi frame ra mọi port; veth của IDS thành 1 port của bridge.
 #   - auto: thử tc, kernel không hỗ trợ thì chuyển sang hub (ghi cảnh báo).
 IDS_MIRROR_MODES = ("auto", "tc", "hub")
+
+# Classifier "khớp mọi frame" cho tc, theo thứ tự ưu tiên.
+_TC_CLASSIFIERS = {"matchall": ("matchall",), "u32": ("u32", "match", "u32", "0", "0")}
 
 # stderr của `tc` khi kernel thiếu qdisc/filter/action (khác với lỗi thao tác bình thường).
 _TC_UNSUPPORTED = (
@@ -59,7 +63,7 @@ _TC_UNSUPPORTED = (
 
 
 class TcUnsupportedError(NetworkError):
-    """Kernel không có sch_ingress / cls_matchall / act_mirred (hoặc thiếu lệnh `tc`)."""
+    """Kernel không có sch_ingress / classifier / act_mirred (hoặc thiếu lệnh `tc`)."""
 
 
 # netns của CHÍNH thread đang chạy (/proc/self/ns/net là của main thread, có thể khác).
@@ -161,6 +165,7 @@ class LinuxBridgeDriver(NetworkDriver):
         self.manage_firewall = manage_firewall
         self._fw_ready = False
         self.ids_mirror = _ids_mirror_mode(ids_mirror)
+        self._tc_classifier: str | None = None  # matchall | u32, chọn ở lần mirror đầu tiên
 
     # ------------------------------------------------------------------ #
     # Helpers
@@ -389,8 +394,7 @@ class LinuxBridgeDriver(NetworkDriver):
             ipr.link("set", index=bridges[0], kind="bridge", br_ageing_time=0)
             ipr.link("set", index=self._require(ipr, target_ifname), master=bridges[0])
 
-    @staticmethod
-    def _tc_mirror(source_ifnames: list[str], target_ifname: str) -> None:
+    def _tc_mirror(self, source_ifnames: list[str], target_ifname: str) -> None:
         def tc(source: str, *args: str) -> str:
             try:
                 result = subprocess.run(["tc", *args], capture_output=True, text=True)  # noqa: S603,S607
@@ -404,25 +408,24 @@ class LinuxBridgeDriver(NetworkDriver):
                 raise NetworkError(f"tc mirror {source}: {err}")
             return result.stdout
 
+        action = ("action", "mirred", "egress", "mirror", "dev", target_ifname)
         for source in source_ifnames:
             tc(source, "qdisc", "replace", "dev", source, "ingress")
             selector = ("dev", source, "parent", "ffff:", "pref", "1", "protocol", "all")
             # Linux matchall rejects replacing an existing filter, even with a fixed handle.
-            if tc(source, "filter", "show", *selector).strip():
-                tc(source, "filter", "del", *selector, "matchall")
-            tc(
-                source,
-                "filter",
-                "add",
-                *selector,
-                "matchall",
-                "action",
-                "mirred",
-                "egress",
-                "mirror",
-                "dev",
-                target_ifname,
-            )
+            shown = tc(source, "filter", "show", *selector)
+            for kind in _TC_CLASSIFIERS:
+                if kind in shown:
+                    tc(source, "filter", "del", *selector, kind)
+            if self._tc_classifier is None:
+                try:
+                    tc(source, "filter", "add", *selector, *_TC_CLASSIFIERS["matchall"], *action)
+                    self._tc_classifier = "matchall"
+                    continue
+                except TcUnsupportedError as exc:
+                    log.info("IDS: không có cls_matchall (%s) -> dùng cls_u32", exc)
+                    self._tc_classifier = "u32"
+            tc(source, "filter", "add", *selector, *_TC_CLASSIFIERS[self._tc_classifier], *action)
 
     # ------------------------------------------------------------------ #
     def list_managed(self) -> dict[str, list[str]]:
