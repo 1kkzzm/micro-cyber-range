@@ -234,7 +234,7 @@ Hiện thực: `backend/app/services/sandbox_service.py::ALLOWED` (đã có test
 |---|---|---|---|---|
 | web | `cyberrange/web` (nginx) | platform | user nginx | 32 MB |
 | api | `cyberrange/backend` | platform | **uid 10001**, cap_drop ALL, read-only FS | 256 MB |
-| worker | `cyberrange/backend` | **host** + pid host | root, NET_ADMIN, SYS_ADMIN, SYS_PTRACE | 384 MB |
+| worker | `cyberrange/backend` | **host** + pid host | root, NET_ADMIN, SYS_ADMIN, SYS_PTRACE | 640 MB |
 | postgres | `postgres:17-alpine` | platform, 127.0.0.1:5432 | | 256 MB |
 | redis | `redis:7.4-alpine` | platform, 127.0.0.1:6379 | | 96 MB |
 | docker-proxy | `tecnativa/docker-socket-proxy` | platform | socket read-only | 32 MB |
