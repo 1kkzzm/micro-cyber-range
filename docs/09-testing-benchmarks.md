@@ -54,6 +54,23 @@ tạm bằng `cyberrange/server` (`--image waf=cyberrange/server:latest`) vì ta
 | 2b | `test_resource_limits.sh` | PASS: fork bomb dừng ở `pids.max=128`, OOM-kill đúng 64 MiB (`CONSTRAINT_MEMCG`), CPU ≈ 0.25 | = DSL ✅ |
 | VM | `test_vm_node.sh` (`vm-node.yaml`, `vm.memory=128m`) | guest trả lời ping sau 4.2 s (KVM) / 18.6 s (TCG); RAM container 157 / 194 MiB; ping 2 chiều PASS | ≤ 512m/VM ✅ |
 
+**Đo lại trên VPS (02/12/2026)** — Oracle Cloud, Ubuntu 24.04.5 ARM64 (Neoverse-N1, 4 nhân, 24 GB),
+kernel 7.0.0-1017-oracle, Docker 29.10.0, nền tảng đang chạy đủ 6 service, worker `mem_limit` 640 MB:
+
+| # | Điều kiện | Kết quả | Ngưỡng |
+|---|---|---|---|
+| 1 | scenario-01 **full**, 1 lần (`bench_provision.py --keep-last`) | 6.83 s | < 15 s ✅ |
+| 2 | 1 sandbox 5 node idle 60 s + 6 service nền tảng, 3 lần cách 20 s | tổng **619.2 MB ± 0.5** (sandbox ≈ 102 MB, nền tảng ≈ 517 MB) | < 2560 MB ✅ |
+| 2b | `test_resource_limits.sh` | PASS (pids.max, OOM trong node, cpu.max) | = DSL ✅ |
+| 3 | `test_isolation.sh` (2 sandbox trùng IP) | PASS: **0 frame** từ A trên 6 port của B (114 frame của B); A phát 3135 frame (1036 broadcast) | 0% leak ✅ |
+| — | `test_hardening.sh` | PASS (33 kiểm tra) | ✅ |
+| — | `test_vm_node.sh` (TCG, image `vm` có fallback u32) | PASS, teardown sạch | ✅ |
+| — | IDS mirror (privileged `ids_receives`) | `tc` matchall / `tc` u32 / hub: IDS nhận ≥ 40 gói unicast h1↔h2; đối chứng hub với `ageing_time` mặc định: 0 gói | ✅ |
+
+So với lần đo trên VM (491 MB): phần sandbox 45.7 → ≈ 102 MB (lần này dùng image `waf` thật, riêng
+`waf` 47.6 MB, thay cho `server`), phần nền tảng ≈ 445 → ≈ 517 MB (khác kiến trúc x86_64 → ARM64 và khác
+phiên bản code; chưa tách riêng từng nguyên nhân).
+
 Hai dòng `--network-only` đo lúc phần SEC chưa xong (`waf` thay bằng `server`); dòng **full** đo lại
 sau khi có copy file/flag + IDS mirror và image `waf` thật (`bench_provision.py` tự sinh flag giả). Worker dùng 324/384 MB (`mem_limit`) ngay khi idle; trên VPS (02/12/2026) lên ~370 MB và chạm trần 48 lần
 (`memory.events` `max`, chưa OOM-kill) -> nâng `mem_limit` worker lên 640 MB. Trần chỉ là giới hạn, không

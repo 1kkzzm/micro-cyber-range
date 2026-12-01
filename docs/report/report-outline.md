@@ -21,6 +21,8 @@
 | 12. Kết luận & hướng phát triển | đạt/chưa đạt, bài học, OVS, VM, BGP scenario… | | cả nhóm | 1 |
 | Phụ lục | bảng phân công + thống kê commit (`git shortlog -sn`), ghi nhận phần skeleton khởi tạo & công cụ AI đã dùng, tài liệu tham khảo | | D | 1–2 |
 
+Bản nháp phần của từng role: [Role A — chương 6, 8, 9, 11](role-a.md) · [Role D](role-d.md).
+
 **Biểu đồ cần có**: (1) bar provision time 5 lần; (2) stacked bar RAM theo container; (3) histogram
 latency terminal; (4) bảng isolation PASS/FAIL; (5) coverage theo module. Vẽ bằng matplotlib từ CSV
 trong `docs/report/data/`.

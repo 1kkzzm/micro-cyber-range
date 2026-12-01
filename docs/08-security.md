@@ -104,13 +104,23 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
 
 ## 5. Checklist nghiệm thu Step 9
 
-- [ ] `make isolation` → **PASS** (0 gói rò rỉ, có pcap làm bằng chứng)
-- [ ] Từ node attacker: không ping được `172.17.0.1`, IP LAN host, 8.8.8.8
+- [x] `make isolation` → **PASS** (0 gói rò rỉ, có pcap làm bằng chứng): 114 frame trên mọi port của
+  sandbox B đều của B, **0 frame từ A**; 2 kiểm soát dương đạt (B bắt được traffic của mình; A đã phát
+  3135 frame, 1036 broadcast)
+- [x] Từ node của sandbox: không ping/TCP được `172.17.0.1`, `172.18.0.1`, `172.19.0.1`, IP LAN host,
+  `8.8.8.8`, `1.1.1.1`; router không ra Internet; bridge `cb*` không có IP (kể cả IPv6 link-local)
+  (`scripts/test_isolation.sh`)
 - [x] Từ node bất kỳ: `cat /proc/1/cgroup`, `mount`, `insmod` bị chặn / vô hại (`scripts/test_hardening.sh`)
-- [ ] Fork bomb trong node → node chết, host & sandbox khác không ảnh hưởng
+- [x] Fork bomb trong node → bị chặn ở `pids.max`; tiến trình ăn RAM bị OOM-kill **bên trong** node (container
+  vẫn chạy); node khác của sandbox không bị ảnh hưởng; CPU đúng `cpu.max` (`scripts/test_resource_limits.sh`)
 - [x] `docker inspect` mọi node: `CapDrop=[ALL]`, `NetworkMode=none`, `SecurityOpt` đủ (`scripts/test_hardening.sh`)
-- [ ] Coverage backend ≥ 70% (`fail_under = 70` trong `backend/pyproject.toml`)
-- [ ] RAM idle 1 sandbox 5 node + platform < 2.5 GB (`make bench`)
+- [x] Coverage backend ≥ 70% (`fail_under = 70` trong `backend/pyproject.toml`, CI chặn nếu thấp hơn):
+  84.8% (233 test, 01/12/2026)
+- [x] RAM idle 1 sandbox 5 node + platform < 2.5 GB: 619.2 MB ± 0.5 (`scripts/bench_resources.sh`)
+
+Lần chạy gần nhất (02/12/2026, VPS Ubuntu 24.04.5 ARM64 Neoverse-N1 4 nhân, 24 GB, kernel
+7.0.0-1017-oracle, Docker 29.10.0): `test_isolation.sh`, `test_resource_limits.sh`, `test_hardening.sh`
+(33 kiểm tra) đều **PASS**. Số đo ở `docs/09` §2.1.
 
 ## 6. Quyền Docker proxy của API (C7)
 
