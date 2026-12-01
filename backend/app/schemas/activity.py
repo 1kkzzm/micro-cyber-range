@@ -48,8 +48,8 @@ class IdsAlertOut(ORMModel):
 
 
 class SystemStats(BaseModel):
-    """Admin › System. CPU/RAM đọc từ /proc (cả host); container/bridge/veth từ snapshot của worker
-    (None khi worker chưa gửi snapshot hoặc snapshot quá hạn)."""
+    """Admin › System. CPU/load và mem_* đọc từ /proc (cả host); container/bridge/veth và app_mem_*
+    (RAM riêng của Cyber Range) từ snapshot của worker (None khi chưa có hoặc snapshot quá hạn)."""
 
     cpu_percent: float
     mem_total_mb: int
@@ -63,6 +63,8 @@ class SystemStats(BaseModel):
     containers_running: int | None
     bridges: int | None
     veths: int | None
+    app_mem_platform_mb: int | None = None  # service compose: api, worker, postgres, redis, web...
+    app_mem_sandboxes_mb: int | None = None  # node của các sandbox
     snapshot_age_s: float | None  # độ trễ số liệu của worker (giây)
 
 

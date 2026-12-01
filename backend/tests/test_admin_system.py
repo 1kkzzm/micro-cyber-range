@@ -53,9 +53,42 @@ def test_load_avg(fake_proc: Path):
     assert system_service.load_avg(fake_proc) == [0.42, 0.30, 0.10]
 
 
+def _mem_stats(usage_mb: int, inactive_mb: int) -> dict:
+    mb = 1024 * 1024
+    return {"memory_stats": {"usage": usage_mb * mb, "stats": {"inactive_file": inactive_mb * mb}}}
+
+
+class _FakeClient:
+    """Docker client giả: 2 service compose đang chạy + stats theo id container."""
+
+    STATS = {"api": _mem_stats(100, 10), "pg": _mem_stats(50, 0), "n1": _mem_stats(30, 5)}
+
+    def __init__(self):
+        self.containers = SimpleNamespace(list=self._list)
+        self.api = SimpleNamespace(stats=self._stats)
+        self.list_filters = None
+
+    def _list(self, filters):
+        self.list_filters = filters
+        return [
+            SimpleNamespace(id="api", status="running"),
+            SimpleNamespace(id="pg", status="running"),
+        ]
+
+    def _stats(self, cid, stream, one_shot):
+        assert stream is False and one_shot is True
+        return self.STATS[cid]
+
+
 class _FakeRuntime:
+    def __init__(self):
+        self.client = _FakeClient()
+
     def list_managed(self):
-        return [SimpleNamespace(status="running"), SimpleNamespace(status="exited")]
+        return [
+            SimpleNamespace(id="n1", status="running"),
+            SimpleNamespace(id="n2", status="exited"),
+        ]
 
 
 class _FakeDriver:
@@ -75,6 +108,22 @@ def test_take_snapshot_counts(monkeypatch):
     snap = system_service.take_snapshot()
     assert (snap["containers"], snap["containers_running"]) == (2, 1)
     assert (snap["bridges"], snap["veths"]) == (1, 2)
+    # Chỉ RAM container của Cyber Range, trừ page cache rảnh; container đã dừng không tính.
+    assert snap["mem_platform_mb"] == 90 + 50
+    assert snap["mem_sandboxes_mb"] == 25
+
+
+def test_take_snapshot_filters_compose_project(monkeypatch):
+    runtime = _FakeRuntime()
+    monkeypatch.setattr(system_service, "_snapshot_backends", lambda: (runtime, _FakeDriver()))
+    system_service.take_snapshot()
+    assert runtime.client.list_filters == {"label": "com.docker.compose.project=cyberrange"}
+
+
+def test_container_mem_bytes_cgroup_v1_and_empty():
+    v1 = {"memory_stats": {"usage": 1000, "stats": {"total_inactive_file": 300}}}
+    assert system_service.container_mem_bytes(v1) == 700
+    assert system_service.container_mem_bytes({}) == 0
 
 
 def test_take_snapshot_driver_without_listing(monkeypatch):
@@ -124,6 +173,8 @@ async def test_system_stats_with_snapshot(client: AsyncClient, admin_headers, pa
         "containers_running": 5,
         "bridges": 2,
         "veths": 6,
+        "mem_platform_mb": 640,
+        "mem_sandboxes_mb": 210,
     }
     await patched_system.set(system_service.SNAPSHOT_KEY, json.dumps(snap))
     r = await client.get("/api/v1/admin/system", headers=admin_headers)
@@ -134,6 +185,7 @@ async def test_system_stats_with_snapshot(client: AsyncClient, admin_headers, pa
     assert body["cpu_percent"] == 12.5 and body["load_avg"] == [0.1, 0.2, 0.3]
     assert body["active_sandboxes"] == 0
     assert (body["containers"], body["bridges"], body["veths"]) == (5, 2, 6)
+    assert (body["app_mem_platform_mb"], body["app_mem_sandboxes_mb"]) == (640, 210)
     assert 2 <= body["snapshot_age_s"] < 30
 
 
@@ -142,6 +194,7 @@ async def test_system_stats_without_snapshot(client: AsyncClient, admin_headers,
     assert r.status_code == 200
     body = r.json()
     assert body["containers"] is None and body["bridges"] is None and body["snapshot_age_s"] is None
+    assert body["app_mem_platform_mb"] is None and body["app_mem_sandboxes_mb"] is None
     assert body["mem_total_mb"] == 5925  # CPU/RAM vẫn có
 
 

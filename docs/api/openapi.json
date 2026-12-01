@@ -4497,6 +4497,28 @@
             ],
             "title": "Veths"
           },
+          "app_mem_platform_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Mem Platform Mb"
+          },
+          "app_mem_sandboxes_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Mem Sandboxes Mb"
+          },
           "snapshot_age_s": {
             "anyOf": [
               {
@@ -4526,7 +4548,7 @@
           "snapshot_age_s"
         ],
         "title": "SystemStats",
-        "description": "Admin › System. CPU/RAM đọc từ /proc (cả host); container/bridge/veth từ snapshot của worker\n(None khi worker chưa gửi snapshot hoặc snapshot quá hạn)."
+        "description": "Admin › System. CPU/load và mem_* đọc từ /proc (cả host); container/bridge/veth và app_mem_*\n(RAM riêng của Cyber Range) từ snapshot của worker (None khi chưa có hoặc snapshot quá hạn)."
       },
       "TopologyGraph": {
         "properties": {

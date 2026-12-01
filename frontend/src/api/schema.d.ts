@@ -1457,8 +1457,8 @@ export interface components {
         };
         /**
          * SystemStats
-         * @description Admin › System. CPU/RAM đọc từ /proc (cả host); container/bridge/veth từ snapshot của worker
-         *     (None khi worker chưa gửi snapshot hoặc snapshot quá hạn).
+         * @description Admin › System. CPU/load và mem_* đọc từ /proc (cả host); container/bridge/veth và app_mem_*
+         *     (RAM riêng của Cyber Range) từ snapshot của worker (None khi chưa có hoặc snapshot quá hạn).
          */
         SystemStats: {
             /** Cpu Percent */
@@ -1485,6 +1485,10 @@ export interface components {
             bridges: number | null;
             /** Veths */
             veths: number | null;
+            /** App Mem Platform Mb */
+            app_mem_platform_mb?: number | null;
+            /** App Mem Sandboxes Mb */
+            app_mem_sandboxes_mb?: number | null;
             /** Snapshot Age S */
             snapshot_age_s: number | null;
         };
