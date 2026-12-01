@@ -36,7 +36,10 @@ COMPOSE=(docker compose -f docker-compose.yml)
 echo "== 1/7 Kiểm tra môi trường =="
 [[ "$(uname -s)" == "Linux" ]] || c_err "Cần Linux (Ubuntu 22.04/24.04 hoặc WSL2)"
 if [[ -f /etc/os-release ]]; then . /etc/os-release; c_ok "OS: ${PRETTY_NAME}"; fi
-grep -qi microsoft /proc/version 2>/dev/null && c_warn "Đang chạy trong WSL2 — xem docs/11-deployment.md mục WSL2"
+if grep -qi microsoft /proc/version 2>/dev/null; then
+  c_warn "Đang chạy trong WSL2 — xem docs/11-deployment.md mục WSL2"
+  [[ "$(ps -p 1 -o comm= 2>/dev/null)" == systemd ]]     || c_err "WSL2 chưa bật systemd: thêm [boot] systemd=true vào /etc/wsl.conf rồi chạy 'wsl --shutdown' trên Windows"
+fi
 # `sudo true` (không dùng `sudo -v`: -v đòi mật khẩu nếu BẤT KỲ rule sudoers nào cần, kể cả khi user có NOPASSWD)
 sudo true || c_err "Cần quyền sudo"
 
@@ -74,6 +77,10 @@ c_ok "Docker $DV"
 CV=$(docker compose version --short 2>/dev/null | sed 's/^v//') || c_err "Chưa có Docker Compose v2"
 ver_ge "$CV" "2.20" || c_err "Compose $CV < 2.20"
 c_ok "Compose $CV"
+# Docker Desktop chạy daemon trong VM riêng: worker không thấy PID/netns của container
+if docker info --format '{{.OperatingSystem}}' 2>/dev/null | grep -qi "docker desktop"; then
+  c_err "Docker Desktop không dùng được với driver linux-bridge — cài Docker Engine trong Ubuntu/WSL2 (docs/11 §4)"
+fi
 
 [[ -f /sys/fs/cgroup/cgroup.controllers ]] && c_ok "cgroup v2" || c_warn "Không phải cgroup v2 — giới hạn CPU/RAM có thể sai"
 [[ -e /dev/kvm ]] && c_ok "KVM khả dụng" || c_warn "Không thấy /dev/kvm — node VM (kind: vm) sẽ chạy TCG, chậm hơn (VMware: bật Virtualize VT-x)"
@@ -83,6 +90,35 @@ for t in curl openssl; do command -v "$t" >/dev/null || sudo apt-get install -y 
 
 echo "== 2/7 Kernel modules & firewall isolation (sudo) =="
 sudo bash deploy/security/host-isolation.sh
+
+# Thử thật từng tính năng kernel trong 1 netns tạm (không đụng mạng host). Không tin `modprobe`:
+# kernel WSL2 build sẵn module vào kernel và không có /lib/modules -> modprobe báo lỗi dù có tính năng.
+probe_kernel() {
+  local ns="crprobe$$" rc=0
+  sudo ip netns add "$ns" || return 2
+  sudo ip -n "$ns" link add crpb0 type bridge 2>/dev/null || rc=2
+  if ! sudo ip -n "$ns" link add crpv0 type veth peer name crpv1 2>/dev/null; then
+    rc=2
+  elif ! { sudo ip netns exec "$ns" tc qdisc add dev crpv0 ingress \
+        && sudo ip netns exec "$ns" tc filter add dev crpv0 parent ffff: matchall \
+             action mirred egress mirror dev crpv1; } >/dev/null 2>&1; then
+    (( rc )) || rc=1
+  fi
+  sudo ip netns del "$ns"
+  return $rc
+}
+IDS_MIRROR=tc
+if probe_kernel; then
+  c_ok "Kernel: bridge, veth, tc mirred (IDS nhận traffic qua tc mirred)"
+else
+  case $? in
+    1) IDS_MIRROR=hub
+       c_warn "Kernel thiếu sch_ingress/cls_matchall/act_mirred — IDS chạy chế độ dự phòng hub (docs/11 §4)" ;;
+    *) c_err "Kernel thiếu bridge/veth hoặc không tạo được netns — driver linux-bridge không chạy được" ;;
+  esac
+fi
+[[ -e /proc/sys/net/bridge/bridge-nf-call-iptables ]] \
+  || c_warn "Không có br_netfilter — iptables không thấy traffic trong bridge (cô lập giữa sandbox vẫn giữ nhờ bridge riêng)"
 APPARMOR=none
 if command -v apparmor_parser >/dev/null && [[ -d /sys/kernel/security/apparmor ]]; then
   # Cài vào /etc/apparmor.d để apparmor.service tự nạp lại khi khởi động. Chỉ `apparmor_parser -r`
@@ -112,6 +148,8 @@ fi
 env_set ORCH_APPARMOR_PROFILE "$APPARMOR"
 # Node VM (kind: vm) dùng /dev/kvm nếu host có; worker trong container không tự thấy -> ghi vào .env
 if [[ -e /dev/kvm ]]; then env_set ORCH_VM_KVM 1; else env_set ORCH_VM_KVM 0; fi
+# Cách mirror traffic sang IDS theo kết quả thử kernel ở bước 2 (tc | hub)
+env_set ORCH_IDS_MIRROR "$IDS_MIRROR"
 ADMIN_PW=$(grep ^CR_BOOTSTRAP_ADMIN_PASSWORD= .env | cut -d= -f2-)
 HTTP_PORT=$(grep ^CR_HTTP_PORT= .env | cut -d= -f2- || true)
 HTTP_PORT=${HTTP_PORT:-8080}

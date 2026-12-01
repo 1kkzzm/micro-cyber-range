@@ -65,11 +65,38 @@ phần lớn là build image; API healthy + đăng nhập admin OK.
   `setup.sh` ghi `ORCH_VM_KVM=1|0` vào `.env` theo `/dev/kvm` của host.
 - Mạng NAT là đủ; truy cập UI từ máy thật qua port-forward 8080 hoặc mạng Host-only.
 
-### WSL2 (hỗ trợ hạn chế)
-- Bật systemd: `/etc/wsl.conf` → `[boot] systemd=true`; cài Docker Engine **bên trong** WSL
-  (không dùng Docker Desktop integration).
-- Kernel WSL2 mặc định có thể **thiếu `act_mirred`/`cls_matchall`** → IDS mirror không chạy.
-  Kiểm tra: `sudo modprobe act_mirred`. Nếu thiếu: dùng VM, hoặc biên dịch kernel WSL tùy chỉnh.
+### WSL2
+- Bật systemd: `/etc/wsl.conf` → `[boot] systemd=true`, rồi `wsl --shutdown` trên Windows. Cài Docker
+  Engine **bên trong** Ubuntu WSL (để `setup.sh` tự cài), **không** dùng Docker Desktop integration:
+  Docker Desktop chạy daemon trong VM riêng nên worker không thấy PID/netns của container.
+  `setup.sh` dừng với thông báo rõ nếu thiếu systemd hoặc gặp Docker Desktop.
+- Kernel WSL2 build sẵn phần lớn module vào kernel và không có `/lib/modules`, nên `modprobe` báo lỗi
+  kể cả khi tính năng có sẵn. `setup.sh` vì vậy **thử thật** trong 1 netns tạm: tạo bridge, veth,
+  `tc qdisc ingress` + `matchall` + `mirred`, rồi ghi kết quả vào `.env`:
+
+  | Kết quả thử | `ORCH_IDS_MIRROR` | IDS nhận traffic bằng |
+  |---|---|---|
+  | có `sch_ingress`, `cls_matchall`, `act_mirred` | `tc` | `tc mirred` từ veth của từng node (như Ubuntu native) |
+  | thiếu 1 trong 3 module trên | `hub` | **chế độ dự phòng hub** (dưới đây) — `setup.sh` in cảnh báo |
+  | thiếu `bridge`/`veth` | — | `setup.sh` dừng: driver `linux-bridge` không chạy được |
+
+- **Chế độ hub** (`orchestrator/network/linux_bridge.py`, `_hub_mirror`): đặt bridge của segment được
+  giám sát thành hub (`ip link set <br> type bridge ageing_time 0` → bridge không học MAC, flood mọi
+  frame ra mọi port) và gắn veth của IDS vào bridge đó. Chỉ cần module `bridge`. Hạn chế so với `tc`:
+  - mỗi IDS chỉ theo dõi được **1 segment** (segment đầu tiên trong `monitoring.ids.networks`; cả 3
+    scenario hiện có đều chỉ giám sát 1 segment);
+  - IDS là 1 port của bridge nên về kỹ thuật gửi được frame vào segment đó (`tc` thì không). Chỉ ảnh
+    hưởng segment trong **chính sandbox** đó, không phá cô lập giữa các sandbox hay với host; IDS đặt
+    `student_access: false`, interface không có IP;
+  - segment bị flood unicast (mọi node nhận rồi bỏ frame không phải của mình) — không đáng kể với ≤ 10 node.
+- `ORCH_IDS_MIRROR=auto` (mặc định khi không chạy `setup.sh`): thử `tc`, kernel báo không hỗ trợ thì
+  chuyển sang hub và ghi `WARNING IDS: kernel không hỗ trợ tc mirred ... -> dùng chế độ hub` vào log worker
+  (`docker compose logs worker`). Xem chế độ đang dùng: `grep ORCH_IDS_MIRROR .env`.
+- Không có `br_netfilter`: `setup.sh` chỉ cảnh báo. Cô lập giữa các sandbox vẫn giữ vì mỗi segment là
+  1 bridge riêng không có IP trên host; chỉ là iptables không thấy traffic bên trong bridge.
+- Kiểm chứng: `pytest orchestrator/tests -m privileged -k ids_receives` chạy cả 2 chế độ (`tc`, `hub`)
+  và kiểm IDS nhận được traffic unicast giữa 2 node khác. Đối chứng âm: cùng topology, trả
+  `ageing_time` về mặc định thì IDS nhận 0 gói (đo trên VPS Ubuntu 24.04.5 ARM64, kernel 7.0.0-1017-oracle, 02/12/2026).
 - Dev frontend/backend trên WSL vẫn được với `CR_NETWORK_DRIVER=docker` (xem mục driver `docker` bên dưới).
 
 ### Docker Desktop (Windows/macOS)
