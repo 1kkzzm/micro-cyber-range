@@ -9,10 +9,18 @@ type Stats = components["schemas"]["SystemStats"];
 type Job = components["schemas"]["JobAccepted"];
 
 const HISTORY = 60; // 60 mẫu x 5 s = 5 phút
+const RAM_BUDGET_MB = 2560; // spec: RAM idle < 2.5 GB
+
+/** RAM Cyber Range đang dùng (MB); null khi worker chưa gửi snapshot. */
+function appMemMb(stats: Stats): number | null {
+  if (stats.app_mem_platform_mb == null || stats.app_mem_sandboxes_mb == null) return null;
+  return stats.app_mem_platform_mb + stats.app_mem_sandboxes_mb;
+}
 
 /**
  * Admin › System (Step 9, A14): tài nguyên host + tài nguyên sandbox + nút dọn tài nguyên mồ côi.
- * CPU/RAM là số của cả host (khớp `free -m`); container/bridge/veth do worker đếm mỗi 10 s.
+ * CPU là số của cả host; RAM chỉ tính container của Cyber Range (nền tảng + node sandbox), không tính
+ * process khác trên máy. RAM, container/bridge/veth do worker đo mỗi 10 s.
  */
 type Point = { cpu: number; mem: number };
 type SystemView = { stats: Stats; history: Point[] };
@@ -25,7 +33,7 @@ export default function SystemPage() {
     queryFn: async (): Promise<SystemView> => {
       const stats = await api<Stats>("/admin/system");
       const prev = qc.getQueryData<SystemView>(["system"])?.history ?? [];
-      const mem = (100 * stats.mem_used_mb) / Math.max(stats.mem_total_mb, 1);
+      const mem = (100 * (appMemMb(stats) ?? 0)) / RAM_BUDGET_MB;
       return { stats, history: [...prev.slice(-(HISTORY - 1)), { cpu: stats.cpu_percent, mem }] };
     },
     refetchInterval: 5_000,
@@ -42,7 +50,7 @@ export default function SystemPage() {
 }
 
 export function StatsView({ data, history }: { data: Stats; history: Point[] }) {
-  const memPct = (100 * data.mem_used_mb) / Math.max(data.mem_total_mb, 1);
+  const appMem = appMemMb(data);
   const stale = data.snapshot_age_s == null || data.snapshot_age_s > 30;
   const n = (v: number | null | undefined) => (v == null ? "—" : v);
   return (
@@ -60,14 +68,15 @@ export function StatsView({ data, history }: { data: Stats; history: Point[] }) 
         </div>
         <div className="card space-y-2">
           <div className="flex items-baseline justify-between">
-            <span className="text-xs text-slate-500">RAM (cả host)</span>
-            <span className="text-2xl font-semibold">
-              {data.mem_used_mb} / {data.mem_total_mb} MB
-            </span>
+            <span className="text-xs text-slate-500">RAM (Cyber Range)</span>
+            <span className="text-2xl font-semibold">{appMem == null ? "—" : `${appMem} MB`}</span>
           </div>
           <Sparkline values={history.map((h) => h.mem)} color="#a78bfa" label="RAM 5 phút" />
           <div className="text-xs text-slate-500">
-            đã dùng {memPct.toFixed(0)}% · còn trống {data.mem_available_mb} MB
+            {appMem == null
+              ? "chưa có số liệu từ worker"
+              : `nền tảng ${data.app_mem_platform_mb} MB · sandbox ${data.app_mem_sandboxes_mb} MB · ` +
+                `${((100 * appMem) / RAM_BUDGET_MB).toFixed(0)}% ngân sách 2.5 GB`}
           </div>
         </div>
       </div>

@@ -103,10 +103,46 @@ def _snapshot_backends():
     return DockerRuntime(), get_driver(settings.network_driver)
 
 
+def container_mem_bytes(stats: dict) -> int:
+    """RAM của 1 container từ Docker stats, tính như `docker stats`: usage trừ page cache rảnh.
+
+    cgroup v2 có `inactive_file`, cgroup v1 có `total_inactive_file`.
+    """
+    mem = stats.get("memory_stats") or {}
+    usage = mem.get("usage") or 0
+    detail = mem.get("stats") or {}
+    inactive = detail.get("inactive_file", detail.get("total_inactive_file", 0))
+    return max(usage - inactive, 0)
+
+
+def _mem_mb(client, containers) -> int:
+    """Tổng RAM (MB) của các container đang chạy. Container biến mất giữa chừng thì bỏ qua."""
+    from docker.errors import APIError, NotFound
+
+    total = 0
+    for c in containers:
+        if c.status != "running":
+            continue
+        try:
+            total += container_mem_bytes(client.api.stats(c.id, stream=False, one_shot=True))
+        except (APIError, NotFound):
+            continue
+    return total // (1024 * 1024)
+
+
 def take_snapshot() -> dict:
-    """Chạy trong WORKER: đếm container/bridge/veth do cyberrange quản lý."""
+    """Chạy trong WORKER: đếm container/bridge/veth và RAM do cyberrange dùng.
+
+    RAM chỉ tính container của Cyber Range (service compose + node sandbox), không tính process khác
+    trên host — /proc/meminfo của API thì gồm cả các phần mềm khác cùng chạy trên máy.
+    """
+    from app.core.config import settings
+
     runtime, driver = _snapshot_backends()
     containers = runtime.list_managed()
+    platform = runtime.client.containers.list(
+        filters={"label": f"com.docker.compose.project={settings.compose_project}"}
+    )
     try:
         managed = driver.list_managed()
     except NotImplementedError:  # driver chưa hỗ trợ liệt kê (vd docker fallback) -> UI hiện "—"
@@ -117,6 +153,8 @@ def take_snapshot() -> dict:
         "containers_running": sum(1 for c in containers if c.status == "running"),
         "bridges": len(managed["bridges"]) if managed else None,
         "veths": len(managed["veths"]) if managed else None,
+        "mem_platform_mb": _mem_mb(runtime.client, platform),
+        "mem_sandboxes_mb": _mem_mb(runtime.client, containers),
     }
 
 
