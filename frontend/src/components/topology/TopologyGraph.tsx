@@ -1,4 +1,4 @@
-import cytoscape, { type Core } from "cytoscape";
+import cytoscape, { type Core, type CoseLayoutOptions } from "cytoscape";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { TopologyGraph as Graph } from "../../api/types";
 import { STATUS_COLOR, toElements } from "./graphStyle";
@@ -13,7 +13,26 @@ interface Props {
   viewportKey?: string;
 }
 
-const autoLayout = { name: "cose", animate: false, padding: 30, nodeRepulsion: () => 9000 };
+const autoLayout: CoseLayoutOptions = {
+  name: "cose",
+  animate: false,
+  fit: false,
+  nodeDimensionsIncludeLabels: true,
+  idealEdgeLength: () => 58,
+  nodeRepulsion: () => 3800,
+  stop: ({ cy }) => {
+    const nodes = cy.nodes();
+    const bounds = nodes.boundingBox({ includeLabels: false });
+    if (cy.width() > cy.height() && bounds.h > bounds.w * 1.2) {
+      // Keep long topologies readable on wide canvases.
+      nodes.positions((node) => {
+        const { x, y } = node.position();
+        return { x: y, y: -x };
+      });
+    }
+    cy.fit(undefined, 30);
+  },
+};
 
 export default function TopologyGraph({
   graph, statusOverrides, onSelectNode, height = 520, layoutKey, viewportKey,
@@ -46,34 +65,62 @@ export default function TopologyGraph({
           selector: "node",
           style: {
             label: "data(label)",
-            "background-color": "data(color)",
-            shape: "data(shape)" as never,
-            "border-width": 3,
-            "border-color": "data(border)",
-            color: "#e2e8f0",
-            "font-size": 11,
+            "background-color": "#131f2e",
+            shape: "round-rectangle",
+            color: "#eef4fb",
+            "font-size": 13,
+            "font-weight": 600,
             "text-valign": "bottom",
-            "text-margin-y": 4,
+            "text-margin-y": 6,
             "text-wrap": "wrap",
-            width: 38,
-            height: 38,
+            "text-max-width": "120px",
+            width: 62,
+            height: 49,
+          },
+        },
+        {
+          selector: 'node[kind != "network"]',
+          style: {
+            "background-image": "data(image)",
+            "background-width": 54,
+            "background-height": 42,
+            "border-width": 2,
+            "border-color": "data(border)",
           },
         },
         {
           selector: 'node[kind = "network"]',
-          style: { width: 70, height: 22, "border-width": 1, "font-size": 9, "text-valign": "center" },
+          style: {
+            width: 108,
+            height: 34,
+            "background-color": "#192a3b",
+            "border-width": 1,
+            "border-color": "#455b72",
+            color: "data(color)",
+            "font-size": 11,
+            "text-valign": "center",
+            "text-max-width": "100px",
+            "text-margin-y": 0,
+          },
         },
-        { selector: "node:selected", style: { "overlay-color": "#22d3ee", "overlay-opacity": 0.25 } },
+        {
+          selector: "node:selected",
+          style: { "underlay-color": "#67d7fc", "underlay-opacity": 0.25, "underlay-padding": 5 },
+        },
         {
           selector: "edge",
+          style: { width: 2, "line-color": "#536880", "curve-style": "bezier" },
+        },
+        {
+          selector: "edge.link-hover, edge:selected",
           style: {
-            width: 2,
-            "line-color": "#475569",
+            "line-color": "#93b5d0",
             label: "data(label)",
-            "font-size": 8,
-            color: "#94a3b8",
-            "text-rotation": "autorotate",
-            "curve-style": "bezier",
+            "font-size": 11,
+            color: "#eef4fb",
+            "text-background-color": "#101c29",
+            "text-background-opacity": 1,
+            "text-background-padding": "3px",
           },
         },
       ],
@@ -84,6 +131,8 @@ export default function TopologyGraph({
       selectRef.current?.(id.startsWith("net:") ? null : id);
     });
     instance.on("tap", (e) => e.target === instance && selectRef.current?.(null));
+    instance.on("mouseover", "edge", (e) => e.target.addClass("link-hover"));
+    instance.on("mouseout", "edge", (e) => e.target.removeClass("link-hover"));
     if (layoutKey) {
       const key = `cyberrange:layout:${layoutKey}`;
       try {
@@ -134,12 +183,13 @@ export default function TopologyGraph({
         Auto layout
       </button>
       <div ref={container} data-testid="topology-graph"
-        className="w-full rounded-lg border border-slate-800 bg-slate-950" style={{ height }} />
-      <div className="flex gap-4 px-2 py-1 text-xs text-slate-400">
-        <span className="text-green-400">● Đang chạy</span>
-        <span className="text-amber-300">● Chờ</span>
-        <span>● Đã dừng</span>
-        <span className="text-rose-300">● Lỗi</span>
+        className="w-full rounded-lg border border-slate-800 bg-slate-950 bg-[radial-gradient(circle,#233349_0.75px,transparent_0.75px)] [background-size:20px_20px]"
+        style={{ height }} />
+      <div className="flex flex-wrap gap-x-4 gap-y-1 px-2 py-1 text-xs text-slate-400">
+        <span style={{ color: STATUS_COLOR.running }}>● Đang chạy</span>
+        <span style={{ color: STATUS_COLOR.pending }}>● Chờ</span>
+        <span style={{ color: STATUS_COLOR.stopped }}>● Đã dừng</span>
+        <span style={{ color: STATUS_COLOR.error }}>● Lỗi</span>
       </div>
     </div>
   );
