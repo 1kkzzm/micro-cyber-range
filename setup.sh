@@ -92,7 +92,8 @@ echo "== 2/7 Kernel modules & firewall isolation (sudo) =="
 sudo bash deploy/security/host-isolation.sh
 
 # Thử thật từng tính năng kernel trong 1 netns tạm (không đụng mạng host). Không tin `modprobe`:
-# kernel WSL2 build sẵn module vào kernel và không có /lib/modules -> modprobe báo lỗi dù có tính năng.
+# kernel WSL2 5.15 build thẳng phần lớn tính năng vào kernel (=y) -> modprobe có thể báo lỗi dù có.
+# Classifier: matchall, thiếu thì u32 (WSL2 5.15 không có cls_matchall nhưng có cls_u32) — giống driver.
 probe_kernel() {
   local ns="crprobe$$" rc=0
   sudo ip netns add "$ns" || return 2
@@ -100,8 +101,10 @@ probe_kernel() {
   if ! sudo ip -n "$ns" link add crpv0 type veth peer name crpv1 2>/dev/null; then
     rc=2
   elif ! { sudo ip netns exec "$ns" tc qdisc add dev crpv0 ingress \
-        && sudo ip netns exec "$ns" tc filter add dev crpv0 parent ffff: matchall \
-             action mirred egress mirror dev crpv1; } >/dev/null 2>&1; then
+        && { sudo ip netns exec "$ns" tc filter add dev crpv0 parent ffff: protocol all matchall \
+               action mirred egress mirror dev crpv1 \
+             || sudo ip netns exec "$ns" tc filter add dev crpv0 parent ffff: protocol all \
+               u32 match u32 0 0 action mirred egress mirror dev crpv1; }; } >/dev/null 2>&1; then
     (( rc )) || rc=1
   fi
   sudo ip netns del "$ns"
@@ -109,11 +112,11 @@ probe_kernel() {
 }
 IDS_MIRROR=tc
 if probe_kernel; then
-  c_ok "Kernel: bridge, veth, tc mirred (IDS nhận traffic qua tc mirred)"
+  c_ok "Kernel: bridge, veth, tc ingress + mirred (IDS nhận traffic qua tc mirred)"
 else
   case $? in
     1) IDS_MIRROR=hub
-       c_warn "Kernel thiếu sch_ingress/cls_matchall/act_mirred — IDS chạy chế độ dự phòng hub (docs/11 §4)" ;;
+       c_warn "Kernel thiếu sch_ingress/act_mirred (hoặc cả cls_matchall lẫn cls_u32) — IDS chạy chế độ dự phòng hub (docs/11 §4)" ;;
     *) c_err "Kernel thiếu bridge/veth hoặc không tạo được netns — driver linux-bridge không chạy được" ;;
   esac
 fi

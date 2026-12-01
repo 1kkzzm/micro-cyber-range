@@ -55,7 +55,11 @@ for ifc in "${IFACES[@]}"; do
   for pair in "$ifc:$tap" "$tap:$ifc"; do
     src=${pair%%:*} dst=${pair##*:}
     tc qdisc add dev "$src" ingress
-    tc filter add dev "$src" parent ffff: matchall action mirred egress redirect dev "$dst"
+    # Kernel WSL2 5.15 không có cls_matchall -> dùng u32 "match u32 0 0" (cũng khớp mọi frame)
+    tc filter add dev "$src" parent ffff: protocol all matchall \
+        action mirred egress redirect dev "$dst" 2>/dev/null \
+      || tc filter add dev "$src" parent ffff: protocol all u32 match u32 0 0 \
+        action mirred egress redirect dev "$dst"
   done
   # romfile= : không nạp PXE ROM (không cần boot mạng, image không kèm ipxe)
   NETARGS+=(-netdev "tap,id=n$n,ifname=$tap,script=no,downscript=no"

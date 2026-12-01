@@ -43,18 +43,19 @@ def make_driver(mode: str) -> LinuxBridgeDriver:
     drv = LinuxBridgeDriver.__new__(LinuxBridgeDriver)  # bỏ qua __init__ (import pyroute2)
     drv._ipr_cls = FakeIPRoute
     drv.ids_mirror = mode
+    drv._tc_classifier = None
     FakeIPRoute.calls = []
     FakeIPRoute.masters = MASTERS
     return drv
 
 
-def fake_tc(monkeypatch, *, fail_with: str | None = None):
-    """subprocess.run giả cho lệnh tc; `fail_with` = stderr khi thêm filter matchall."""
+def fake_tc(monkeypatch, *, fail_with: str | None = None, kinds=("matchall",)):
+    """subprocess.run giả cho lệnh tc; `fail_with` = stderr khi thêm filter thuộc `kinds`."""
     ran: list[list[str]] = []
 
     def run(argv, **kwargs):
         ran.append(argv)
-        if fail_with and "add" in argv and "matchall" in argv:
+        if fail_with and "add" in argv and any(k in argv for k in kinds):
             return subprocess.CompletedProcess(argv, 2, "", fail_with)
         return subprocess.CompletedProcess(argv, 0, "", "")
 
@@ -111,14 +112,14 @@ def test_no_sources_does_nothing(monkeypatch):
     ],
 )
 def test_unsupported_kernel_is_classified(monkeypatch, stderr):
-    fake_tc(monkeypatch, fail_with=stderr)
+    fake_tc(monkeypatch, fail_with=stderr, kinds=("matchall", "u32"))
     with pytest.raises(TcUnsupportedError):
         make_driver("tc").mirror_to(source_ifnames=["cvaaaaaa000"], target_ifname="x")
 
 
 def test_other_tc_errors_are_plain_network_errors(monkeypatch):
     """Lỗi thao tác (vd interface biến mất) không được coi là "kernel thiếu module"."""
-    fake_tc(monkeypatch, fail_with='Cannot find device "cvaaaaaa000"')
+    fake_tc(monkeypatch, fail_with='Cannot find device "cvaaaaaa000"', kinds=("matchall", "u32"))
     drv = make_driver("auto")
     with pytest.raises(NetworkError) as exc:
         drv.mirror_to(source_ifnames=["cvaaaaaa000"], target_ifname="x")
@@ -150,8 +151,38 @@ def test_hub_mode_turns_bridge_into_hub_and_attaches_ids(monkeypatch):
     ]
 
 
+def test_without_matchall_uses_u32_and_remembers(monkeypatch):
+    """Kernel WSL2 5.15: không có cls_matchall nhưng có cls_u32 + act_mirred -> vẫn là tc, không hub."""
+    ran = fake_tc(monkeypatch, fail_with="Error: Specified filter kind not found.")
+    drv = make_driver("auto")
+    drv.mirror_to(source_ifnames=["cvaaaaaa000", "cvaaaaaa010"], target_ifname="x")
+    adds = [argv for argv in ran if "add" in argv and "filter" in argv]
+    ok = [argv for argv in adds if "u32" in argv]
+    assert [argv[argv.index("dev") + 1] for argv in ok] == ["cvaaaaaa000", "cvaaaaaa010"]
+    assert all(argv[-6:] == ["action", "mirred", "egress", "mirror", "dev", "x"] for argv in ok)
+    assert sum("matchall" in argv for argv in adds) == 1  # chỉ thử matchall 1 lần
+    assert drv.ids_mirror == "auto" and drv._tc_classifier == "u32"
+    assert FakeIPRoute.calls == []
+
+
+def test_existing_filter_is_deleted_with_its_kind(monkeypatch):
+    ran: list[list[str]] = []
+
+    def run(argv, **kwargs):
+        ran.append(argv)
+        out = "filter protocol all pref 1 u32 chain 0" if "show" in argv else ""
+        return subprocess.CompletedProcess(argv, 0, out, "")
+
+    monkeypatch.setattr(linux_bridge.subprocess, "run", run)
+    make_driver("tc").mirror_to(source_ifnames=["cvaaaaaa000"], target_ifname="x")
+    deletes = [argv for argv in ran if "del" in argv]
+    assert len(deletes) == 1 and deletes[0][-1] == "u32"
+
+
 def test_auto_falls_back_to_hub_and_remembers(monkeypatch, caplog):
-    ran = fake_tc(monkeypatch, fail_with="Error: Specified action not found.")
+    ran = fake_tc(
+        monkeypatch, fail_with="Error: Specified action not found.", kinds=("matchall", "u32")
+    )
     drv = make_driver("auto")
     drv.mirror_to(source_ifnames=["cvaaaaaa000"], target_ifname="cvaaaaaa020")
     assert drv.ids_mirror == "hub"
@@ -164,7 +195,7 @@ def test_auto_falls_back_to_hub_and_remembers(monkeypatch, caplog):
 
 
 def test_tc_mode_does_not_fall_back(monkeypatch):
-    fake_tc(monkeypatch, fail_with="Error: Specified action not found.")
+    fake_tc(monkeypatch, fail_with="Error: Specified action not found.", kinds=("matchall", "u32"))
     drv = make_driver("tc")
     with pytest.raises(TcUnsupportedError):
         drv.mirror_to(source_ifnames=["cvaaaaaa000"], target_ifname="cvaaaaaa020")
