@@ -88,7 +88,11 @@ def main() -> None:
             elif ev.get("type") == "node.status":
                 marks["nodes_s"] = now  # node cuối cùng báo running
 
-        orch.provision(sid, topo, base_dir=args.topology.parent, on_event=on_event)
+        # Flag giả cho mỗi challenge kiểu flag (backend sinh HMAC thật; ở đây chỉ cần đủ để inject).
+        flags = {
+            c.key: f"CR{{bench-{sid[:8]}-{c.key}}}" for c in topo.challenges if c.type == "flag"
+        }
+        orch.provision(sid, topo, base_dir=args.topology.parent, flags=flags, on_event=on_event)
         up = time.perf_counter() - t0
         last = i == args.runs - 1
         down = None
