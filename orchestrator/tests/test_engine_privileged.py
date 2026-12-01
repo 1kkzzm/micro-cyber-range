@@ -128,9 +128,10 @@ monitoring:
 
 
 @pytest.mark.privileged
-@pytest.mark.parametrize("mode", ["tc", "hub"])
+@pytest.mark.parametrize("mode", ["tc", "u32", "hub"])
 def test_ids_receives_unicast_between_other_nodes(mode):
-    """A19 (#92): cả tc mirred lẫn chế độ dự phòng hub đều đưa traffic unicast h1 -> h2 tới IDS.
+    """A19 (#92): tc matchall, tc u32 (kernel WSL2 5.15 thiếu matchall) và chế độ dự phòng hub đều
+    đưa traffic unicast h1 -> h2 tới IDS.
 
     Hub: bridge ageing_time=0 nên không học MAC -> frame unicast vẫn flood tới port của IDS.
     """
@@ -138,8 +139,11 @@ def test_ids_receives_unicast_between_other_nodes(mode):
     from orchestrator.network.linux_bridge import LinuxBridgeDriver
     from orchestrator.topology import parse_topology
 
-    orch = Orchestrator(network=LinuxBridgeDriver(ids_mirror=mode))
-    sid = f"e2e09{'1' if mode == 'tc' else '2'}00-0000-0000-0000-000000000000"  # short id riêng
+    net = LinuxBridgeDriver(ids_mirror="hub" if mode == "hub" else "tc")
+    if mode == "u32":
+        net._tc_classifier = "u32"  # như sau khi thử matchall thất bại
+    orch = Orchestrator(network=net)
+    sid = f"e2e09{'123'[['tc', 'u32', 'hub'].index(mode)]}00-0000-0000-0000-000000000000"
 
     def rx(container) -> int:
         res = orch.runtime.exec(container, "cat /sys/class/net/eth1/statistics/rx_packets")
@@ -157,5 +161,7 @@ def test_ids_receives_unicast_between_other_nodes(mode):
         assert res.exit_code == 0, res.output
         # 20 echo request + 20 echo reply, đều là unicast giữa h1 và h2
         assert rx(ids) - before >= 40
+        if mode != "hub":
+            assert net._tc_classifier == ("u32" if mode == "u32" else "matchall")
     finally:
         orch.teardown(sid)
