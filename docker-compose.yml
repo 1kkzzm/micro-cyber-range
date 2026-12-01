@@ -116,7 +116,9 @@ services:
       - ./deploy/security/seccomp:/srv/seccomp:ro
     depends_on:
       api: { condition: service_healthy }
-    mem_limit: 384m
+    # 6 tiến trình Celery (main + beat + 4 child) ~370 MB khi rảnh (đo VPS 02/12/2026); 384m làm worker
+    # chạm trần liên tục (memory.events max) -> chừa chỗ cho lúc provision / chạy attack song song.
+    mem_limit: 640m
 
   web:
     build: { context: ., dockerfile: frontend/Dockerfile }

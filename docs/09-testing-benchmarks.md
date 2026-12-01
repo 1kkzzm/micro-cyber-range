@@ -55,7 +55,9 @@ tạm bằng `cyberrange/server` (`--image waf=cyberrange/server:latest`) vì ta
 | VM | `test_vm_node.sh` (`vm-node.yaml`, `vm.memory=128m`) | guest trả lời ping sau 4.2 s (KVM) / 18.6 s (TCG); RAM container 157 / 194 MiB; ping 2 chiều PASS | ≤ 512m/VM ✅ |
 
 Hai dòng `--network-only` đo lúc phần SEC chưa xong (`waf` thay bằng `server`); dòng **full** đo lại
-sau khi có copy file/flag + IDS mirror và image `waf` thật (`bench_provision.py` tự sinh flag giả). Worker dùng 324/384 MB (`mem_limit`) ngay khi idle — cần theo dõi khi chạy nhiều task song song.
+sau khi có copy file/flag + IDS mirror và image `waf` thật (`bench_provision.py` tự sinh flag giả). Worker dùng 324/384 MB (`mem_limit`) ngay khi idle; trên VPS (02/12/2026) lên ~370 MB và chạm trần 48 lần
+(`memory.events` `max`, chưa OOM-kill) -> nâng `mem_limit` worker lên 640 MB. Trần chỉ là giới hạn, không
+làm tăng RAM thực dùng: tổng idle vẫn ≈ 0.5 GB, xa ngân sách 2.5 GB.
 
 ## 3. Môi trường đo (ghi vào báo cáo)
 
