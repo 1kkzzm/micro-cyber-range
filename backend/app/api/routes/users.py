@@ -51,7 +51,7 @@ async def list_users(
         like = f"%{q}%"
         stmt = stmt.where(or_(User.username.ilike(like), User.email.ilike(like)))
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
-    rows = await db.scalars(stmt.order_by(User.created_at).limit(limit).offset(offset))
+    rows = await db.scalars(stmt.order_by(User.created_at, User.id).limit(limit).offset(offset))
     return Page(
         items=[UserOut.model_validate(u) for u in rows],
         total=total or 0,

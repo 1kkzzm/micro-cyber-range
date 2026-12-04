@@ -6,9 +6,11 @@ import { api, ApiError } from "../../api/client";
 import { loadScenarioRevision, qk, useAssignments, useAssignmentStudents, useScenarios } from "../../api/hooks";
 import type { ScenarioSummary } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import TablePagination from "../../components/TablePagination";
 
 export default function ScenariosPage() {
-  const q = useScenarios();
+  const [offset, setOffset] = useState(0);
+  const q = useScenarios(offset);
   const qc = useQueryClient();
   const [assigning, setAssigning] = useState<ScenarioSummary | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: qk.scenarios });
@@ -58,7 +60,6 @@ export default function ScenariosPage() {
         </div>
       </div>
       <ApiErrorBox error={q.error ?? write.error ?? upload.error} />
-      {q.isPending && <p>Đang tải scenario…</p>}
       {q.data?.total === 0 && <p>Chưa có scenario.</p>}
       {assigning && <AssignmentPanel key={assigning.id} scenario={assigning} close={() => setAssigning(null)} />}
       <div className="card overflow-x-auto">
@@ -91,6 +92,7 @@ export default function ScenariosPage() {
           </tbody>
         </table>
       </div>
+      <TablePagination data={q.data} offset={offset} onChange={setOffset} pending={q.isPending} />
     </div>
   );
 }

@@ -4,10 +4,12 @@ import { api } from "../../api/client";
 import { qk, useUsers } from "../../api/hooks";
 import type { Role } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import TablePagination from "../../components/TablePagination";
 
 /** Quản lý user — backend đã hoàn chỉnh (users.py), trang này dùng được ngay. */
 export default function UsersPage() {
-  const users = useUsers();
+  const [offset, setOffset] = useState(0);
+  const users = useUsers(offset);
   const qc = useQueryClient();
   const [form, setForm] = useState({ username: "", email: "", password: "", role: "student" as Role });
   const create = useMutation({
@@ -41,7 +43,8 @@ export default function UsersPage() {
         <button className="btn-primary justify-center" disabled={create.isPending}>Thêm</button>
       </form>
       <ApiErrorBox error={users.error ?? create.error} />
-      <div className="card">
+      {users.data?.total === 0 && <p>Chưa có tài khoản.</p>}
+      <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-slate-400">
             <tr><th className="py-2">Username</th><th>Email</th><th>Role</th><th>Active</th></tr>
@@ -58,6 +61,7 @@ export default function UsersPage() {
           </tbody>
         </table>
       </div>
+      <TablePagination data={users.data} offset={offset} onChange={setOffset} pending={users.isPending} />
     </div>
   );
 }

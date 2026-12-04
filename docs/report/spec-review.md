@@ -15,6 +15,22 @@
 | 9. Gia cố và định lượng | Có phân đoạn L2/L3, firewall, hạn chế capability, AppArmor/seccomp và Docker proxy. Role A ghi nhận 0 frame rò giữa hai lab trong phép đo VPS. CI áp ngưỡng bao phủ dòng backend ≥70%, không gồm worker. [Mạng](../09-testing-benchmarks.md) · [ACL](../08-security.md) | API chạy non-root; worker quản trị mạng có đặc quyền. RAM container 491 MiB trên VMware và 619,2 MiB trên VPS không thay thế RAM toàn máy. Mẫu mới tách hai đại lượng trên runner Ubuntu với 4 host và 1 router. |
 | 10. Cài đặt và bàn giao | [Cài một lệnh](../11-deployment.md), bằng chứng lịch sử Ubuntu sạch 22.04/24.04, [kịch bản video](demo-script.md) và [nguồn báo cáo chung](https://latism.1kkzzm.com/project/cjt3wbd6kfaw). | Cần xác định bản PDF nộp 25–40 trang và video thật 10–15 phút. Kịch bản quay, bản PDF riêng của từng người và build Docker trên CI là các bằng chứng khác nhau. |
 
+## Nhật ký thay đổi trên nhánh rà soát
+
+- `97c62ab` đối chiếu yêu cầu, xuất thêm OpenAPI 3.0.3, gia cố vòng đời và cô lập sandbox, sửa phân quyền quản trị và phản hồi khi nộp bài hoặc mất kết nối bảng điểm. CI có thêm kiểm thử hồi quy, kiểm tra điểm đồng thời trên PostgreSQL và các phép đo Ubuntu.
+- `d8d8f55` sửa bước gắn thông tin sở hữu cho bridge và veth sau khi tạo, bảo toàn bản nháp khi lưu YAML thất bại và kiểm tra đúng các container tham gia phép đo RAM. Editor chỉ hiển thị kết quả kiểm tra và sơ đồ tương ứng với nội dung YAML hiện tại.
+- Lượt rà tiếp theo thêm phân trang bằng `limit` và `offset` cho danh sách kịch bản, sandbox và tài khoản. Đổi bộ lọc sandbox quay về trang đầu. Bộ kiểm thử giao diện bao gồm ca chuyển trang và ca phản hồi xem trước đến sau khi YAML đã thay đổi.
+
+## Kết quả CI trên Ubuntu 24.04
+
+Commit `d8d8f55` đạt cả ba job. Frontend đạt 68 test, backend đạt 86,85% bao phủ dòng (2.522/2.904) và job Docker đạt cả 9 test bridge và cảm biến thụ động. [Lượt CI và artifact gốc](https://github.com/1kkzzm/micro-cyber-range/actions/runs/47379468920)
+
+| Phép đo | Kết quả | Điều kiện |
+|---|---|---|
+| REST qua Nginx | 500/500 yêu cầu thành công. p95 cao nhất theo endpoint là 44,71 ms tại `/health/ready`. | Năm endpoint đọc, 100 mẫu mỗi endpoint, tối đa bốn yêu cầu đồng thời. |
+| Cấp phát năm node | Trung bình 0,60 s, tối đa 0,68 s. | Ba lượt gọi trực tiếp bộ điều phối, với bốn host, một router và image đã build. Bài năm node có WAF được đo riêng trên VMware ở bước 3. |
+| RAM khi năm node nhàn rỗi | Toàn runner trung bình 1.612,0 MiB, tối đa 1.613,3 MiB. Các container dùng 513,0–514,4 MiB. | Ba mẫu trên cùng runner trong lúc lab hoạt động. |
+
 ## Phạm vi chức năng và điều kiện nộp
 
 - **§1–2, §3.1–3.3.** Nền tảng phục vụ giảng viên giao bài, sinh viên làm lab riêng, quản trị viên vận hành máy chủ. Linux bridge cho phép dùng lại subnet giữa các lab. Giới hạn thiết kế là 10 node/lab. Bản báo cáo đang biên dịch trên Latism cần được đối chiếu với yêu cầu khảo sát và ma trận nền tảng khi chốt PDF.

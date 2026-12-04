@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { useAssignmentStudents, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../../api/hooks";
 import type { Sandbox } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import TablePagination from "../../components/TablePagination";
 import LabOperationStatus from "../../components/topology/LabOperationStatus";
 
 export default function SandboxesPage() {
@@ -15,7 +16,7 @@ export default function SandboxesPage() {
   if (onlyBlocked) filters.set("cleanup_blocked", "true");
   if (scenario) filters.set("scenario_id", scenario);
   if (owner) filters.set("owner_id", owner);
-  const sandboxes = useSandboxes(filters.toString());
+  const sandboxFilters = filters.toString();
   const scenarios = useScenarios();
   const students = useAssignmentStudents(search);
   const create = useCreateSandbox();
@@ -24,7 +25,7 @@ export default function SandboxesPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Sandboxes</h1>
-      <ApiErrorBox error={sandboxes.error ?? scenarios.error ?? students.error ?? create.error} />
+      <ApiErrorBox error={scenarios.error ?? students.error ?? create.error} />
       <div className="card flex flex-wrap items-end gap-3">
         <label className="flex gap-2"><input type="checkbox" checked={onlyBlocked}
           onChange={(event) => setView(event.target.checked ? { cleanup_blocked: "true" } : {})} />
@@ -45,6 +46,18 @@ export default function SandboxesPage() {
           onClick={() => create.mutate({ scenario_id: scenario, owner_id: owner })}>Tạo cho sinh viên</button>
         {create.data && <Link className="text-cyan-400" to={`/labs/${create.data.id}`}>Mở sandbox vừa tạo</Link>}
       </div>
+      <SandboxList key={sandboxFilters} filters={sandboxFilters} names={names} />
+    </div>
+  );
+}
+
+function SandboxList({ filters, names }: { filters: string; names: Map<string, string> }) {
+  const [offset, setOffset] = useState(0);
+  const sandboxes = useSandboxes(filters, offset);
+
+  return (
+    <>
+      <ApiErrorBox error={sandboxes.error} />
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-slate-400">
@@ -56,7 +69,8 @@ export default function SandboxesPage() {
         </table>
         {sandboxes.data?.total === 0 && <p>Chưa có sandbox.</p>}
       </div>
-    </div>
+      <TablePagination data={sandboxes.data} offset={offset} onChange={setOffset} pending={sandboxes.isPending} />
+    </>
   );
 }
 
