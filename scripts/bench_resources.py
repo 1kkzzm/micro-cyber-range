@@ -24,11 +24,27 @@ def docker(*args: str) -> list[str]:
     return subprocess.check_output(["docker", *args], text=True, timeout=30).splitlines()
 
 
+def verify_local_docker() -> None:
+    context = os.getenv("DOCKER_CONTEXT")
+    endpoint = os.getenv("DOCKER_HOST") if not context else None
+    if not endpoint:
+        [endpoint] = docker(
+            "context",
+            "inspect",
+            "--format",
+            "{{.Endpoints.docker.Host}}",
+            *([context] if context else []),
+        )
+    [server_os] = docker("info", "--format", "{{.OperatingSystem}}")
+    if not endpoint.startswith("unix://") or "docker desktop" in server_os.casefold():
+        raise ValueError("Cần đo RAM trên cùng máy Linux với Docker Engine.")
+
+
 def inventory(project: str) -> dict[str, str]:
     nodes = []
     services = set()
     containers = {}
-    for line in docker("ps", "--format", PS_FORMAT):
+    for line in docker("ps", "--no-trunc", "--format", PS_FORMAT):
         cid, name, managed, sandbox, compose, service = line.split("|")
         if managed == "true":
             nodes.append(sandbox)
@@ -70,7 +86,12 @@ def measure(runs: int, idle: int, gap: int, project: str):
     for run in range(1, runs + 1):
         host_kib = host_used_kib()
         readings = docker(
-            "stats", "--no-stream", "--format", "{{.ID}}|{{.MemUsage}}|{{.CPUPerc}}", *containers
+            "stats",
+            "--no-stream",
+            "--no-trunc",
+            "--format",
+            "{{.ID}}|{{.MemUsage}}|{{.CPUPerc}}",
+            *containers,
         )
         seen = set()
         total = 0.0
@@ -103,6 +124,7 @@ def main() -> None:
     if args.runs < 1 or min(args.idle, args.gap) < 0:
         parser.error("Cần ít nhất một lượt; thời gian chờ phải không âm.")
     try:
+        verify_local_docker()
         rows, host = measure(
             args.runs, args.idle, args.gap, os.getenv("COMPOSE_PROJECT_NAME", "cyberrange")
         )

@@ -10,6 +10,8 @@ import type { Scenario } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 import TopologyGraph from "../../components/topology/TopologyGraph";
 
+const YAML_EXTENSIONS = [yaml()];
+
 const TEMPLATE = `apiVersion: cyberrange.io/v1
 kind: Lab
 metadata:
@@ -46,6 +48,8 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
   const queries = useQueryClient();
   const validate = useValidateYaml();
   const preview = usePreviewYaml();
+  const validation = validate.variables === text ? validate.data : undefined;
+  const graph = preview.variables === text ? preview.data : undefined;
   const save = useMutation({
     mutationFn: () => base
       ? api(`/scenarios/${base.scenario.id}`, {
@@ -62,15 +66,15 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
   return (
     <div className="grid h-full gap-4 lg:grid-cols-2">
       <div className="flex min-h-0 flex-col gap-2">
-        <div className="flex gap-2">
-          <button className="btn-ghost" onClick={() => validate.mutate(text)}>
-            <CheckCircle2 size={14} /> Validate
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-ghost" disabled={validate.isPending} onClick={() => validate.mutate(text)}>
+            <CheckCircle2 size={14} /> {validate.isPending ? "Đang kiểm tra…" : "Kiểm tra YAML"}
           </button>
-          <button className="btn-ghost" onClick={() => preview.mutate(text)}>
-            <Eye size={14} /> Preview
+          <button className="btn-ghost" disabled={preview.isPending} onClick={() => preview.mutate(text)}>
+            <Eye size={14} /> {preview.isPending ? "Đang dựng sơ đồ…" : "Xem sơ đồ"}
           </button>
           {base && revision && base.etag !== revision.etag && (
-            <button className="btn-ghost" onClick={() => {
+            <button className="btn-ghost" disabled={save.isPending} onClick={() => {
               if (window.confirm("Tải phiên bản mới và bỏ bản nháp hiện tại?")) {
                 setBase(revision);
                 setText(revision.scenario.topology_yaml);
@@ -79,30 +83,32 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
             }}>Tải bản mới</button>
           )}
           <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>
-            <Save size={14} /> Lưu
+            <Save size={14} /> {save.isPending ? "Đang lưu…" : "Lưu"}
           </button>
         </div>
-        <CodeMirror value={text} onChange={setText} extensions={[yaml()]} theme="dark"
+        <CodeMirror value={text} onChange={setText} editable={!save.isPending} readOnly={save.isPending}
+          extensions={YAML_EXTENSIONS} theme="dark"
           height="calc(100vh - 140px)" className="overflow-hidden rounded-md text-sm" />
       </div>
 
       <div className="space-y-3 overflow-auto">
-        {validate.data &&
-          (validate.data.valid ? (
+        {validation &&
+          (validation.valid ? (
             <div className="flex items-center gap-2 text-green-400">
-              <CheckCircle2 size={16} /> Hợp lệ — {validate.data.node_count} node,{" "}
-              {validate.data.network_count} network
+              <CheckCircle2 size={16} /> Hợp lệ — {validation.node_count} node,{" "}
+              {validation.network_count} network
             </div>
           ) : (
             <ul className="space-y-1 text-sm text-rose-300">
-              {validate.data.errors?.map((e) => (
+              {validation.errors?.map((e) => (
                 <li key={e} className="flex gap-2"><XCircle size={14} className="mt-0.5" /> {e}</li>
               ))}
             </ul>
           ))}
-        {validate.data?.warnings?.map((warning) => <p className="text-amber-300" key={warning}>{warning}</p>)}
-        <ApiErrorBox error={validate.error ?? preview.error ?? save.error} />
-        {preview.data && <TopologyGraph graph={preview.data} height={600} />}
+        {validation?.warnings?.map((warning) => <p className="text-amber-300" key={warning}>{warning}</p>)}
+        <ApiErrorBox error={save.error ?? (validate.variables === text ? validate.error : null) ??
+          (preview.variables === text ? preview.error : null)} />
+        {graph && <TopologyGraph graph={graph} height={600} />}
       </div>
     </div>
   );

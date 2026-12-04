@@ -215,6 +215,27 @@ class LinuxBridgeDriver(NetworkDriver):
             raise NetworkError(f"Không tìm thấy interface {ifname}")
         return idx
 
+    def _add_link(self, ipr, ifname: str, kind: str, sandbox_id: str | None, **attrs) -> int:
+        ipr.link("add", ifname=ifname, kind=kind, **attrs)
+        idx = self._require(ipr, ifname)
+        if sandbox_id:
+            # RTM_NEWLINK creation does not apply IFLA_IFALIAS. Set it by index only
+            # after the exclusive add succeeds, before the link is brought up or attached.
+            try:
+                ipr.link("set", index=idx, ifalias=_OWNER_PREFIX + sandbox_id)
+            except Exception:
+                self._rollback_new_link(ipr, idx)
+                raise
+        return idx
+
+    def _rollback_new_link(self, ipr, idx: int) -> None:
+        # The name may already refer to a replacement. Delete only the index we created.
+        try:
+            ipr.link("del", index=idx)
+        except self._nl_error as exc:
+            if exc.code != errno.ENODEV:
+                log.warning("Không xóa được interface %d khi rollback", idx, exc_info=True)
+
     def _ensure_firewall(self) -> None:
         if self.manage_firewall and not self._fw_ready:
             firewall.ensure_base_chain()
@@ -272,18 +293,16 @@ class LinuxBridgeDriver(NetworkDriver):
     def create_segment(
         self, bridge: str, *, subnet: str | None = None, sandbox_id: str | None = None
     ) -> None:
-        owner = {"ifalias": _OWNER_PREFIX + sandbox_id} if sandbox_id else {}
         self._ensure_firewall()
         with self._ipr_cls() as ipr:
             idx = self._lookup(ipr, bridge)
             if idx is None:
-                ipr.link("add", ifname=bridge, kind="bridge", **owner, **BRIDGE_ATTRS)
-                idx = self._require(ipr, bridge)
+                idx = self._add_link(ipr, bridge, "bridge", sandbox_id, **BRIDGE_ATTRS)
             else:
                 if not _owned_link(ipr.get_links(idx)[0], "bridge", sandbox_id):
                     raise NetworkError(f"Bridge {bridge} không thuộc sandbox này")
                 # Idempotent: bridge còn sót -> ép lại thuộc tính cho chắc.
-                ipr.link("set", index=idx, kind="bridge", **owner, **BRIDGE_ATTRS)
+                ipr.link("set", index=idx, kind="bridge", **BRIDGE_ATTRS)
             # KHÔNG gán IPv4 cho bridge, và tắt IPv6 TRƯỚC khi UP để không kịp sinh fe80.
             _disable_ipv6(bridge)
             ipr.link("set", index=idx, state="up")
@@ -342,10 +361,8 @@ class LinuxBridgeDriver(NetworkDriver):
             ):
                 raise NetworkError(f"Bridge {bridge} không thuộc sandbox này")
             # 2. Tạo cặp veth trên host netns.
-            owner = {"ifalias": _OWNER_PREFIX + sandbox_id} if sandbox_id else {}
-            ipr.link("add", ifname=host_ifname, kind="veth", peer=tmp_name, **owner)
+            h_idx = self._add_link(ipr, host_ifname, "veth", sandbox_id, peer=tmp_name)
             try:
-                h_idx = self._require(ipr, host_ifname)
                 p_idx = self._require(ipr, tmp_name)
                 _disable_ipv6(host_ifname)
                 # 3. Đầu host: gắn vào bridge (nếu có) rồi UP.
@@ -375,12 +392,7 @@ class LinuxBridgeDriver(NetworkDriver):
             except Exception:
                 # 6. Không để rác: xóa đầu host -> kernel tự xóa đầu peer (dù ở netns nào).
                 log.exception("attach %s thất bại -> dọn veth", host_ifname)
-                try:
-                    idx = self._lookup(ipr, host_ifname)
-                    if idx is not None:
-                        ipr.link("del", index=idx)
-                except Exception:  # noqa: BLE001 - đang xử lý lỗi gốc, chỉ log
-                    log.warning("Không xóa được %s khi rollback", host_ifname)
+                self._rollback_new_link(ipr, h_idx)
                 raise
 
     def _configure_in_netns(

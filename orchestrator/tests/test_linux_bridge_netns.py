@@ -8,6 +8,7 @@ container -> mở IPRoute -> đóng IPRoute -> LUÔN trả về netns gốc, k�
 from __future__ import annotations
 
 import errno
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -41,6 +42,39 @@ def test_linux_resource_ownership(name, kind, alias, expected):
     link = Link(IFLA_IFNAME=name, IFLA_LINKINFO=Link(IFLA_INFO_KIND=kind), IFLA_IFALIAS=alias)
     target_kind = "bridge" if name.startswith("cb") else "veth"
     assert linux_bridge._owned_link(link, target_kind, "abcdef12") is expected
+
+
+@pytest.mark.parametrize("kind", ["bridge", "veth"])
+def test_new_link_is_labelled_after_exclusive_creation(kind):
+    driver = LinuxBridgeDriver.__new__(LinuxBridgeDriver)
+    ipr = Mock()
+    ipr.link_lookup.return_value = [12]
+    name = "cbabcdef00" if kind == "bridge" else "cvabcdef010"
+    attrs = linux_bridge.BRIDGE_ATTRS if kind == "bridge" else {"peer": "tvabcdef010"}
+
+    assert driver._add_link(ipr, name, kind, "abcdef12", **attrs) == 12
+    assert ipr.mock_calls == [
+        call.link("add", ifname=name, kind=kind, **attrs),
+        call.link_lookup(ifname=name),
+        call.link("set", index=12, ifalias="cyberrange.sandbox=abcdef12"),
+    ]
+
+
+def test_ifalias_failure_rolls_back_by_index_but_name_collision_does_not():
+    driver = LinuxBridgeDriver.__new__(LinuxBridgeDriver)
+    ipr = Mock()
+    ipr.link_lookup.return_value = [12]
+    ipr.link.side_effect = [None, PermissionError("alias"), None]
+    with pytest.raises(PermissionError, match="alias"):
+        driver._add_link(ipr, "cbabcdef00", "bridge", "abcdef12")
+    assert ipr.link.call_args_list[-1] == call("del", index=12)
+    ipr.link_lookup.assert_called_once_with(ifname="cbabcdef00")
+
+    ipr.reset_mock()
+    ipr.link.side_effect = FileExistsError("taken")
+    with pytest.raises(FileExistsError, match="taken"):
+        driver._add_link(ipr, "cbabcdef00", "bridge", "abcdef99")
+    assert ipr.mock_calls == [call.link("add", ifname="cbabcdef00", kind="bridge")]
 
 
 @pytest.mark.parametrize(

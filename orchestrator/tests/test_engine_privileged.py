@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_colliding_short_id_cannot_remove_a_running_lab(legacy):
     from pyroute2 import IPRoute
 
+    from orchestrator import naming
     from orchestrator.engine import Orchestrator
     from orchestrator.exceptions import NetworkError
     from orchestrator.topology import load_topology
@@ -27,9 +28,17 @@ def test_colliding_short_id_cannot_remove_a_running_lab(legacy):
     orch = Orchestrator()
     try:
         state = orch.provision(sid, topo, base_dir=path.parent)
+        managed = orch.net.list_managed(sid)
+        expected_bridges = {network.bridge for network in state.networks.values()}
+        expected_veths = {
+            naming.veth_host_name(sid, i, j)
+            for i, node in enumerate(topo.nodes)
+            for j in range(len(node.interfaces))
+        }
+        assert set(managed["bridges"]) == expected_bridges
+        assert set(managed["veths"]) == expected_veths
         if legacy:
             # Simulate links created before UUID aliases, retaining the original Docker labels.
-            managed = orch.net.list_managed(sid)
             with IPRoute() as ipr:
                 for name in managed["bridges"] + managed["veths"]:
                     ipr.link("set", index=ipr.link_lookup(ifname=name)[0], ifalias="")
