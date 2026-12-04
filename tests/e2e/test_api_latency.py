@@ -17,6 +17,8 @@ import platform
 import statistics
 import time
 from collections import Counter
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -96,6 +98,25 @@ def _sample(client: httpx.Client, url: str, headers: dict[str, str]) -> tuple[in
     return status, (time.perf_counter() - started) * 1000.0, error
 
 
+def _samples(
+    client: httpx.Client,
+    base: str,
+    endpoints: list[str],
+    headers: dict[str, str],
+    samples: int,
+    concurrency: int,
+) -> Iterator[tuple[str, int, float, str]]:
+    def read(seq: int) -> tuple[str, int, float, str]:
+        ep = endpoints[seq % len(endpoints)]
+        return (ep, *_sample(client, f"{base}/api/v1{ep}", headers))
+
+    if concurrency == 1:
+        yield from map(read, range(samples))
+    else:
+        with ThreadPoolExecutor(max_workers=concurrency) as workers:
+            yield from workers.map(read, range(samples))
+
+
 def test_rest_api_latency() -> None:
     base = _parse_base(os.environ["CR_BASE"])
     user = os.environ["CR_USER"]
@@ -103,7 +124,18 @@ def test_rest_api_latency() -> None:
     samples = int(os.environ.get("CR_SAMPLES", DEFAULT_SAMPLES))
     warmup = int(os.environ.get("CR_WARMUP", DEFAULT_WARMUP))
     endpoints = _parse_endpoints(os.environ.get("CR_ENDPOINTS", DEFAULT_ENDPOINTS))
-    out_path = REPO_ROOT / os.environ.get("CR_CSV_OUT", DEFAULT_CSV_OUT)
+    concurrency = int(os.environ.get("CR_CONCURRENCY", "1"))
+    assert 1 <= concurrency <= 4, "CR_CONCURRENCY phải từ 1 đến 4"
+    default_out = DEFAULT_CSV_OUT
+    if concurrency > 1:
+        assert urlsplit(base).hostname in {
+            "localhost",
+            "127.0.0.1",
+            "::1",
+        }, "Phép đo đồng thời chỉ áp dụng cho gateway trên localhost"
+        assert concurrency <= samples <= 1000, "Cần từ CR_CONCURRENCY đến 1000 mẫu"
+        default_out = f"docs/report/data/api_latency_c{concurrency}.csv"
+    out_path = REPO_ROOT / os.environ.get("CR_CSV_OUT", default_out)
 
     assert endpoints, "CR_ENDPOINTS không được rỗng"
     assert samples >= len(endpoints), "CR_SAMPLES phải đủ ít nhất một mẫu cho mỗi endpoint"
@@ -114,7 +146,7 @@ def test_rest_api_latency() -> None:
     warmup_errors: dict[str, Counter[str]] = {ep: Counter() for ep in endpoints}
     error_counts: dict[str, Counter[str]] = {ep: Counter() for ep in endpoints}
 
-    with httpx.Client(timeout=10.0, follow_redirects=False) as client:
+    with httpx.Client(timeout=10.0, follow_redirects=False, trust_env=concurrency == 1) as client:
         login_resp = client.post(
             f"{base}/api/v1/auth/login",
             json={"username": user, "password": password},
@@ -128,9 +160,8 @@ def test_rest_api_latency() -> None:
                 if error:
                     warmup_errors[ep][error] += 1
 
-        for seq in range(samples):
-            ep = endpoints[seq % len(endpoints)]
-            status, latency_ms, error = _sample(client, f"{base}/api/v1{ep}", headers)
+        measured = _samples(client, base, endpoints, headers, samples, concurrency)
+        for seq, (ep, status, latency_ms, error) in enumerate(measured):
             rows.append((seq, ep, status, f"{latency_ms:.3f}", not error, error))
             if error:
                 error_counts[ep][error] += 1
@@ -140,12 +171,14 @@ def test_rest_api_latency() -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["seq", "endpoint", "status_code", "latency_ms", "ok", "error"])
-        writer.writerows(rows)
+        writer.writerow(
+            ["seq", "endpoint", "status_code", "latency_ms", "ok", "error", "concurrency"]
+        )
+        writer.writerows((*row, concurrency) for row in rows)
 
     print(
         f"\nEnv: {platform.platform()} | cpus={os.cpu_count()} | target={base}"
-        f" | samples={samples} | warmup_per_endpoint={warmup} | csv={out_path}"
+        f" | samples={samples} | warmup_per_endpoint={warmup} | concurrency={concurrency} | csv={out_path}"
     )
     for ep in endpoints:
         ok_vals = ok_latencies[ep]

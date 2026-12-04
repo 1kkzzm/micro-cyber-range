@@ -1526,7 +1526,10 @@ export interface components {
              * @default
              */
             full_name: string;
-            /** Password */
+            /**
+             * Password
+             * @description Tối đa 72 byte UTF-8
+             */
             password: string;
             /** @default student */
             role: components["schemas"]["UserRole"];

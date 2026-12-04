@@ -112,8 +112,8 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   const active = consoles.find((tab) => tab.node === consoleTabs.active)?.node ?? consoles[0]?.node;
 
   return (
-    <div className="grid h-full grid-cols-[minmax(0,1fr)_360px] gap-4">
-      <div className="flex min-h-0 flex-col gap-4">
+    <div className="grid grid-cols-1 gap-4 xl:h-full xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="flex min-h-0 min-w-0 flex-col gap-4">
         <ProvisionBanner provision={sync.provision} destroyed={sync.destroyed} />
         {topo.isError && <ApiErrorBox error={topo.error} />}
         {graph && (
@@ -124,7 +124,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
 
         {consoleAvailable && consoles.length > 0 && (
           <div className="card flex min-h-[360px] flex-col p-2">
-            <div className="flex gap-1 border-b border-slate-800 pb-1">
+            <div className="flex gap-1 overflow-x-auto border-b border-slate-800 pb-1">
               {consoles.map(({ node, kind }) => (
                 <div
                   key={node}
@@ -175,7 +175,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         )}
       </div>
 
-      <aside className="space-y-4 overflow-auto">
+      <aside className="min-w-0 space-y-4 xl:overflow-auto">
         {selectedNode ? (
           <NodePanel
             sandboxId={sandboxId}
@@ -235,11 +235,13 @@ function ChallengesCard({ sandboxId, challenges }: {
         <Flag size={16} /> Challenges
       </h3>
       <ApiErrorBox error={challenges.error} />
+      {challenges.isPending && <p role="status">Đang tải thử thách…</p>}
+      {challenges.data?.length === 0 && <p>Lab này chưa có thử thách.</p>}
       {challenges.data?.map((c) => (
         <div key={c.key} className="rounded-md border border-slate-800 p-2 text-sm">
           <div className="flex justify-between">
-            <span className={c.solved ? "text-green-400" : ""}>{c.title}</span>
-            <span className="text-cyan-300">{c.points}</span>
+            <span className={c.solved ? "text-green-400" : ""}>{c.title}{c.solved && " · Đã giải"}</span>
+            <span className="text-cyan-300">{c.points} điểm</span>
           </div>
           {c.description && <p className="mt-1">{c.description}</p>}
           {!c.solved && c.hints.length > 0 && (
@@ -254,24 +256,31 @@ function ChallengesCard({ sandboxId, challenges }: {
               const flag = flags[c.key]?.trim();
               if (flag && !submit.isPending) submit.mutate({ challenge_key: c.key, flag });
             }}>
-              <input className="input py-1 font-mono" aria-label={`Flag cho ${c.title}`} maxLength={128} placeholder="CR{...}" value={flags[c.key] ?? ""}
+              <input className="input min-w-0 py-1 font-mono" aria-label={`Flag cho ${c.title}`} maxLength={128} placeholder="CR{...}" value={flags[c.key] ?? ""}
                 onChange={(e) => setFlags({ ...flags, [c.key]: e.target.value })} />
               <button className="btn-primary" disabled={submit.isPending || !flags[c.key]?.trim()}>Nộp</button>
             </form>
           )}
-          {c.type === "check" && !c.solved && c.last_detail && (
-            <div className="mt-1 text-xs text-slate-500">{c.last_detail}</div>
+          {submit.variables?.challenge_key === c.key && (
+            <div role="status" className="mt-1 text-sm">
+              {submit.isPending && "Đang chấm flag…"}
+              {submit.data && (
+                <span className={submit.data.correct ? "text-green-400" : "text-rose-400"}>
+                  {submit.data.already_solved
+                    ? "Đã ghi điểm cho thử thách này."
+                    : submit.data.correct ? `Chính xác! +${submit.data.points_awarded} điểm.` : "Sai flag. Hãy thử lại."}
+                </span>
+              )}
+              <ApiErrorBox error={submit.error} />
+            </div>
+          )}
+          {c.type === "check" && !c.solved && (
+            <div className="mt-1 break-words text-sm text-slate-400">
+              {c.last_detail || (c.last_checked_at ? "Đã kiểm tra, chưa đạt." : "Chờ kết quả kiểm tra tự động.")}
+            </div>
           )}
         </div>
       ))}
-      {submit.data && (
-        <div role="status" className={submit.data.correct ? "text-green-400" : "text-rose-400"}>
-          {submit.data.already_solved
-            ? "Challenge này đã được cộng điểm."
-            : submit.data.correct ? `Chính xác! +${submit.data.points_awarded}` : "Sai flag"}
-        </div>
-      )}
-      <ApiErrorBox error={submit.error} />
     </div>
   );
 }

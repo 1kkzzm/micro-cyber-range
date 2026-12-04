@@ -260,6 +260,29 @@ def test_never_reuses_network_of_another_sandbox(drv):
         )
 
 
+def test_scoped_rollback_preserves_networks_and_endpoints(drv, client):
+    orch = Orchestrator(runtime=FakeDockerRuntime(client), network=drv)
+    topo = load_topology(THREE_NODE)
+    orch.provision(SID, topo, base_dir=THREE_NODE.parent)
+    first = client._nets["cbabcdef00"]
+    before = dict(first.endpoints)
+    other = "abcdef99-0000-0000-0000-000000000000"
+    with pytest.raises(NetworkError, match="đang thuộc sandbox"):
+        orch.provision(other, topo, base_dir=THREE_NODE.parent)
+    assert client._nets["cbabcdef00"] is first and first.endpoints == before
+    assert drv.list_managed(other)["bridges"] == []
+    assert len(drv.list_managed(SID)["bridges"]) == 2
+
+
+def test_unmanaged_network_cannot_be_adopted_or_removed(drv, client):
+    net = client.networks.create("cbabcdef00", ipam={"Config": [{"Subnet": "10.0.0.0/24"}]})
+    with pytest.raises(NetworkError):
+        drv.create_segment(net.name, subnet="10.0.0.0/24", sandbox_id=SID)
+    drv.create_segment(net.name, sandbox_id=SID)  # subnet deferred until attachment
+    drv.delete_segment(net.name, sandbox_id=SID)
+    assert client.networks.get(net.name) is net
+
+
 def test_overlapping_subnet_explains_parallel_sandbox_limit(drv):
     other = "11111111-0000-0000-0000-000000000000"
     drv.create_segment("cb11111100", subnet="10.0.1.0/24", sandbox_id=other)

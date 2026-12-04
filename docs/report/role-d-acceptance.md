@@ -14,7 +14,7 @@ The defensive code-review update was originally based on main snapshot `023ef529
 
 - D8/D10/D13: reject every negative process exit code (including negative signal return codes). Validate the entire stored check and hidden-check configuration before executing any probe. Malformed checks, invalid regular expressions, or checks with no positive success condition fail closed without preventing unrelated challenges from being graded. Existing explicit expected nonzero exit codes and per-sandbox award uniqueness remain unchanged.
 - Added pure regression tests and a backend worker regression test. No new attack payloads or offensive automation were added; the existing lab assets are unchanged.
-- D14: restored the original `data/scoreboard_latency.csv` from the previous supplied Role D archive. The PNG in both archives has identical SHA-256 `49ebff5a1bd49001c6b7eb4537741e6c151e7702007750c8666638f3ff8bea1b`. All 500 rows have HTTP status 200. Nearest-rank p50/p95/p99 are 9.198/12.938/17.005 ms; maximum 30.136 ms. This independently verifies the historical data, not a new live benchmark.
+- D14: the archived review reports 500 HTTP 200 responses. Its nearest-rank p50/p95/p99 were 9.198/12.938/17.005 ms, with a maximum of 30.136 ms. The [tracked chart](data/scoreboard_latency.png) has SHA-256 `49ebff5a1bd49001c6b7eb4537741e6c151e7702007750c8666638f3ff8bea1b`. Recomputing the figures requires the CSV from the original Role D archive.
 
 ## Verification from the archived code-review session
 
@@ -48,7 +48,7 @@ Use the existing requirements in `../02-project-plan.md`, `../instructions-role-
 | D11 | Challenge and scoreboard browser tests | Browser flag/scoreboard and reconnect flows passed in earlier Chromium UAT; fresh WS scoreboard through gateway remains |
 | D12 | Instructor and student UI authorization and realtime monitoring | Chromium displayed live IDS alert and score; attack/campaign event UAT remains |
 | D13 | Anti-sharing and selective defensive checks | Cross-sandbox flag audit and r3 firewall UAT passed through direct Docker Orchestrator; managed policy integration remains |
-| D14 | Fresh benchmark, UAT evidence and consolidated report | Historical CSV restored; remaining measurements pending |
+| D14 | Fresh benchmark, UAT evidence and consolidated report | Archived measurements and chart available; raw CSV absent from Git |
 | D15 | Existing campaign integration and defensive verification | Pending authorized lab acceptance |
 | D16 | Team-approved existing module integration and acceptance | Pending; no new payload implementation |
 

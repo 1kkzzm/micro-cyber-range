@@ -22,7 +22,7 @@ traffic/tấn công, IDS phát hiện và chấm điểm tự động.
 ## Bắt đầu nhanh
 
 ```bash
-git clone <repo-url> micro-cyber-range && cd micro-cyber-range
+git clone https://github.com/1kkzzm/micro-cyber-range.git micro-cyber-range && cd micro-cyber-range
 ./setup.sh                    # Ubuntu 22.04/24.04, Docker ≥ 24, Compose ≥ 2.20
 # → http://localhost:8080   (admin / mật khẩu in ra cuối setup)
 ```
@@ -68,22 +68,9 @@ Chi tiết: [docs/03-architecture.md](docs/03-architecture.md).
 └── Makefile
 ```
 
-## Trạng thái skeleton
+## Nghiệm thu
 
-Repo này là **khung khởi tạo**: kiến trúc, hợp đồng dữ liệu, cấu hình và phần hạ tầng chung đã
-có; logic nghiệp vụ chính được đánh dấu `TODO(<ROLE>) [Step N]` để nhóm hiện thực theo
-[kế hoạch](docs/02-project-plan.md).
-
-| Phần | Đã có (chạy được) | Nhóm hiện thực |
-|---|---|---|
-| Topology DSL | schema, parser, 6 rule validator, CLI `validate`, 3 topology mẫu | 4 rule nữa |
-| Orchestrator | naming, hardened container kwargs, interface driver, khung engine | driver Linux bridge, provision/teardown, IDS mirror, firewall |
-| Backend | config, JWT/RBAC, **Users CRUD**, validate/preview YAML, models + migration, state machine, flag HMAC, check `ping`, OpenAPI 44 operation | scenario/sandbox/scoring/attack services, Celery tasks, WS ticket, terminal proxy |
-| Frontend | routing theo role, login, layout, graph Cytoscape, terminal xterm, editor YAML (validate + preview chạy thật), Users page | nối dữ liệu thật, realtime, attack/alert UI, scoreboard WS |
-| Hạ tầng | Compose, Dockerfiles, `setup.sh`, iptables isolation, AppArmor, CI | seccomp profile, `seed.py` |
-| Test | 13 test orchestrator, 16 test backend (85% cov), 4 test frontend | lên ≥ 70% coverage khi thêm logic, e2e/benchmark |
-
-Việc của từng người: [issue theo nhãn `role:*`](https://github.com/1K-Keem/micro-cyber-range/issues) · trong code: `grep -rn "TODO(NET)" .` (thay `LAB`, `ACCESS`, `SEC`).
+[Đối chiếu 10 bước của đề](docs/report/spec-review.md) · [Chỉ số và môi trường đo](docs/09-testing-benchmarks.md) · [Hướng dẫn triển khai](docs/11-deployment.md).
 
 ## Nhóm
 

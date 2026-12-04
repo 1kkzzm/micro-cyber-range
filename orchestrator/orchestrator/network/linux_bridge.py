@@ -25,8 +25,9 @@ import hashlib
 import ipaddress
 import logging
 import os
+import re
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
 from .. import naming
@@ -40,6 +41,30 @@ log = logging.getLogger(__name__)
 #   - stp_state=0 + forward_delay=0: port chuyển sang forwarding NGAY, không chờ ~30s.
 #   - mcast_snooping=0: bridge flood multicast -> OSPF hello (224.0.0.5/6) tới được neighbor.
 BRIDGE_ATTRS = {"br_stp_state": 0, "br_forward_delay": 0, "br_mcast_snooping": 0}
+_OWNER_PREFIX = "cyberrange.sandbox="
+_LINK_NAMES = {
+    "bridge": re.compile(r"cb[0-9a-f]{8}"),
+    "veth": re.compile(r"cv[0-9a-f]{9}"),
+}
+
+
+def _owned_link(link, kind: str, sandbox_id: str | None) -> bool:
+    name = link.get_attr("IFLA_IFNAME")
+    info = link.get_attr("IFLA_LINKINFO")
+    if not info or info.get_attr("IFLA_INFO_KIND") != kind:
+        return False
+    alias = link.get_attr("IFLA_IFALIAS")
+    if alias:
+        return (
+            alias.startswith(_OWNER_PREFIX)
+            and (sandbox_id is None or alias == _OWNER_PREFIX + sandbox_id)
+            and name.startswith(
+                naming.BRIDGE_PREFIX if kind == "bridge" else naming.VETH_HOST_PREFIX
+            )
+        )
+    # A legacy name can be listed for administrative cleanup, but cannot identify a tenant.
+    return sandbox_id is None and bool(_LINK_NAMES[kind].fullmatch(name))
+
 
 # Cách đưa bản sao traffic sang IDS (ORCH_IDS_MIRROR, setup.sh ghi vào .env):
 #   - tc:   tc ingress + classifier + mirred trên veth của từng node (cần sch_ingress, act_mirred và
@@ -195,12 +220,43 @@ class LinuxBridgeDriver(NetworkDriver):
             firewall.ensure_base_chain()
             self._fw_ready = True
 
-    def _delete_if_exists(self, ifname: str) -> bool:
+    def adopt_legacy_links(self, sandbox_id: str, owner_ids: Callable[[], Iterable[str]]) -> None:
+        """Recover legacy ownership before removing or restarting the labelled containers."""
+        short = naming.short_id(sandbox_id)
+        with self._ipr_cls() as ipr:
+            candidates = [
+                link
+                for link in ipr.get_links()
+                if not link.get_attr("IFLA_IFALIAS")
+                and any(
+                    link.get_attr("IFLA_IFNAME").startswith(prefix + short)
+                    and _owned_link(link, kind, None)
+                    for kind, prefix in (
+                        ("bridge", naming.BRIDGE_PREFIX),
+                        ("veth", naming.VETH_HOST_PREFIX),
+                    )
+                )
+            ]
+            if not candidates:
+                return
+            # Include stopped containers. If zero or multiple UUIDs are present, leave
+            # these legacy resources for the global collector with the DB keep-list.
+            if {s for s in owner_ids() if naming.short_id(s) == short} != {sandbox_id}:
+                return
+            for link in candidates:
+                ipr.link("set", index=link["index"], ifalias=_OWNER_PREFIX + sandbox_id)
+
+    def _delete_if_exists(self, ifname: str, kind: str, sandbox_id: str | None) -> bool:
         """Xóa 1 link theo tên. Trả True nếu thực sự đã xóa. Idempotent."""
         with self._ipr_cls() as ipr:
             idx = self._lookup(ipr, ifname)
             if idx is None:
                 return False
+            links = ipr.get_links(idx)
+            if not links:
+                return False
+            if not _owned_link(links[0], kind, sandbox_id):
+                raise NetworkError(f"Interface {ifname} không thuộc sandbox này")
             try:
                 ipr.link("del", index=idx)
             except self._nl_error as exc:
@@ -216,16 +272,18 @@ class LinuxBridgeDriver(NetworkDriver):
     def create_segment(
         self, bridge: str, *, subnet: str | None = None, sandbox_id: str | None = None
     ) -> None:
-        # subnet/sandbox_id: không cần (bridge thuần L2, tên đã chứa sid) -> bỏ qua.
+        owner = {"ifalias": _OWNER_PREFIX + sandbox_id} if sandbox_id else {}
         self._ensure_firewall()
         with self._ipr_cls() as ipr:
             idx = self._lookup(ipr, bridge)
             if idx is None:
-                ipr.link("add", ifname=bridge, kind="bridge", **BRIDGE_ATTRS)
+                ipr.link("add", ifname=bridge, kind="bridge", **owner, **BRIDGE_ATTRS)
                 idx = self._require(ipr, bridge)
             else:
+                if not _owned_link(ipr.get_links(idx)[0], "bridge", sandbox_id):
+                    raise NetworkError(f"Bridge {bridge} không thuộc sandbox này")
                 # Idempotent: bridge còn sót -> ép lại thuộc tính cho chắc.
-                ipr.link("set", index=idx, kind="bridge", **BRIDGE_ATTRS)
+                ipr.link("set", index=idx, kind="bridge", **owner, **BRIDGE_ATTRS)
             # KHÔNG gán IPv4 cho bridge, và tắt IPv6 TRƯỚC khi UP để không kịp sinh fe80.
             _disable_ipv6(bridge)
             ipr.link("set", index=idx, state="up")
@@ -233,10 +291,10 @@ class LinuxBridgeDriver(NetworkDriver):
             firewall.allow_bridge(bridge)
         log.debug("Bridge %s ready", bridge)
 
-    def delete_segment(self, bridge: str) -> None:
+    def delete_segment(self, bridge: str, *, sandbox_id: str | None = None) -> None:
+        self._delete_if_exists(bridge, "bridge", sandbox_id)
         if self.manage_firewall:
             firewall.revoke_bridge(bridge)
-        self._delete_if_exists(bridge)
 
     # ------------------------------------------------------------------ #
     # veth
@@ -250,6 +308,7 @@ class LinuxBridgeDriver(NetworkDriver):
         container_ifname: str,
         ip_cidr: str | None,
         container: str | None = None,
+        sandbox_id: str | None = None,
     ) -> None:
         # `container` bỏ qua: driver này làm việc qua PID (/proc/<pid>/ns/net).
         # PID phải nhìn thấy được trong /proc của host này. Docker Desktop chạy
@@ -270,13 +329,21 @@ class LinuxBridgeDriver(NetworkDriver):
 
         # Nếu còn veth cũ cùng tên (vd: re-attach sau restart mà kernel chưa kịp dọn)
         # thì xóa trước để thao tác idempotent.
-        self._delete_if_exists(host_ifname)
-        self._delete_if_exists(tmp_name)
+        self._delete_if_exists(host_ifname, "veth", sandbox_id)
+        # Removing a veth also removes its peer. A remaining temporary name belongs
+        # to a different link: let the kernel reject the collision without deleting it.
 
         with self._ipr_cls() as ipr:
             br_idx = self._require(ipr, bridge) if bridge else None
+            if (
+                br_idx is not None
+                and sandbox_id
+                and not _owned_link(ipr.get_links(br_idx)[0], "bridge", sandbox_id)
+            ):
+                raise NetworkError(f"Bridge {bridge} không thuộc sandbox này")
             # 2. Tạo cặp veth trên host netns.
-            ipr.link("add", ifname=host_ifname, kind="veth", peer=tmp_name)
+            owner = {"ifalias": _OWNER_PREFIX + sandbox_id} if sandbox_id else {}
+            ipr.link("add", ifname=host_ifname, kind="veth", peer=tmp_name, **owner)
             try:
                 h_idx = self._require(ipr, host_ifname)
                 p_idx = self._require(ipr, tmp_name)
@@ -333,9 +400,9 @@ class LinuxBridgeDriver(NetworkDriver):
                 ns.addr("add", index=idx, address=str(iface.ip), prefixlen=iface.network.prefixlen)
             ns.link("set", index=idx, state="up")
 
-    def delete_link(self, host_ifname: str) -> None:
+    def delete_link(self, host_ifname: str, *, sandbox_id: str | None = None) -> None:
         # Xóa đầu host là đủ: veth luôn đi theo cặp, kernel xóa luôn đầu kia.
-        self._delete_if_exists(host_ifname)
+        self._delete_if_exists(host_ifname, "veth", sandbox_id)
 
     # ------------------------------------------------------------------ #
     # Routing
@@ -428,10 +495,14 @@ class LinuxBridgeDriver(NetworkDriver):
             tc(source, "filter", "add", *selector, *_TC_CLASSIFIERS[self._tc_classifier], *action)
 
     # ------------------------------------------------------------------ #
-    def list_managed(self) -> dict[str, list[str]]:
+    def list_managed(self, sandbox_id: str | None = None) -> dict[str, list[str]]:
         with self._ipr_cls() as ipr:
-            names = [link.get_attr("IFLA_IFNAME") for link in ipr.get_links()]
+            links = tuple(ipr.get_links())
         return {
-            "bridges": [n for n in names if n.startswith(naming.BRIDGE_PREFIX)],
-            "veths": [n for n in names if n.startswith(naming.VETH_HOST_PREFIX)],
+            key: [
+                link.get_attr("IFLA_IFNAME")
+                for link in links
+                if _owned_link(link, kind, sandbox_id)
+            ]
+            for key, kind in (("bridges", "bridge"), ("veths", "veth"))
         }

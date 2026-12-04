@@ -11,6 +11,7 @@ from sqlalchemy.exc import DataError
 
 from app.db.session import sync_session
 from app.models import IdsAlert
+from app.schemas.activity import IdsAlertOut
 from app.services.event_bus import publish_sync, sandbox_channel
 
 EVE = "/var/log/suricata/eve.json"
@@ -51,25 +52,23 @@ def ingest_node(container, sandbox_id, redis):
                 if row["event_type"] != "alert":
                     continue
                 alert = row["alert"]
-                values = dict(
+                values = IdsAlertOut(
+                    id=uuid.uuid5(
+                        sandbox_id, f"{container.id}:{inode}:{position}:{row['timestamp']}"
+                    ),
                     ts=datetime.fromisoformat(row["timestamp"]),
                     signature=alert["signature"][:255],
-                    signature_id=int(alert["signature_id"]),
-                    severity=int(alert["severity"]),
+                    signature_id=alert["signature_id"],
+                    severity=alert["severity"],
                     src_ip=row["src_ip"],
                     dest_ip=row["dest_ip"],
                     proto=row["proto"],
                     src_port=row.get("src_port"),
                     dest_port=row.get("dest_port"),
-                )
+                ).model_dump()
             except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
                 continue
-            event_id = uuid.uuid5(
-                sandbox_id, f"{container.id}:{inode}:{position}:{row['timestamp']}"
-            )
-            statement = insert(IdsAlert).values(
-                id=event_id, sandbox_id=sandbox_id, raw=row, **values
-            )
+            statement = insert(IdsAlert).values(sandbox_id=sandbox_id, raw=row, **values)
             try:
                 with db.begin_nested():
                     inserted = db.scalar(statement.on_conflict_do_nothing().returning(IdsAlert.id))

@@ -95,7 +95,15 @@ class FakeNet(NetworkDriver):
         self.bridges.add(bridge)
 
     def attach(
-        self, *, bridge, container_pid, host_ifname, container_ifname, ip_cidr, container=None
+        self,
+        *,
+        bridge,
+        container_pid,
+        host_ifname,
+        container_ifname,
+        ip_cidr,
+        container=None,
+        sandbox_id=None,
     ):
         assert len(host_ifname) <= 15
         if bridge is not None:
@@ -114,13 +122,13 @@ class FakeNet(NetworkDriver):
     def mirror_to(self, *, source_ifnames, target_ifname):
         raise AssertionError("mirror thuộc role D, không được gọi ở đây")
 
-    def delete_segment(self, bridge):
+    def delete_segment(self, bridge, *, sandbox_id=None):
         self.bridges.discard(bridge)
 
-    def delete_link(self, host_ifname):
+    def delete_link(self, host_ifname, *, sandbox_id=None):
         self.links.pop(host_ifname, None)
 
-    def list_managed(self):
+    def list_managed(self, sandbox_id=None):
         return {"bridges": sorted(self.bridges), "veths": sorted(self.links)}
 
 
@@ -258,7 +266,7 @@ def test_teardown_collects_errors():
     orch, rt, net = make()
     net.bridges.add("cbabcdef00")
 
-    def broken(_):
+    def broken(_, *, sandbox_id=None):
         raise OSError("EBUSY")
 
     net.delete_segment = broken

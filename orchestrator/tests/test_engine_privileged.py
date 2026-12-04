@@ -12,6 +12,41 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.privileged
+@pytest.mark.parametrize("legacy", [False, True])
+def test_colliding_short_id_cannot_remove_a_running_lab(legacy):
+    from pyroute2 import IPRoute
+
+    from orchestrator.engine import Orchestrator
+    from orchestrator.exceptions import NetworkError
+    from orchestrator.topology import load_topology
+
+    path = ROOT / "topologies/examples/3-node-ping.yaml"
+    topo = load_topology(path)
+    sid = str(uuid4())
+    other = sid[:6] + ("0" if sid[6] != "0" else "1") + sid[7:]
+    orch = Orchestrator()
+    try:
+        state = orch.provision(sid, topo, base_dir=path.parent)
+        if legacy:
+            # Simulate links created before UUID aliases, retaining the original Docker labels.
+            managed = orch.net.list_managed(sid)
+            with IPRoute() as ipr:
+                for name in managed["bridges"] + managed["veths"]:
+                    ipr.link("set", index=ipr.link_lookup(ifname=name)[0], ifalias="")
+            assert orch.net.list_managed(sid) == {"bridges": [], "veths": []}
+        with pytest.raises(NetworkError):
+            orch.provision(other, topo, base_dir=path.parent)
+        orch.teardown(other)
+        host = orch.runtime.get(state.nodes["h1"].container_id)
+        assert orch.runtime.exec(host, ["ping", "-c1", "-W2", "10.0.2.10"]).exit_code == 0
+    finally:
+        orch.teardown(sid)
+    with IPRoute() as ipr:
+        for network in state.networks.values():
+            assert not ipr.link_lookup(ifname=network.bridge)
+
+
+@pytest.mark.privileged
 def test_restart_preserves_connectivity_with_warm_arp():
     from orchestrator.engine import Orchestrator
     from orchestrator.topology import load_topology

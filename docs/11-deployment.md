@@ -15,7 +15,7 @@
 ## 2. Cài đặt 1 lệnh
 
 ```bash
-git clone <repo> micro-cyber-range && cd micro-cyber-range
+git clone https://github.com/1kkzzm/micro-cyber-range.git micro-cyber-range && cd micro-cyber-range
 ./setup.sh
 ```
 
@@ -26,12 +26,12 @@ git clone <repo> micro-cyber-range && cd micro-cyber-range
 2. `sudo deploy/security/host-isolation.sh`: nạp kernel module, tạo chain `CR-FORWARD`; cài AppArmor
    profile vào `/etc/apparmor.d/` và nạp (tự nạp lại sau reboot).
 3. Sinh `.env` với secret ngẫu nhiên (`openssl rand -hex 32`) + mật khẩu admin.
-4. Build 8 image node, **từng image một** (timeout `CR_BUILD_TIMEOUT`=900 s, thử lại 1 lần). Image
+4. Build 9 image node, **từng image một** (timeout `CR_BUILD_TIMEOUT`=900 s, thử lại 1 lần). Image
    lỗi chỉ bị cảnh báo (log ở `/tmp/cr-build-<image>.log`), không chặn nền tảng khởi động.
 5. Pull/build image service.
-6. `docker compose up -d` (container `api` tự chạy `alembic upgrade head`), chờ `/api/v1/health`
+6. `docker compose up -d` (container `api` tự chạy `alembic upgrade head`), chờ cơ sở dữ liệu, Redis và Docker sẵn sàng qua `/api/v1/health/ready`
    tối đa 180 s (lỗi → in `compose ps` + log api/web rồi dừng), thử đăng nhập admin.
-7. Seed dữ liệu mẫu (`scripts/seed.py`).
+7. Tạo dữ liệu mẫu khi chạy `CR_SEED_DEMO=1 ./setup.sh`.
 8. In URL + tài khoản admin.
 
 Tùy chọn: `--no-build` (đã build), `--dev` (kèm `docker-compose.dev.yml`), `--no-install` (không tự

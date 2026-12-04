@@ -19,6 +19,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
@@ -63,7 +64,11 @@ def _cookie_options(request: Request) -> dict:
 
 async def _authenticate(db: DbSession, request: Request, username: str, password: str) -> User:
     user = await db.scalar(select(User).where(User.username == username))
-    ok = user is not None and user.is_active and verify_password(password, user.password_hash)
+    ok = (
+        user is not None
+        and user.is_active
+        and await run_in_threadpool(verify_password, password, user.password_hash)
+    )
     detail = {"username": username[:50], "ip": _client_ip(request)}
     if not ok:
         audit.record(

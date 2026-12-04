@@ -19,11 +19,11 @@ import logging
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import naming
 from .exceptions import ProvisionError, TeardownError
-from .network import NetworkDriver, driver_name_from_env, firewall, get_driver
+from .network import LinuxBridgeDriver, NetworkDriver, driver_name_from_env, firewall, get_driver
 from .network.docker_net import DockerNetworkDriver
 from .runtime import DockerRuntime
 from .state import NetworkState, NodeState, SandboxState
@@ -102,6 +102,17 @@ class Orchestrator:
         on_event({"type": "provision.done", "seconds": state.provision_seconds})
         return state
 
+    def _adopt_legacy_network(self, sandbox_id: str) -> None:
+        if isinstance(self.net, LinuxBridgeDriver):
+            self.net.adopt_legacy_links(
+                sandbox_id,
+                lambda: (
+                    c.labels[naming.LABEL_SANDBOX]
+                    for c in self.runtime.list_managed()
+                    if c.labels.get(naming.LABEL_SANDBOX)
+                ),
+            )
+
     def teardown(self, sandbox_id: str, state: SandboxState | None = None) -> None:
         """Xóa container -> veth -> bridge. Không được để lại tài nguyên mồ côi.
 
@@ -113,6 +124,7 @@ class Orchestrator:
         # 1. Container trước: container chết -> netns biến mất -> kernel tự xóa veth peer
         #    (và đầu host của cặp veth đó).
         try:
+            self._adopt_legacy_network(sandbox_id)
             removed = self.runtime.remove_sandbox_containers(sandbox_id)
             log.debug("Đã xóa container: %s", removed)
         except Exception as exc:  # noqa: BLE001 - gom lỗi, vẫn dọn tiếp phần mạng
@@ -121,7 +133,7 @@ class Orchestrator:
         # 2. Mạng: theo prefix sid (cv<sid>*, cb<sid>*), không tin vào `state`.
         sid = naming.short_id(sandbox_id)
         try:
-            managed = self.net.list_managed()
+            managed = self.net.list_managed(sandbox_id)
         except Exception as exc:  # noqa: BLE001
             errors.append(f"list_managed: {exc}")
             managed = {"veths": [], "bridges": []}
@@ -130,14 +142,14 @@ class Orchestrator:
         for veth in managed["veths"]:
             if veth.startswith(f"{naming.VETH_HOST_PREFIX}{sid}"):
                 try:
-                    self.net.delete_link(veth)
+                    self.net.delete_link(veth, sandbox_id=sandbox_id)
                 except Exception as exc:  # noqa: BLE001
                     errors.append(f"veth {veth}: {exc}")
         # bridge cuối cùng (delete_segment cũng gỡ rule firewall của bridge)
         for br in managed["bridges"]:
             if br.startswith(f"{naming.BRIDGE_PREFIX}{sid}"):
                 try:
-                    self.net.delete_segment(br)
+                    self.net.delete_segment(br, sandbox_id=sandbox_id)
                 except Exception as exc:  # noqa: BLE001
                     errors.append(f"bridge {br}: {exc}")
 
@@ -162,6 +174,7 @@ class Orchestrator:
         container = self.runtime.get(current.container_id)
         if container.labels.get(naming.LABEL_SANDBOX) != sandbox_id:
             raise ProvisionError("Container ownership does not match sandbox")
+        self._adopt_legacy_network(sandbox_id)
         container.reload()
         running = bool(container.attrs["State"].get("Running"))
         if action in {"stop", "restart"} and running:
@@ -176,8 +189,6 @@ class Orchestrator:
         try:
             current.pid = self.runtime.wait_pid(container)
             if not isinstance(self.net, DockerNetworkDriver):
-                for host_if in current.interfaces.values():
-                    self.net.delete_link(host_if)
                 current.interfaces = self._wire_node(sandbox_id, position, spec, state)
             self._apply_node_routes(spec, current)
             current.status = "running"
@@ -303,6 +314,7 @@ class Orchestrator:
                 # cấu hình BÊN TRONG guest (images/vm/entrypoint.sh, qua CR_VM_NET).
                 ip_cidr=None if node.kind == NodeKind.VM else iface.ip,
                 container=ns.container_id,
+                sandbox_id=sid,
             )
             wired[iface.name] = host_if
         return wired
@@ -348,7 +360,7 @@ class Orchestrator:
         root = base_dir.resolve()
 
         def write(node: str, dst: str, data: bytes, mode: int) -> None:
-            path = Path(dst)
+            path = PurePosixPath(dst)
             if not path.is_absolute() or ".." in path.parts or not path.name:
                 raise ProvisionError(f"Đường dẫn đích không hợp lệ: {dst}")
             container = self.runtime.get(state.nodes[node].container_id)

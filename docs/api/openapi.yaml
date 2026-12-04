@@ -2997,13 +2997,15 @@ components:
           title: Email
         full_name:
           type: string
+          maxLength: 120
           title: Full Name
           default: ''
         password:
           type: string
-          maxLength: 128
+          maxLength: 72
           minLength: 8
           title: Password
+          description: Tối đa 72 byte UTF-8
         role:
           $ref: '#/components/schemas/UserRole'
           default: student
@@ -3065,13 +3067,15 @@ components:
         full_name:
           anyOf:
           - type: string
+            maxLength: 120
           - type: 'null'
           title: Full Name
         password:
           anyOf:
           - type: string
-            maxLength: 128
+            maxLength: 72
             minLength: 8
+            description: Tối đa 72 byte UTF-8
           - type: 'null'
           title: Password
         role:

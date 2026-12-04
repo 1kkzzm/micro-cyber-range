@@ -15,7 +15,7 @@
 | Phân trang | `?limit=&offset=` → `{items, total, limit, offset}` |
 | Tác vụ dài | trả **202** + `{job_id}` hoặc resource ở trạng thái trung gian; tiến độ qua WS |
 | Lỗi | `{"detail": "..."}` hoặc `{"detail": [...]}`; 401 chưa đăng nhập, 403 sai role, 404, 409 xung đột trạng thái/trùng, 422 validate, 429 quota/rate-limit, **501 = endpoint còn TODO** |
-| Phiên bản OpenAPI | FastAPI sinh **3.1.0** (superset của 3.0, nullable dạng `anyOf: [.., null]`). Nếu GV bắt buộc 3.0, convert bằng `npx @apiture/openapi-down-convert` |
+| Phiên bản OpenAPI | Swagger và client dùng **3.1.0**. [Bản **3.0.3** cho Step 1](api/openapi-3.0.yaml) được sinh từ cùng hợp đồng. CI kiểm tra định dạng và độ đồng bộ. |
 
 ## 2. RBAC
 

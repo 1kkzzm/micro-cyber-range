@@ -10,6 +10,7 @@ import asyncio
 import socket
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -19,7 +20,15 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.db.session import AsyncSessionLocal
 from app.main import app
-from app.models import AuditLog, Sandbox, SandboxNode, SandboxStatus, Scenario, UserRole
+from app.models import (
+    AuditLog,
+    LabOperation,
+    Sandbox,
+    SandboxNode,
+    SandboxStatus,
+    Scenario,
+    UserRole,
+)
 from app.services import terminal_proxy, ws_ticket
 from app.services.terminal_proxy import WRAPPER, parse_resize, resolve_console
 from orchestrator.exceptions import TopologyValidationError
@@ -648,7 +657,22 @@ async def test_non_running_sandbox_blocks_new_terminal(lab, fake_docker, status)
     assert _close_code(await _url(lab, "h1")) == 4409
     assert fake_docker.calls == []
     assert await _audit_count() == 0
-    assert fake_docker.calls == []
+
+
+@pytest.mark.parametrize("state", ["expired", "reset_queued", "node_stop_queued"])
+async def test_terminal_rechecks_lease_and_pending_operations(lab, fake_docker, state):
+    async with AsyncSessionLocal() as db:
+        sandbox = await db.get(Sandbox, lab.sandbox.id)
+        if state == "expired":
+            sandbox.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        else:
+            node = "h1" if state == "node_stop_queued" else None
+            db.add(
+                LabOperation(sandbox_id=sandbox.id, action="stop" if node else "reset", node=node)
+            )
+        await db.commit()
+    assert _close_code(await _url(lab)) == 4409
+    assert not fake_docker.calls
     assert await _audit_count() == 0
 
 

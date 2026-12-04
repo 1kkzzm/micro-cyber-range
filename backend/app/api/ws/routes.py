@@ -192,7 +192,7 @@ async def node_terminal(
     async with AsyncSessionLocal() as db:
         row = (
             await db.execute(
-                select(SandboxNode, Scenario.topology_yaml, Sandbox.status)
+                select(SandboxNode, Scenario.topology_yaml, Sandbox.status, Sandbox.expires_at)
                 .join(Sandbox, SandboxNode.sandbox_id == Sandbox.id)
                 .join(Scenario, Sandbox.scenario_id == Scenario.id)
                 .where(SandboxNode.sandbox_id == sandbox_id, SandboxNode.name == node)
@@ -201,11 +201,16 @@ async def node_terminal(
         if row is None:
             await ws.close(code=WS_NOT_FOUND)
             return
-        target, topology_yaml, sandbox_status = row
+        target, topology_yaml, sandbox_status, expires_at = row
         if user.role == UserRole.STUDENT and not target.student_access:
             await ws.close(code=WS_FORBIDDEN)
             return
-        if sandbox_status != SandboxStatus.RUNNING:
+        pending = await db.scalar(lab_operations.pending_for(sandbox_id))
+        if (
+            sandbox_status != SandboxStatus.RUNNING
+            or lab_operations.is_expired(expires_at)
+            or (pending is not None and pending.node in (None, node))
+        ):
             await ws.close(code=WS_NOT_RUNNING)
             return
         try:

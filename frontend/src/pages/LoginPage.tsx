@@ -40,21 +40,29 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex h-screen items-center justify-center">
-      <form onSubmit={submit} className="card w-80 space-y-4">
+    <div className="flex min-h-dvh items-center justify-center p-4">
+      <form onSubmit={submit} className="card w-full max-w-sm space-y-4">
         <div className="flex items-center gap-2 text-lg font-semibold text-cyan-400">
           <Network /> Micro Cyber Range
         </div>
+        <label className="block text-sm" htmlFor="login-user">Tên đăng nhập</label>
         <input
+          id="login-user"
+          name="username"
+          autoComplete="username"
+          required
           className="input"
-          placeholder="Username"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           autoFocus
         />
+        <label className="block text-sm" htmlFor="login-password">Mật khẩu</label>
         <input
+          id="login-password"
+          name="password"
+          autoComplete="current-password"
+          required
           className="input"
-          placeholder="Password"
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

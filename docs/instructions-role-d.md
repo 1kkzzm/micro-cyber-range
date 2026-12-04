@@ -483,11 +483,8 @@ Script tạo flag tổng hợp riêng cho sandbox thử và tự teardown. Khôn
   sửa đổi từ nhận xét ngoài.
 - **Kiểm thử / số liệu đã có.** Scoreboard qua nginx (500 GET, 1 client):
   p50 9,20 ms, p95 12,94 ms, p99 17,01 ms, tối đa 30,14 ms
-  (`data/scoreboard_latency.csv`, `.png`). CSV đã tính lại độc lập 30/11:
-  500 dòng, toàn HTTP 200, p50 9,198 / p95 12,938 / p99 17,005 / max 30,136 ms
-  — khớp số trong tài liệu; SHA-256 PNG khớp `role-d-acceptance.md`.
-  (CSV đã có sẵn trong repo, giống hệt byte với bản "khôi phục" trong ZIP
-  review 2.) Số liệu A/C bàn giao: dựng mạng
+  theo bản bàn giao ngày 30/11. [Biểu đồ](report/data/scoreboard_latency.png)
+  được lưu trong Git; tệp CSV 500 mẫu thuộc bản bàn giao riêng. Số liệu A/C bàn giao: dựng mạng
   0,35 s (nền tảng tắt) / 0,83 s (trong worker có hardening); RAM 491 ± 8 MB
   (5 node idle + 6 service); terminal p95 ~5–7 ms; event WS p95 ~3–5 ms;
   REST p95 thấp nhất 13,23 ms (`/auth/me`), cao nhất 34,46 ms

@@ -33,6 +33,7 @@ fmt: ## Tự format code
 
 test: ## Unit test (không cần root/Docker)
 	cd backend && uv run pytest
+	uv run --package cyberrange-backend pytest tests/unit
 	uv run --package cyberrange-orchestrator pytest orchestrator/tests
 	cd frontend && npm test -- --run
 
@@ -46,8 +47,7 @@ migration: ## Tạo migration mới: make migration m="mo ta"
 	cd backend && uv run alembic revision --autogenerate -m "$(m)"
 
 bench: ## Benchmark provisioning time + RAM (cần stack đang chạy)
-	uv run python scripts/bench_provision.py --topology topologies/scenario-01-waf-sqli/topology.yaml --runs 5
-	./scripts/bench_resources.sh
+	uv run python scripts/bench_provision.py --topology topologies/scenario-01-waf-sqli/topology.yaml --runs 5 --measure-idle
 
 isolation: ## Kiểm thử isolation 2 sandbox (cần sudo)
 	sudo ./scripts/test_isolation.sh

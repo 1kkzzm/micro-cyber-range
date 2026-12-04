@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'audit/**']
   pull_request:
 
 concurrency:
@@ -13,6 +13,13 @@ jobs:
   backend:
     name: Backend + Orchestrator
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-test-only
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 2s --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -24,9 +31,16 @@ jobs:
           uv run ruff format --check backend orchestrator scripts
       - name: Test orchestrator (unit)
         run: uv run --package cyberrange-orchestrator pytest orchestrator/tests -q
+      - name: Test shared regressions
+        run: uv run --package cyberrange-backend pytest tests/unit -q
       - name: Test backend (coverage)
         working-directory: backend
         run: uv run pytest -q
+      - name: Concurrent scoring on PostgreSQL
+        working-directory: backend
+        env:
+          CR_DATABASE_URL: postgresql+psycopg://postgres:ci-test-only@127.0.0.1:5432/postgres
+        run: uv run pytest --no-cov tests/test_scoring_concurrency.py -q
       - name: OpenAPI spec đồng bộ với code
         run: |
           uv run python scripts/export_openapi.py
@@ -58,6 +72,8 @@ jobs:
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --all-packages --frozen
       - name: Compose config hợp lệ
         run: |
           cp .env.example .env
@@ -71,3 +87,36 @@ jobs:
         run: |
           ./images/build-all.sh ids
           docker run --rm --entrypoint suricata cyberrange/ids:latest -T -c /etc/suricata/suricata.yaml
+      - name: Linux bridge lifecycle and passive sensor checks
+        run: |
+          sudo bash deploy/security/host-isolation.sh
+          sudo "$PWD/.venv/bin/python" -m pytest orchestrator/tests/test_engine_privileged.py -m privileged -q
+      - name: Measure four concurrent readers via Nginx
+        env:
+          CR_BASE: http://127.0.0.1:8080
+          CR_USER: admin
+          CR_CONCURRENCY: 4
+          CR_SAMPLES: 500
+          CR_ENDPOINTS: /health,/health/ready,/auth/me,/users,/scenarios
+          CR_CSV_OUT: docs/report/data/api_latency_c4.csv
+          CR_HTTP_PORT: 127.0.0.1:8080
+        run: |
+          export CR_PASS="$(openssl rand -hex 24)"
+          export CR_BOOTSTRAP_ADMIN_PASSWORD="$CR_PASS"
+          export CR_JWT_SECRET="$(openssl rand -hex 32)"
+          export CR_FLAG_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$CR_PASS"
+          docker compose up -d postgres redis docker-proxy api web worker
+          curl --fail --silent --show-error --retry 45 --retry-delay 2 --retry-all-errors "$CR_BASE/api/v1/health/ready"
+          uv run --package cyberrange-backend pytest tests/e2e/test_api_latency.py -qs
+      - name: Measure five idle nodes on the Ubuntu runner
+        run: |
+          sudo "$PWD/.venv/bin/python" scripts/bench_provision.py --topology tests/e2e/fixtures/idle-five.yaml --runs 3 --measure-idle
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ubuntu-benchmarks
+          path: |
+            docs/report/data/api_latency_c4.csv
+            docs/report/data/provision_times.csv
+            docs/report/data/resources_*.csv

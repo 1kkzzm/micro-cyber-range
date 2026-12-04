@@ -54,8 +54,7 @@ Không có cách làm rootless tương đương. Vì vậy:
 - **Chỉ duy nhất** worker có đặc quyền; nó **không mở cổng mạng nào** (chỉ kéo job từ Redis).
 - Input của worker là ID (sandbox, attack run) — dữ liệu thật đọc từ DB đã được API validate.
 - Mọi tên tài nguyên kernel sinh từ `naming.py` (regex-safe), không lấy chuỗi tự do từ người dùng.
-- Ghi trong báo cáo như một **trade-off có ý thức** (đúng tinh thần "non-root Docker execution":
-  API + mọi node sandbox đều non-root/giảm quyền).
+- API chạy dưới UID 10001. Worker chạy bằng root trên host namespace. Thiết bị được giới hạn capability và áp dụng profile theo loại; các giới hạn này không chứng minh Docker daemon chạy rootless.
 
 ## 4. Hardening container node (mặc định trong `DockerRuntime.build_create_kwargs`)
 

@@ -30,7 +30,7 @@ line coverage của `app`, trừ `app/workers/*`. Lấy `coverage.xml` từ arti
 | # | Chỉ số (spec 3.9) | Ngưỡng 100% | Công cụ | Phương pháp | File kết quả |
 |---|---|---|---|---|---|
 | 1 | Provisioning 5 node | < 15 s | `scripts/bench_provision.py` | 5 lần, scenario-01 (5 node), image đã có sẵn, lấy mean/max; ghi thời gian từng bước (networks/nodes/interfaces). `--network-only` đo riêng lõi mạng khi phần nội dung chưa xong; `--image N=IMG` thay tạm image (ghi vào CSV); `--keep-last` giữ sandbox cho phép đo RAM | `docs/report/data/provision_times.csv` |
-| 2 | RAM idle 5 node | < 2.5 GB | `scripts/bench_resources.sh --runs 3 --idle 60 --gap 20` | 1 sandbox RUNNING, idle 60 s, `docker stats` tổng sandbox + platform, 3 lần → mean ± sd | `resources_*.csv` |
+| 2 | RAM idle 5 node | < 2.5 GB | `scripts/bench_resources.sh --runs 3 --idle 60 --gap 20` | 1 sandbox RUNNING, idle 60 s, lấy RAM toàn máy Linux (MemTotal − MemAvailable) để so với 2,5 GB. Docker cung cấp số MiB theo từng container; đo 3 lần, kiểm đủ 5 node cùng một sandbox và các dịch vụ nền | `resources_*.csv` |
 | 2b | Giới hạn cgroup có hiệu lực | memory/cpu/pids = DSL | `scripts/test_resource_limits.sh` | đối chiếu `memory.max`, `memory.swap.max=0`, `cpu.max`, `pids.max` với DSL; fork bomb, ăn RAM, ăn CPU trong 1 node → chỉ node đó bị giới hạn | `cgroup_limits_*.csv` + log |
 | 3 | Isolation | 0% leak | `scripts/test_isolation.sh` (`make isolation`) | 2 sandbox cùng topology (trùng IP); từ A: ARP, broadcast, nmap, ping/TCP tới host/Docker/Internet; tcpdump mọi port của B → đếm frame có MAC nguồn của A (phải 0) + 2 kiểm soát dương (B bắt được traffic của chính B; A thực sự đã phát traffic) | `docs/report/data/isolation/` (log, pcap, txt — không commit) |
 | 4a | Terminal latency | < 100 ms | `tests/e2e/test_latency.py` | 200 lần gửi 1 ký tự, đo echo round-trip, báo p50/p95/p99 | `terminal_latency.csv` |
@@ -39,6 +39,8 @@ line coverage của `app`, trừ `app/workers/*`. Lấy `coverage.xml` từ arti
 | 5b | OpenAPI | có, sạch | `make openapi` | CI kiểm tra đồng bộ | `docs/api/` |
 | — | API latency | < 200 ms | `tests/e2e/test_api_latency.py` | 500 GET qua gateway mỗi lượt, warm-up riêng, p95 theo endpoint | `api_latency*.csv` |
 | — | Teardown sạch | 0 mồ côi | `ip -o link \| grep -cE ' c[bv][0-9a-f]{6}'` | sau mỗi lần bench | log |
+
+Chạy phép đo RAM ngay trên máy Ubuntu vận hành Docker Engine. CSV mới giữ cột `mem_mb` (MiB theo container) và ghi RAM toàn máy bằng KiB trong `host_used_kib` cho từng lượt. Các lượt lịch sử bên dưới chỉ đo container nên chưa xác nhận ngưỡng RAM toàn máy của Step 9.
 
 ### 2.1 Kết quả đã đo (chỉ số 1, 2, 2b)
 
@@ -50,7 +52,7 @@ tạm bằng `cyberrange/server` (`--image waf=cyberrange/server:latest`) vì ta
 | 1 | scenario-01 `--network-only`, 5 lần, nền tảng chưa chạy | mean 0.35 s, max 0.37 s | < 15 s ✅ |
 | 1 | như trên, chạy trong container worker khi cả nền tảng đang chạy, có hardening node (seccomp + AppArmor) | mean 0.83 s ± 0.13, max 0.95 s | < 15 s ✅ |
 | 1 | **full** (copy file/flag, `exec`, IDS mirror), image `waf` thật, 5 lần, 30/11/2026 | scenario-01 (5 node): mean 5.83 s ± 0.74, max 6.71 s · scenario-02-ospf-ids (7 node): 2.57 s ± 0.14, max 2.74 s · scenario-02-routing-monitor (6 node): 0.84 s, max 1.07 s | < 15 s ✅ |
-| 2 | 1 sandbox 5 node idle 60 s + 6 service nền tảng, 3 lần cách 20 s | tổng 491 MB ± 8 (sandbox 45.7 MB, nền tảng ≈ 445 MB, riêng worker 324 MB) | < 2560 MB ✅ |
+| 2 | 1 sandbox 5 node idle 60 s + 6 service nền tảng, 3 lần cách 20 s | tổng 491 MB ± 8 (sandbox 45.7 MB, nền tảng ≈ 445 MB, riêng worker 324 MB) | RAM container |
 | 2b | `test_resource_limits.sh` | PASS: fork bomb dừng ở `pids.max=128`, OOM-kill đúng 64 MiB (`CONSTRAINT_MEMCG`), CPU ≈ 0.25 | = DSL ✅ |
 | VM | `test_vm_node.sh` (`vm-node.yaml`, `vm.memory=128m`) | guest trả lời ping sau 4.2 s (KVM) / 18.6 s (TCG); RAM container 157 / 194 MiB; ping 2 chiều PASS | ≤ 512m/VM ✅ |
 
@@ -60,7 +62,7 @@ kernel 7.0.0-1017-oracle, Docker 29.10.0, nền tảng đang chạy đủ 6 serv
 | # | Điều kiện | Kết quả | Ngưỡng |
 |---|---|---|---|
 | 1 | scenario-01 **full**, 1 lần (`bench_provision.py --keep-last`) | 6.83 s | < 15 s ✅ |
-| 2 | 1 sandbox 5 node idle 60 s + 6 service nền tảng, 3 lần cách 20 s | tổng **619.2 MB ± 0.5** (sandbox ≈ 102 MB, nền tảng ≈ 517 MB) | < 2560 MB ✅ |
+| 2 | 1 sandbox 5 node idle 60 s + 6 service nền tảng, 3 lần cách 20 s | tổng **619.2 MB ± 0.5** (sandbox ≈ 102 MB, nền tảng ≈ 517 MB) | RAM container |
 | 2b | `test_resource_limits.sh` | PASS (pids.max, OOM trong node, cpu.max) | = DSL ✅ |
 | 3 | `test_isolation.sh` (2 sandbox trùng IP) | PASS: **0 frame** từ A trên 6 port của B (114 frame của B); A phát 3135 frame (1036 broadcast) | 0% leak ✅ |
 | — | `test_hardening.sh` | PASS (33 kiểm tra) | ✅ |

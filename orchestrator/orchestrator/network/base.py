@@ -3,9 +3,8 @@
 Engine chỉ gọi các method dưới đây, không biết chi tiết kernel. Nhờ vậy có thể
 thay Linux bridge bằng Open vSwitch (OVS) mà không đụng engine.
 
-Engine luôn truyền thêm vài tham số keyword "gợi ý" (`subnet`, `sandbox_id`, `container`):
-driver nào không cần thì bỏ qua (LinuxBridgeDriver làm việc qua PID/netns nên không dùng),
-driver không có quyền netns (DockerNetworkDriver) thì dựa vào chúng.
+`sandbox_id` phân biệt chủ sở hữu khi tên tài nguyên bị giới hạn độ dài.
+Driver Linux cấu hình mạng qua PID/netns; driver Docker dùng IPAM và ID container.
 """
 
 from __future__ import annotations
@@ -20,8 +19,7 @@ class NetworkDriver(ABC):
     ) -> None:
         """Tạo một L2 segment cô lập (bridge KHÔNG có IP trên host).
 
-        `subnet` (CIDR của network trong YAML, có thể None) và `sandbox_id` (UUID đầy đủ)
-        chỉ là gợi ý cho driver cần chúng (Docker: IPAM subnet + label)."""
+        `subnet` là CIDR tùy chọn của segment. `sandbox_id` dùng để đánh dấu chủ sở hữu."""
 
     @abstractmethod
     def attach(
@@ -33,6 +31,7 @@ class NetworkDriver(ABC):
         container_ifname: str,
         ip_cidr: str | None,
         container: str | None = None,
+        sandbox_id: str | None = None,
     ) -> None:
         """Tạo veth pair, gắn đầu host vào bridge, đẩy đầu kia vào netns container,
         đổi tên thành `container_ifname`, gán IP (nếu có) và bật UP.
@@ -57,15 +56,15 @@ class NetworkDriver(ABC):
         module đó thì dùng chế độ hub (xem `linux_bridge.IDS_MIRROR_MODES`)."""
 
     @abstractmethod
-    def delete_segment(self, bridge: str) -> None:
+    def delete_segment(self, bridge: str, *, sandbox_id: str | None = None) -> None:
         """Xóa bridge. Idempotent: không lỗi nếu không tồn tại."""
 
     @abstractmethod
-    def delete_link(self, host_ifname: str) -> None:
+    def delete_link(self, host_ifname: str, *, sandbox_id: str | None = None) -> None:
         """Xóa veth (xóa 1 đầu là kernel tự xóa đầu kia). Idempotent."""
 
     @abstractmethod
-    def list_managed(self) -> dict[str, list[str]]:
-        """Trả về {'bridges': [...], 'veths': [...]} có prefix cb/cv — dùng cho cleanup.
+    def list_managed(self, sandbox_id: str | None = None) -> dict[str, list[str]]:
+        """Liệt kê tài nguyên được quản lý, lọc theo chủ sở hữu nếu có sandbox_id.
 
         Driver Docker: 'bridges' là tên Docker network cb*, 'veths' luôn rỗng."""

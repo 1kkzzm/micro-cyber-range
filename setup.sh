@@ -20,6 +20,7 @@ for a in "$@"; do
     --dev) DEV=1 ;;
     --no-install) INSTALL=0 ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    *) echo "Tùy chọn không hợp lệ: $a (xem --help)" >&2; exit 2 ;;
   esac
 done
 
@@ -136,13 +137,12 @@ fi
 
 echo "== 3/7 File .env =="
 if [[ ! -f .env ]]; then
-  cp .env.example .env
+  install -m 600 .env.example .env
   rnd() { openssl rand -hex 32; }
   env_set POSTGRES_PASSWORD "$(rnd)"
   env_set CR_JWT_SECRET "$(rnd)"
   env_set CR_FLAG_SECRET "$(rnd)"
   env_set CR_BOOTSTRAP_ADMIN_PASSWORD "Admin-$(openssl rand -hex 4)"
-  chmod 600 .env
   c_ok "Đã tạo .env với secret ngẫu nhiên"
 else
   c_ok ".env đã tồn tại — giữ nguyên secret"
@@ -188,7 +188,7 @@ echo "== 6/7 Khởi động (migration chạy tự động trong container api) 
 printf "Chờ API healthy"
 HEALTHY=0
 for _ in $(seq 1 90); do
-  if curl -fs "http://localhost:${HTTP_PORT}/api/v1/health" >/dev/null 2>&1; then HEALTHY=1; break; fi
+  if curl -fs "http://localhost:${HTTP_PORT}/api/v1/health/ready" >/dev/null 2>&1; then HEALTHY=1; break; fi
   printf "."; sleep 2
 done
 echo

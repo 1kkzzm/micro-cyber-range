@@ -1,0 +1,3387 @@
+openapi: 3.0.3
+info:
+  title: Micro Cyber Range API
+  description: REST + WebSocket API cho nền tảng Cyber Range (đồ án Mạng máy tính).
+  version: 0.1.0
+paths:
+  /api/v1/health:
+    get:
+      tags:
+      - health
+      summary: Liveness probe
+      operationId: health_api_v1_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Health Api V1 Health Get
+  /api/v1/health/ready:
+    get:
+      tags:
+      - health
+      summary: Readiness probe (DB + Redis + Docker)
+      operationId: ready_api_v1_health_ready_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Ready Api V1 Health Ready Get
+  /api/v1/auth/login:
+    post:
+      tags:
+      - auth
+      summary: Đăng nhập (JSON) cho SPA
+      operationId: login_api_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessToken'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/token:
+    post:
+      tags:
+      - auth
+      summary: Đăng nhập (form) cho Swagger UI
+      operationId: token_api_v1_auth_token_post
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Body_token_api_v1_auth_token_post'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessToken'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - auth
+      summary: Đổi refresh cookie lấy access token mới
+      description: Đọc refresh token từ cookie; mỗi token dùng được một lần (rotation), dùng lại thì 401.
+      operationId: refresh_api_v1_auth_refresh_post
+      parameters:
+      - name: cr_refresh
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Cr Refresh
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessToken'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - auth
+      summary: 'Đăng xuất: thu hồi refresh cookie'
+      description: 'Đánh dấu refresh token hiện tại là đã dùng rồi xóa cookie. Luôn trả 204.
+
+
+        Access token vẫn hợp lệ tới khi hết hạn (tối đa 30 phút); SPA xóa nó khỏi memory.'
+      operationId: logout_api_v1_auth_logout_post
+      parameters:
+      - name: cr_refresh
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Cr Refresh
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/me:
+    get:
+      tags:
+      - auth
+      summary: Me
+      operationId: me_api_v1_auth_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/auth/ws-ticket:
+    post:
+      tags:
+      - auth
+      summary: Vé 1 lần để mở WebSocket
+      operationId: ws_ticket_api_v1_auth_ws_ticket_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WsTicket'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/users:
+    get:
+      tags:
+      - users
+      summary: List Users
+      operationId: list_users_api_v1_users_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: role
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/UserRole'
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Role
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          description: Tìm theo username/email
+          title: Q
+        description: Tìm theo username/email
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_UserOut_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - users
+      summary: Create User
+      operationId: create_user_api_v1_users_post
+      security:
+      - OAuth2PasswordBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/users/{user_id}:
+    get:
+      tags:
+      - users
+      summary: Get User
+      operationId: get_user_api_v1_users__user_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - users
+      summary: Update User
+      operationId: update_user_api_v1_users__user_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - users
+      summary: Deactivate User
+      description: Soft delete (is_active=False) để giữ lịch sử điểm/audit.
+      operationId: deactivate_user_api_v1_users__user_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/scenarios/validate:
+    post:
+      tags:
+      - scenarios
+      summary: Validate topology YAML (dùng cho editor của instructor)
+      operationId: validate_topology_api_v1_scenarios_validate_post
+      requestBody:
+        content:
+          text/plain:
+            schema:
+              type: string
+              title: Topology Yaml
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationResult'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/scenarios/preview:
+    post:
+      tags:
+      - scenarios
+      summary: Xem trước graph của topology YAML (chưa lưu)
+      operationId: preview_topology_api_v1_scenarios_preview_post
+      requestBody:
+        content:
+          text/plain:
+            schema:
+              type: string
+              title: Topology Yaml
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopologyGraph'
+        '422':
+          description: Topology không hợp lệ
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/scenarios:
+    get:
+      tags:
+      - scenarios
+      summary: List Scenarios
+      operationId: list_scenarios_api_v1_scenarios_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_ScenarioSummary_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - scenarios
+      summary: Create Scenario
+      operationId: create_scenario_api_v1_scenarios_post
+      security:
+      - OAuth2PasswordBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioOut'
+          headers:
+            ETag:
+              description: Strong scenario entity tag
+              schema:
+                type: string
+            Location:
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/scenarios/import:
+    post:
+      tags:
+      - scenarios
+      summary: Import Scenario
+      operationId: import_scenario_api_v1_scenarios_import_post
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_import_scenario_api_v1_scenarios_import_post'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          headers:
+            ETag:
+              description: Strong scenario entity tag
+              schema:
+                type: string
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/scenarios/{scenario_id}:
+    get:
+      tags:
+      - scenarios
+      summary: Get Scenario
+      operationId: get_scenario_api_v1_scenarios__scenario_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: scenario_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Scenario Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ScenarioOut'
+                - $ref: '#/components/schemas/ScenarioPublic'
+                title: Response Get Scenario Api V1 Scenarios  Scenario Id  Get
+          headers:
+            ETag:
+              description: Strong scenario entity tag
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - scenarios
+      summary: Update Scenario
+      operationId: update_scenario_api_v1_scenarios__scenario_id__put
+      deprecated: true
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: scenario_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Scenario Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          description: ETag theo phiên bản từ GET scenario; cần cho sửa và xóa
+          title: If-Match
+        description: ETag theo phiên bản từ GET scenario; cần cho sửa và xóa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioOut'
+        '400':
+          description: If-Match không hợp lệ
+        '412':
+          description: ETag không khớp phiên bản hiện tại
+        '428':
+          description: Cần If-Match với ETag của phiên bản
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - scenarios
+      summary: Update Scenario
+      operationId: update_scenario_api_v1_scenarios__scenario_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: scenario_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Scenario Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          description: ETag theo phiên bản từ GET scenario; cần cho sửa và xóa
+          title: If-Match
+        description: ETag theo phiên bản từ GET scenario; cần cho sửa và xóa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioOut'
+          headers:
+            ETag:
+              description: Strong scenario entity tag
+              schema:
+                type: string
+        '400':
+          description: If-Match không hợp lệ
+        '412':
+          description: ETag không khớp phiên bản hiện tại
+        '428':
+          description: Cần If-Match với ETag của phiên bản
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - scenarios
+      summary: Delete Scenario
+      operationId: delete_scenario_api_v1_scenarios__scenario_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: scenario_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Scenario Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          description: ETag theo phiên bản từ GET scenario; cần cho sửa và xóa
+          title: If-Match
+        description: ETag theo phiên bản từ GET scenario; cần cho sửa và xóa
+      responses:
+        '204':
+          description: Successful Response
+        '400':
+          description: If-Match không hợp lệ
+        '412':
+          description: ETag không khớp phiên bản hiện tại
+        '428':
+          description: Cần If-Match với ETag của phiên bản
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/scenarios/{scenario_id}/graph:
+    get:
+      tags:
+      - scenarios
+      summary: Scenario Graph
+      operationId: scenario_graph_api_v1_scenarios__scenario_id__graph_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: scenario_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Scenario Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopologyGraph'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/assignments:
+    post:
+      tags:
+      - assignments
+      summary: Assign
+      operationId: assign_api_v1_assignments_post
+      security:
+      - OAuth2PasswordBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssignmentOut'
+                title: Response Assign Api V1 Assignments Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - assignments
+      summary: List Assignments
+      operationId: list_assignments_api_v1_assignments_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: scenario_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Scenario Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssignmentOut'
+                title: Response List Assignments Api V1 Assignments Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/assignments/students:
+    get:
+      tags:
+      - assignments
+      summary: Eligible Students
+      operationId: eligible_students_api_v1_assignments_students_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+          default: ''
+          title: Q
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_AssignmentStudent_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/assignments/{assignment_id}:
+    delete:
+      tags:
+      - assignments
+      summary: Unassign
+      operationId: unassign_api_v1_assignments__assignment_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Assignment Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes:
+    post:
+      tags:
+      - sandboxes
+      summary: Tạo sandbox (provision bất đồng bộ qua Celery)
+      operationId: create_sandbox_api_v1_sandboxes_post
+      security:
+      - OAuth2PasswordBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SandboxCreate'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxAccepted'
+          headers:
+            Location:
+              description: URL tra cứu trạng thái job
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - sandboxes
+      summary: List Sandboxes
+      operationId: list_sandboxes_api_v1_sandboxes_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/SandboxStatus'
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Status
+      - name: owner_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Owner Id
+      - name: scenario_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Scenario Id
+      - name: cleanup_blocked
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: boolean
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Cleanup Blocked
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_SandboxOut_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}:
+    get:
+      tags:
+      - sandboxes
+      summary: Get Sandbox
+      operationId: get_sandbox_api_v1_sandboxes__sandbox_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - sandboxes
+      summary: Destroy Sandbox
+      operationId: destroy_sandbox_api_v1_sandboxes__sandbox_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxOperationAccepted'
+          headers:
+            Location:
+              description: URL tra cứu trạng thái job
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/vpn-config:
+    get:
+      tags:
+      - sandboxes
+      summary: Tải cấu hình WireGuard của sandbox đang chạy (chỉ owner)
+      operationId: download_vpn_config_api_v1_sandboxes__sandbox_id__vpn_config_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/topology:
+    get:
+      tags:
+      - sandboxes
+      summary: Graph + trạng thái node hiện tại (Cytoscape)
+      operationId: sandbox_topology_api_v1_sandboxes__sandbox_id__topology_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopologyGraph'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/operations/{job_id}:
+    get:
+      tags:
+      - sandboxes
+      summary: Get Sandbox Operation
+      operationId: get_sandbox_operation_api_v1_sandboxes__sandbox_id__operations__job_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Job Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxOperationOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/actions/{action}:
+    post:
+      tags:
+      - sandboxes
+      summary: Sandbox Action
+      operationId: sandbox_action_api_v1_sandboxes__sandbox_id__actions__action__post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      - name: action
+        in: path
+        required: true
+        schema:
+          enum:
+          - start
+          - stop
+          - reset
+          type: string
+          title: Action
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxOperationAccepted'
+          headers:
+            Location:
+              description: URL tra cứu trạng thái job
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/nodes/{node}/actions/{action}:
+    post:
+      tags:
+      - sandboxes
+      summary: Node Action
+      operationId: node_action_api_v1_sandboxes__sandbox_id__nodes__node__actions__action__post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      - name: node
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Node
+      - name: action
+        in: path
+        required: true
+        schema:
+          enum:
+          - start
+          - stop
+          - restart
+          type: string
+          title: Action
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxOperationAccepted'
+          headers:
+            Location:
+              description: URL tra cứu trạng thái job
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/attacks:
+    get:
+      tags:
+      - attacks & traffic
+      summary: Danh mục attack định nghĩa trong scenario
+      description: 'D5: đọc topo.attacks — chỉ giảng viên/admin thấy catalog (học viên không tự chạy attack).'
+      operationId: attack_catalog_api_v1_sandboxes__sandbox_id__attacks_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AttackCatalogItem'
+                title: Response Attack Catalog Api V1 Sandboxes  Sandbox Id  Attacks Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/attacks/{attack_key}/run:
+    post:
+      tags:
+      - attacks & traffic
+      summary: Kích hoạt attack (Red Team)
+      description: 'D5: tạo AttackRun(QUEUED) -> run_attack.delay(run_id). Chỉ instructor/admin.'
+      operationId: run_attack_api_v1_sandboxes__sandbox_id__attacks__attack_key__run_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      - name: attack_key
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Attack Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttackRunCreate'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttackRunOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/campaign/run:
+    post:
+      tags:
+      - attacks & traffic
+      summary: Chạy chiến dịch tấn công theo lịch (D15, on-demand)
+      description: 'D15: enqueue 1 campaign (mọi attack trong topology, theo thứ tự YAML).
+
+
+        Campaign tự động theo lịch Beat thì do ``CR_CAMPAIGN_ENABLED`` quyết định;
+
+        endpoint này là cách giảng viên kích hoạt thủ công cho 1 sandbox.'
+      operationId: run_campaign_now_api_v1_sandboxes__sandbox_id__campaign_run_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/attack-runs:
+    get:
+      tags:
+      - attacks & traffic
+      summary: List Attack Runs
+      operationId: list_attack_runs_api_v1_sandboxes__sandbox_id__attack_runs_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AttackRunOut'
+                title: Response List Attack Runs Api V1 Sandboxes  Sandbox Id  Attack Runs Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/traffic/{profile}/{action}:
+    post:
+      tags:
+      - attacks & traffic
+      summary: start | stop benign traffic
+      operationId: traffic_action_api_v1_sandboxes__sandbox_id__traffic__profile___action__post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      - name: profile
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Profile
+      - name: action
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Action
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttackRunOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/alerts:
+    get:
+      tags:
+      - attacks & traffic
+      summary: Alert Suricata của sandbox
+      operationId: list_alerts_api_v1_sandboxes__sandbox_id__alerts_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 100
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_IdsAlertOut_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/challenges:
+    get:
+      tags:
+      - scoring
+      summary: Sandbox Challenges
+      operationId: sandbox_challenges_api_v1_sandboxes__sandbox_id__challenges_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChallengeStatus'
+                title: Response Sandbox Challenges Api V1 Sandboxes  Sandbox Id  Challenges Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/submissions:
+    post:
+      tags:
+      - scoring
+      summary: Nộp flag
+      operationId: submit_flag_api_v1_sandboxes__sandbox_id__submissions_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlagSubmit'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitResult'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/checks/run:
+    post:
+      tags:
+      - scoring
+      summary: Chạy ngay các check tự động
+      operationId: run_checks_now_api_v1_sandboxes__sandbox_id__checks_run_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/scoreboard:
+    get:
+      tags:
+      - scoring
+      summary: Scoreboard
+      operationId: scoreboard_api_v1_scoreboard_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: scenario_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Scenario Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Leaderboard'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/grade:
+    post:
+      tags:
+      - scoring
+      summary: Instructor chấm tay / cộng điểm thủ công
+      operationId: manual_grade_api_v1_sandboxes__sandbox_id__grade_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GradeRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitResult'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/system:
+    get:
+      tags:
+      - admin
+      summary: Tài nguyên host & số sandbox
+      operationId: system_stats_api_v1_admin_system_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemStats'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/admin/cleanup:
+    post:
+      tags:
+      - admin
+      summary: Dọn tài nguyên mồ côi (container/veth/bridge/rule) + tùy chọn dọn storage Docker
+      operationId: cleanup_api_v1_admin_cleanup_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/CleanupRequest'
+              - type: string
+                nullable: true
+                enum:
+                - null
+              title: Body
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/admin/audit:
+    get:
+      tags:
+      - admin
+      summary: Audit log, mới nhất trước
+      operationId: audit_log_api_v1_admin_audit_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditLogOut'
+                title: Response Audit Log Api V1 Admin Audit Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    AccessToken:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        token_type:
+          type: string
+          title: Token Type
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+      type: object
+      required:
+      - access_token
+      - expires_in
+      title: AccessToken
+      description: 'Access token trả trong body. Refresh token KHÔNG nằm ở đây mà ở cookie HttpOnly
+
+        `cr_refresh` (Path=/api/v1/auth), để JavaScript (và XSS) không đọc được.'
+    AssignmentCreate:
+      properties:
+        scenario_id:
+          type: string
+          format: uuid
+          title: Scenario Id
+        student_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          maxItems: 200
+          minItems: 1
+          title: Student Ids
+        due_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Due At
+      type: object
+      required:
+      - scenario_id
+      - student_ids
+      title: AssignmentCreate
+    AssignmentOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        scenario_id:
+          type: string
+          format: uuid
+          title: Scenario Id
+        student_id:
+          type: string
+          format: uuid
+          title: Student Id
+        due_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Due At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - scenario_id
+      - student_id
+      - due_at
+      - created_at
+      title: AssignmentOut
+    AssignmentStudent:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        username:
+          type: string
+          title: Username
+        full_name:
+          type: string
+          title: Full Name
+      type: object
+      required:
+      - id
+      - username
+      - full_name
+      title: AssignmentStudent
+    AttackCatalogItem:
+      properties:
+        key:
+          type: string
+          title: Key
+        title:
+          type: string
+          title: Title
+        source_node:
+          type: string
+          title: Source Node
+        mitre:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Mitre
+        args:
+          additionalProperties: true
+          type: object
+          title: Args
+      type: object
+      required:
+      - key
+      - title
+      - source_node
+      - mitre
+      - args
+      title: AttackCatalogItem
+    AttackRunCreate:
+      properties:
+        args_override:
+          additionalProperties:
+            anyOf:
+            - type: string
+            - type: integer
+          type: object
+          title: Args Override
+          default: {}
+      type: object
+      title: AttackRunCreate
+    AttackRunOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        attack_key:
+          type: string
+          title: Attack Key
+        kind:
+          type: string
+          title: Kind
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        exit_code:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Exit Code
+        output:
+          type: string
+          title: Output
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Started At
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Finished At
+      type: object
+      required:
+      - id
+      - attack_key
+      - kind
+      - status
+      - exit_code
+      - output
+      - created_at
+      - started_at
+      - finished_at
+      title: AttackRunOut
+    AuditLogOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        user_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: User Id
+        action:
+          type: string
+          title: Action
+        target_type:
+          type: string
+          title: Target Type
+        target_id:
+          type: string
+          title: Target Id
+        detail:
+          additionalProperties: true
+          type: object
+          title: Detail
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - user_id
+      - action
+      - target_type
+      - target_id
+      - detail
+      - created_at
+      title: AuditLogOut
+    Body_import_scenario_api_v1_scenarios_import_post:
+      properties:
+        file:
+          type: string
+          title: File
+          format: binary
+      type: object
+      required:
+      - file
+      title: Body_import_scenario_api_v1_scenarios_import_post
+    Body_token_api_v1_auth_token_post:
+      properties:
+        grant_type:
+          anyOf:
+          - type: string
+            pattern: ^password$
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Grant Type
+        username:
+          type: string
+          title: Username
+        password:
+          type: string
+          format: password
+          title: Password
+        scope:
+          type: string
+          title: Scope
+          default: ''
+        client_id:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Client Id
+        client_secret:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          format: password
+          title: Client Secret
+      type: object
+      required:
+      - username
+      - password
+      title: Body_token_api_v1_auth_token_post
+    ChallengeOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        key:
+          type: string
+          title: Key
+        title:
+          type: string
+          title: Title
+        description:
+          type: string
+          title: Description
+        points:
+          type: integer
+          title: Points
+        type:
+          $ref: '#/components/schemas/ChallengeType'
+        order:
+          type: integer
+          title: Order
+      type: object
+      required:
+      - id
+      - key
+      - title
+      - description
+      - points
+      - type
+      - order
+      title: ChallengeOut
+    ChallengeStatus:
+      properties:
+        key:
+          type: string
+          title: Key
+        title:
+          type: string
+          title: Title
+        description:
+          type: string
+          title: Description
+        points:
+          type: integer
+          title: Points
+        type:
+          $ref: '#/components/schemas/ChallengeType'
+        solved:
+          type: boolean
+          title: Solved
+        last_checked_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Last Checked At
+        last_detail:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Last Detail
+        hints:
+          items:
+            type: string
+          type: array
+          title: Hints
+          default: []
+      type: object
+      required:
+      - key
+      - title
+      - description
+      - points
+      - type
+      - solved
+      title: ChallengeStatus
+    ChallengeType:
+      type: string
+      enum:
+      - flag
+      - check
+      title: ChallengeType
+    CleanupRequest:
+      properties:
+        prune_storage:
+          type: boolean
+          title: Prune Storage
+          default: false
+      type: object
+      title: CleanupRequest
+    FlagSubmit:
+      properties:
+        challenge_key:
+          type: string
+          title: Challenge Key
+        flag:
+          type: string
+          maxLength: 128
+          title: Flag
+      type: object
+      required:
+      - challenge_key
+      - flag
+      title: FlagSubmit
+    GradeRequest:
+      properties:
+        challenge_key:
+          type: string
+          title: Challenge Key
+      type: object
+      required:
+      - challenge_key
+      title: GradeRequest
+    GraphEdge:
+      properties:
+        id:
+          type: string
+          title: Id
+        source:
+          type: string
+          title: Source
+        target:
+          type: string
+          title: Target
+        label:
+          type: string
+          title: Label
+          default: ''
+      type: object
+      required:
+      - id
+      - source
+      - target
+      title: GraphEdge
+    GraphNode:
+      properties:
+        id:
+          type: string
+          title: Id
+        label:
+          type: string
+          title: Label
+        kind:
+          type: string
+          title: Kind
+        status:
+          type: string
+          title: Status
+          default: unknown
+        interfaces:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Interfaces
+          default: []
+        console:
+          type: string
+          title: Console
+          default: shell
+        accessible:
+          type: boolean
+          title: Accessible
+          default: true
+      type: object
+      required:
+      - id
+      - label
+      - kind
+      title: GraphNode
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    IdsAlertOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        ts:
+          type: string
+          format: date-time
+          title: Ts
+        signature:
+          type: string
+          title: Signature
+        signature_id:
+          type: integer
+          title: Signature Id
+        severity:
+          type: integer
+          title: Severity
+        src_ip:
+          type: string
+          title: Src Ip
+        src_port:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Src Port
+        dest_ip:
+          type: string
+          title: Dest Ip
+        dest_port:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Dest Port
+        proto:
+          type: string
+          title: Proto
+      type: object
+      required:
+      - id
+      - ts
+      - signature
+      - signature_id
+      - severity
+      - src_ip
+      - src_port
+      - dest_ip
+      - dest_port
+      - proto
+      title: IdsAlertOut
+    JobAccepted:
+      properties:
+        job_id:
+          type: string
+          title: Job Id
+        status:
+          type: string
+          title: Status
+          default: queued
+      type: object
+      required:
+      - job_id
+      title: JobAccepted
+      description: Trả về 202 cho thao tác bất đồng bộ (Celery).
+    JobStatus:
+      type: string
+      enum:
+      - queued
+      - running
+      - succeeded
+      - failed
+      - cancelled
+      title: JobStatus
+    Leaderboard:
+      properties:
+        scenario_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Scenario Id
+        entries:
+          items:
+            $ref: '#/components/schemas/LeaderboardEntry'
+          type: array
+          title: Entries
+        generated_at:
+          type: string
+          format: date-time
+          title: Generated At
+      type: object
+      required:
+      - scenario_id
+      - entries
+      - generated_at
+      title: Leaderboard
+    LeaderboardEntry:
+      properties:
+        rank:
+          type: integer
+          title: Rank
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        username:
+          type: string
+          title: Username
+        score:
+          type: integer
+          title: Score
+        solved:
+          type: integer
+          title: Solved
+        last_award_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Last Award At
+      type: object
+      required:
+      - rank
+      - user_id
+      - username
+      - score
+      - solved
+      - last_award_at
+      title: LeaderboardEntry
+    LoginRequest:
+      properties:
+        username:
+          type: string
+          title: Username
+        password:
+          type: string
+          title: Password
+      type: object
+      required:
+      - username
+      - password
+      title: LoginRequest
+    Page_AssignmentStudent_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AssignmentStudent'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[AssignmentStudent]
+    Page_IdsAlertOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/IdsAlertOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[IdsAlertOut]
+    Page_SandboxOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/SandboxOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[SandboxOut]
+    Page_ScenarioSummary_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ScenarioSummary'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[ScenarioSummary]
+    Page_UserOut_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/UserOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[UserOut]
+    SandboxAccepted:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        scenario_id:
+          type: string
+          format: uuid
+          title: Scenario Id
+        scenario_version:
+          type: integer
+          title: Scenario Version
+          default: 1
+        lifecycle_revision:
+          type: integer
+          title: Lifecycle Revision
+          default: 0
+        runtime_generation:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Runtime Generation
+        owner_id:
+          type: string
+          format: uuid
+          title: Owner Id
+        status:
+          $ref: '#/components/schemas/SandboxStatus'
+        provision_seconds:
+          anyOf:
+          - type: number
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Provision Seconds
+        error_message:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Error Message
+        cleanup_blocked:
+          type: boolean
+          title: Cleanup Blocked
+          default: false
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Started At
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Expires At
+        nodes:
+          items:
+            $ref: '#/components/schemas/SandboxNodeOut'
+          type: array
+          title: Nodes
+          default: []
+        job_id:
+          type: string
+          format: uuid
+          title: Job Id
+        status_url:
+          type: string
+          title: Status Url
+      type: object
+      required:
+      - id
+      - scenario_id
+      - owner_id
+      - status
+      - provision_seconds
+      - error_message
+      - created_at
+      - started_at
+      - expires_at
+      - job_id
+      - status_url
+      title: SandboxAccepted
+    SandboxCreate:
+      properties:
+        scenario_id:
+          type: string
+          format: uuid
+          title: Scenario Id
+        owner_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Owner Id
+      type: object
+      required:
+      - scenario_id
+      title: SandboxCreate
+    SandboxNodeOut:
+      properties:
+        name:
+          type: string
+          title: Name
+        kind:
+          type: string
+          title: Kind
+        status:
+          type: string
+          title: Status
+        student_access:
+          type: boolean
+          title: Student Access
+      type: object
+      required:
+      - name
+      - kind
+      - status
+      - student_access
+      title: SandboxNodeOut
+    SandboxOperationAccepted:
+      properties:
+        job_id:
+          type: string
+          format: uuid
+          title: Job Id
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        status_url:
+          type: string
+          title: Status Url
+      type: object
+      required:
+      - job_id
+      - status
+      - status_url
+      title: SandboxOperationAccepted
+    SandboxOperationOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        sandbox_id:
+          type: string
+          format: uuid
+          title: Sandbox Id
+        action:
+          type: string
+          title: Action
+        node:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Node
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        error_message:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Error Message
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - sandbox_id
+      - action
+      - node
+      - status
+      - error_message
+      - created_at
+      - updated_at
+      title: SandboxOperationOut
+    SandboxOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        scenario_id:
+          type: string
+          format: uuid
+          title: Scenario Id
+        scenario_version:
+          type: integer
+          title: Scenario Version
+          default: 1
+        lifecycle_revision:
+          type: integer
+          title: Lifecycle Revision
+          default: 0
+        runtime_generation:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Runtime Generation
+        owner_id:
+          type: string
+          format: uuid
+          title: Owner Id
+        status:
+          $ref: '#/components/schemas/SandboxStatus'
+        provision_seconds:
+          anyOf:
+          - type: number
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Provision Seconds
+        error_message:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Error Message
+        cleanup_blocked:
+          type: boolean
+          title: Cleanup Blocked
+          default: false
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Started At
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Expires At
+        nodes:
+          items:
+            $ref: '#/components/schemas/SandboxNodeOut'
+          type: array
+          title: Nodes
+          default: []
+      type: object
+      required:
+      - id
+      - scenario_id
+      - owner_id
+      - status
+      - provision_seconds
+      - error_message
+      - created_at
+      - started_at
+      - expires_at
+      title: SandboxOut
+    SandboxStatus:
+      type: string
+      enum:
+      - pending
+      - provisioning
+      - running
+      - stopping
+      - stopped
+      - resetting
+      - destroying
+      - destroyed
+      - error
+      title: SandboxStatus
+      description: Máy trạng thái sandbox — xem docs/03-architecture.md (State machine).
+    ScenarioCreate:
+      properties:
+        topology_yaml:
+          type: string
+          maxLength: 5242880
+          title: Topology Yaml
+          description: Nội dung file topology (YAML)
+        is_published:
+          type: boolean
+          title: Is Published
+          default: false
+      type: object
+      required:
+      - topology_yaml
+      title: ScenarioCreate
+    ScenarioOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        slug:
+          type: string
+          title: Slug
+        title:
+          type: string
+          title: Title
+        difficulty:
+          type: string
+          title: Difficulty
+        version:
+          type: integer
+          title: Version
+        is_published:
+          type: boolean
+          title: Is Published
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        description:
+          type: string
+          title: Description
+        challenges:
+          items:
+            $ref: '#/components/schemas/ChallengeOut'
+          type: array
+          title: Challenges
+          default: []
+        topology_yaml:
+          type: string
+          title: Topology Yaml
+      type: object
+      required:
+      - id
+      - slug
+      - title
+      - difficulty
+      - version
+      - is_published
+      - created_at
+      - description
+      - topology_yaml
+      title: ScenarioOut
+    ScenarioPublic:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        slug:
+          type: string
+          title: Slug
+        title:
+          type: string
+          title: Title
+        difficulty:
+          type: string
+          title: Difficulty
+        version:
+          type: integer
+          title: Version
+        is_published:
+          type: boolean
+          title: Is Published
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        description:
+          type: string
+          title: Description
+        challenges:
+          items:
+            $ref: '#/components/schemas/ChallengeOut'
+          type: array
+          title: Challenges
+          default: []
+      type: object
+      required:
+      - id
+      - slug
+      - title
+      - difficulty
+      - version
+      - is_published
+      - created_at
+      - description
+      title: ScenarioPublic
+    ScenarioSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        slug:
+          type: string
+          title: Slug
+        title:
+          type: string
+          title: Title
+        difficulty:
+          type: string
+          title: Difficulty
+        version:
+          type: integer
+          title: Version
+        is_published:
+          type: boolean
+          title: Is Published
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - slug
+      - title
+      - difficulty
+      - version
+      - is_published
+      - created_at
+      title: ScenarioSummary
+    ScenarioUpdate:
+      properties:
+        topology_yaml:
+          anyOf:
+          - type: string
+            maxLength: 5242880
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Topology Yaml
+        is_published:
+          anyOf:
+          - type: boolean
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Is Published
+      type: object
+      title: ScenarioUpdate
+    SubmitResult:
+      properties:
+        correct:
+          type: boolean
+          title: Correct
+        points_awarded:
+          type: integer
+          title: Points Awarded
+          default: 0
+        already_solved:
+          type: boolean
+          title: Already Solved
+          default: false
+        total_score:
+          type: integer
+          title: Total Score
+      type: object
+      required:
+      - correct
+      - total_score
+      title: SubmitResult
+    SystemStats:
+      properties:
+        cpu_percent:
+          type: number
+          title: Cpu Percent
+        mem_total_mb:
+          type: integer
+          title: Mem Total Mb
+        mem_used_mb:
+          type: integer
+          title: Mem Used Mb
+        mem_available_mb:
+          type: integer
+          title: Mem Available Mb
+        load_avg:
+          items:
+            type: number
+          type: array
+          title: Load Avg
+        active_sandboxes:
+          type: integer
+          title: Active Sandboxes
+        reserved_sandboxes:
+          type: integer
+          title: Reserved Sandboxes
+        blocked_sandbox_cleanups:
+          type: integer
+          title: Blocked Sandbox Cleanups
+        containers:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Containers
+        containers_running:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Containers Running
+        bridges:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Bridges
+        veths:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Veths
+        app_mem_platform_mb:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: App Mem Platform Mb
+        app_mem_sandboxes_mb:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: App Mem Sandboxes Mb
+        snapshot_age_s:
+          anyOf:
+          - type: number
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Snapshot Age S
+      type: object
+      required:
+      - cpu_percent
+      - mem_total_mb
+      - mem_used_mb
+      - mem_available_mb
+      - load_avg
+      - active_sandboxes
+      - reserved_sandboxes
+      - blocked_sandbox_cleanups
+      - containers
+      - containers_running
+      - bridges
+      - veths
+      - snapshot_age_s
+      title: SystemStats
+      description: 'Admin › System. CPU/load và mem_* đọc từ /proc (cả host); container/bridge/veth và
+        app_mem_*
+
+        (RAM riêng của Cyber Range) từ snapshot của worker (None khi chưa có hoặc snapshot quá hạn).'
+    TopologyGraph:
+      properties:
+        sandbox_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Sandbox Id
+        sandbox_status:
+          anyOf:
+          - $ref: '#/components/schemas/SandboxStatus'
+          - type: string
+            nullable: true
+            enum:
+            - null
+        lifecycle_revision:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Lifecycle Revision
+        runtime_generation:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Runtime Generation
+        provision_seconds:
+          anyOf:
+          - type: number
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Provision Seconds
+        layout_key:
+          anyOf:
+          - type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Layout Key
+        vpn_config_status:
+          anyOf:
+          - type: string
+            enum:
+            - pending
+            - ready
+            - unavailable
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Vpn Config Status
+        nodes:
+          items:
+            $ref: '#/components/schemas/GraphNode'
+          type: array
+          title: Nodes
+        edges:
+          items:
+            $ref: '#/components/schemas/GraphEdge'
+          type: array
+          title: Edges
+      type: object
+      required:
+      - nodes
+      - edges
+      title: TopologyGraph
+    UserCreate:
+      properties:
+        username:
+          type: string
+          maxLength: 50
+          minLength: 3
+          pattern: ^[a-zA-Z0-9_.-]+$
+          title: Username
+        email:
+          type: string
+          format: email
+          title: Email
+        full_name:
+          type: string
+          maxLength: 120
+          title: Full Name
+          default: ''
+        password:
+          type: string
+          maxLength: 72
+          minLength: 8
+          title: Password
+          description: Tối đa 72 byte UTF-8
+        role:
+          default: student
+          allOf:
+          - $ref: '#/components/schemas/UserRole'
+      type: object
+      required:
+      - username
+      - email
+      - password
+      title: UserCreate
+    UserOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        username:
+          type: string
+          title: Username
+        email:
+          type: string
+          title: Email
+        full_name:
+          type: string
+          title: Full Name
+        role:
+          $ref: '#/components/schemas/UserRole'
+        is_active:
+          type: boolean
+          title: Is Active
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - username
+      - email
+      - full_name
+      - role
+      - is_active
+      - created_at
+      title: UserOut
+    UserRole:
+      type: string
+      enum:
+      - admin
+      - instructor
+      - student
+      title: UserRole
+    UserUpdate:
+      properties:
+        email:
+          anyOf:
+          - type: string
+            format: email
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Email
+        full_name:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Full Name
+        password:
+          anyOf:
+          - type: string
+            maxLength: 72
+            minLength: 8
+            description: Tối đa 72 byte UTF-8
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Password
+        role:
+          anyOf:
+          - $ref: '#/components/schemas/UserRole'
+          - type: string
+            nullable: true
+            enum:
+            - null
+        is_active:
+          anyOf:
+          - type: boolean
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Is Active
+      type: object
+      title: UserUpdate
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+    ValidationResult:
+      properties:
+        valid:
+          type: boolean
+          title: Valid
+        errors:
+          items:
+            type: string
+          type: array
+          title: Errors
+          default: []
+        warnings:
+          items:
+            type: string
+          type: array
+          title: Warnings
+          default: []
+        node_count:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Node Count
+        network_count:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Network Count
+      type: object
+      required:
+      - valid
+      title: ValidationResult
+    WsTicket:
+      properties:
+        ticket:
+          type: string
+          title: Ticket
+        expires_in:
+          type: integer
+          title: Expires In
+      type: object
+      required:
+      - ticket
+      - expires_in
+      title: WsTicket
+      description: Vé dùng 1 lần, sống ~30s, để mở WebSocket (browser không gửi header Authorization).
+  securitySchemes:
+    OAuth2PasswordBearer:
+      type: oauth2
+      flows:
+        password:
+          scopes: {}
+          tokenUrl: /api/v1/auth/token
+tags:
+- name: auth
+  description: Đăng nhập, JWT, WS ticket
+- name: users
+  description: Quản lý tài khoản (Admin)
+- name: scenarios
+  description: Bài lab / topology YAML (Instructor)
+- name: assignments
+  description: Giao bài cho sinh viên
+- name: sandboxes
+  description: Vòng đời sandbox & node
+- name: attacks & traffic
+  description: Attack injection, traffic, IDS alerts
+- name: scoring
+  description: Flag, check tự động, leaderboard
+- name: admin
+  description: Vận hành hệ thống
+- name: health
+  description: Probe

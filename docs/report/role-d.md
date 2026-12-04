@@ -20,7 +20,7 @@ Mã nguồn hiện ở `44decac620a1737e7fc9aa196db2aca70aa7f0a8` cộng với c
 
 ## Độ trễ scoreboard
 
-Qua nginx tại 127.0.0.1:18082, một client HTTP giữ kết nối gửi tuần tự 500 GET /api/v1/scoreboard có JWT. Cả 500 trả 200 và có dòng sinh viên demo đạt 50 điểm. P50 9.20 ms, p95 12.94 ms, p99 17.01 ms, tối đa 30.14 ms. Phân vị p95/p99 lấy theo nearest rank. Đây là phép đo trên DB fixture, một client, một endpoint. [500 mẫu gốc](data/scoreboard_latency.csv)
+Theo kết quả bàn giao, một client gửi tuần tự 500 yêu cầu đọc bảng điểm qua Nginx trên máy thử với dữ liệu mẫu. Cả 500 yêu cầu trả HTTP 200. Độ trễ p50, p95, p99 và tối đa lần lượt là 9,20 ms, 12,94 ms, 17,01 ms và 30,14 ms. Kho mã lưu biểu đồ dưới đây. Việc tính lại các phân vị cần tệp CSV gốc trong bản bàn giao.
 
 ![Phân phối tích lũy độ trễ của 500 yêu cầu scoreboard; 95% hoàn thành trong 12,94 ms.](data/scoreboard_latency.png)
 

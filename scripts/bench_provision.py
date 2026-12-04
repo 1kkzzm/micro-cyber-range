@@ -26,6 +26,8 @@ import argparse
 import csv
 import platform
 import statistics
+import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -62,11 +64,18 @@ def main() -> None:
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--network-only", action="store_true")
     ap.add_argument("--keep-last", action="store_true")
+    ap.add_argument(
+        "--measure-idle", action="store_true", help="Đo RAM trên sandbox cuối trước khi thu hồi"
+    )
     ap.add_argument("--image", action="append", default=[], metavar="NODE=IMAGE")
     ap.add_argument("--out", type=Path, default=ROOT / "docs/report/data/provision_times.csv")
     args = ap.parse_args()
 
+    if args.runs < 1:
+        ap.error("--runs phải lớn hơn 0")
     topo = load_topology(args.topology)
+    if args.measure_idle and len(topo.nodes) != 5:
+        ap.error("--measure-idle cần topology đúng 5 node")
     if args.network_only:
         topo = network_only(topo)
     overrides = dict(item.split("=", 1) for item in args.image)
@@ -76,6 +85,7 @@ def main() -> None:
     overrides_txt = ";".join(f"{k}={v}" for k, v in overrides.items())
     orch = Orchestrator()
     rows = []
+    raw_times = []
     for i in range(args.runs):
         sid = str(uuid.uuid4())
         marks: dict[str, float] = {}
@@ -94,12 +104,29 @@ def main() -> None:
         }
         orch.provision(sid, topo, base_dir=args.topology.parent, flags=flags, on_event=on_event)
         up = time.perf_counter() - t0
+        raw_times.append(up)
         last = i == args.runs - 1
         down = None
-        if not (last and args.keep_last):
-            t1 = time.perf_counter()
-            orch.teardown(sid)
-            down = round(time.perf_counter() - t1, 2)
+        try:
+            if last and args.measure_idle:
+                subprocess.run(
+                    [
+                        sys.executable,
+                        str(ROOT / "scripts/bench_resources.py"),
+                        "--runs",
+                        "3",
+                        "--idle",
+                        "60",
+                        "--gap",
+                        "20",
+                    ],
+                    check=True,
+                )
+        finally:
+            if not (last and args.keep_last):
+                t1 = time.perf_counter()
+                orch.teardown(sid)
+                down = round(time.perf_counter() - t1, 2)
         rows.append(
             {
                 "run": i + 1,
@@ -119,7 +146,17 @@ def main() -> None:
 
     ups = [r["provision_s"] for r in rows]
     sd = statistics.stdev(ups) if len(ups) > 1 else 0.0
-    grade = "100%" if max(ups) < 15 else "80%" if max(ups) <= 30 else "<=50%"
+    slowest = max(raw_times)
+    if len(topo.nodes) != 5 or args.network_only or overrides:
+        grade = "ngoài điều kiện chấm 5 node đầy đủ"
+    elif slowest < 15:
+        grade = "100%"
+    elif slowest <= 30:
+        grade = "80%"
+    elif slowest > 45:
+        grade = "50%"
+    else:
+        grade = "đề không quy định điểm cho khoảng (30, 45] giây"
     print(
         f"\n[{mode}] {len(topo.nodes)} node, {args.runs} lần: provision mean={statistics.mean(ups):.2f}s "
         f"± {sd:.2f}  max={max(ups):.2f}s  -> {grade} theo thang Spec"

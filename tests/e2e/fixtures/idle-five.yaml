@@ -1,0 +1,36 @@
+# Benchmark fixture: four idle hosts and a router on two private LANs.
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: idle-five
+  title: "RAM idle: 4 hosts and 1 router"
+networks:
+  - {name: west, subnet: 10.250.91.0/24}
+  - {name: east, subnet: 10.250.92.0/24}
+nodes:
+  - name: router
+    kind: router
+    image: cyberrange/router:latest
+    interfaces:
+      - {name: eth1, network: west, ip: 10.250.91.1/24}
+      - {name: eth2, network: east, ip: 10.250.92.1/24}
+  - name: west1
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: west, ip: 10.250.91.10/24}]
+    routes: [{dst: default, via: 10.250.91.1}]
+  - name: west2
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: west, ip: 10.250.91.11/24}]
+    routes: [{dst: default, via: 10.250.91.1}]
+  - name: east1
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: east, ip: 10.250.92.10/24}]
+    routes: [{dst: default, via: 10.250.92.1}]
+  - name: east2
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: east, ip: 10.250.92.11/24}]
+    routes: [{dst: default, via: 10.250.92.1}]

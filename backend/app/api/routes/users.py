@@ -7,6 +7,8 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.core.security import hash_password
@@ -15,6 +17,22 @@ from app.schemas.common import Page
 from app.schemas.user import UserCreate, UserOut, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+async def _save_user(db: DbSession, user: User) -> User:
+    username, email, user_id = user.username, user.email, user.id
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        conflict = select(User.id).where(or_(User.username == username, User.email == email))
+        if user_id is not None:
+            conflict = conflict.where(User.id != user_id)
+        if await db.scalar(conflict.limit(1)):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Username hoặc email đã tồn tại") from exc
+        raise
+    await db.refresh(user)
+    return user
 
 
 @router.get("", response_model=Page[UserOut])
@@ -44,22 +62,15 @@ async def list_users(
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 async def create_user(body: UserCreate, db: DbSession, _: AdminUser) -> User:
-    exists = await db.scalar(
-        select(User.id).where(or_(User.username == body.username, User.email == body.email))
-    )
-    if exists:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Username hoặc email đã tồn tại")
     user = User(
         username=body.username,
         email=body.email,
         full_name=body.full_name,
-        password_hash=hash_password(body.password),
+        password_hash=await run_in_threadpool(hash_password, body.password),
         role=body.role,
     )
     db.add(user)
-    await db.commit()
-    await db.refresh(user)
-    return user
+    return await _save_user(db, user)
 
 
 @router.get("/{user_id}", response_model=UserOut)
@@ -73,18 +84,22 @@ async def get_user(user_id: uuid.UUID, db: DbSession, current: CurrentUser) -> U
 
 
 @router.patch("/{user_id}", response_model=UserOut)
-async def update_user(user_id: uuid.UUID, body: UserUpdate, db: DbSession, _: AdminUser) -> User:
+async def update_user(
+    user_id: uuid.UUID, body: UserUpdate, db: DbSession, admin: AdminUser
+) -> User:
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy user")
-    data = body.model_dump(exclude_unset=True)
+    if admin.id == user_id and body.is_active is False:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Không thể tự vô hiệu hóa chính mình")
+    if admin.id == user_id and body.role not in (None, UserRole.ADMIN):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Không thể tự hạ quyền quản trị")
+    data = body.model_dump(exclude_none=True)
     if "password" in data:
-        user.password_hash = hash_password(data.pop("password"))
+        user.password_hash = await run_in_threadpool(hash_password, data.pop("password"))
     for k, v in data.items():
         setattr(user, k, v)
-    await db.commit()
-    await db.refresh(user)
-    return user
+    return await _save_user(db, user)
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

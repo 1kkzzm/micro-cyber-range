@@ -19,6 +19,69 @@ PID = 4242
 TARGET_FD, ORIGIN_FD = 100, 200
 
 
+class Link(dict):
+    get_attr = dict.get
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "alias", "expected"),
+    [
+        ("cbabcdef00", "bridge", "cyberrange.sandbox=abcdef99", False),
+        ("cbabcdef00", "bridge", "cyberrange.sandbox=abcdef12", True),
+        ("cvabcdef010", "veth", "cyberrange.sandbox=abcdef12", True),
+        ("cbabcdef00", "bridge", "campus-owned", False),
+        ("cbabcdef00", "bridge", "", False),  # legacy needs Docker owner evidence
+        ("cvabcdef010", "veth", "", False),
+        ("cbabcdef00", "dummy", "", False),
+        ("cb-campus", "bridge", "", False),
+        ("cv-uplink", "veth", "", False),
+    ],
+)
+def test_linux_resource_ownership(name, kind, alias, expected):
+    link = Link(IFLA_IFNAME=name, IFLA_LINKINFO=Link(IFLA_INFO_KIND=kind), IFLA_IFALIAS=alias)
+    target_kind = "bridge" if name.startswith("cb") else "veth"
+    assert linux_bridge._owned_link(link, target_kind, "abcdef12") is expected
+
+
+@pytest.mark.parametrize(
+    ("owners", "adopt"),
+    [
+        ([], False),
+        (["abcdef99"], False),
+        (["abcdef99", "abcdef12"], False),
+        (["abcdef12", "abcdef12", "aaaaaa19"], True),
+    ],
+)
+def test_adopt_legacy_requires_unambiguous_docker_owner(owners, adopt):
+    from unittest.mock import MagicMock
+
+    driver = LinuxBridgeDriver.__new__(LinuxBridgeDriver)
+    ipr = MagicMock()
+    driver._ipr_cls = lambda: ipr
+    ipr.__enter__.return_value = ipr
+
+    def link(idx, name, kind, alias=""):
+        return Link(
+            index=idx, IFLA_IFNAME=name, IFLA_LINKINFO=Link(IFLA_INFO_KIND=kind), IFLA_IFALIAS=alias
+        )
+
+    ipr.get_links.return_value = [
+        link(1, "cbabcdef00", "bridge"),
+        link(2, "cvabcdef010", "veth"),
+        link(3, "cbabcdef01", "bridge", "foreign"),
+        link(4, "cb12345600", "bridge"),
+        link(5, "cvabcdef011", "dummy"),
+        link(6, "cbabcdefxx", "bridge"),
+    ]
+    driver.adopt_legacy_links("abcdef12", lambda: owners)
+    if adopt:
+        assert [call.kwargs for call in ipr.link.call_args_list] == [
+            {"index": i, "ifalias": "cyberrange.sandbox=abcdef12"} for i in (1, 2)
+        ]
+    else:
+        ipr.link.assert_not_called()
+
+
 class FakeNs:
     """Giả lập os.open/os.close/_setns_net, ghi lại mọi lời gọi theo thứ tự."""
 

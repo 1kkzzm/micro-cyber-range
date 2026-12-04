@@ -133,8 +133,9 @@ class DockerNetworkDriver(NetworkDriver):
         subnet = str(ipaddress.ip_network(subnet, strict=False))
         existing = self._get_network(name)
         if existing is not None:
-            owner = (existing.attrs.get("Labels") or {}).get(naming.LABEL_SANDBOX)
-            if sandbox_id and owner and owner != sandbox_id:
+            labels = existing.attrs.get("Labels") or {}
+            owner = labels.get(naming.LABEL_SANDBOX)
+            if labels.get(naming.LABEL_MANAGED) != "true" or owner != sandbox_id:
                 # Trùng sid6 giữa 2 sandbox (docs/04 §2): KHÔNG dùng chung network của người khác.
                 raise NetworkError(
                     f"Docker network {name} đang thuộc sandbox {owner}, không phải {sandbox_id} "
@@ -220,24 +221,31 @@ class DockerNetworkDriver(NetworkDriver):
     def create_segment(
         self, bridge: str, *, subnet: str | None = None, sandbox_id: str | None = None
     ) -> None:
-        if subnet is None:
-            with self._lock:
-                self._pending[bridge] = sandbox_id
-            return
         with self._lock:
+            if bridge in self._pending and self._pending[bridge] != sandbox_id:
+                raise NetworkError(f"Segment {bridge} đang thuộc sandbox khác")
+            if subnet is None:
+                self._pending[bridge] = sandbox_id
+                return
             self._create_network(bridge, subnet, sandbox_id)
         log.debug("Docker network %s (%s, %s) ready", bridge, self.docker_driver, subnet)
 
-    def delete_segment(self, bridge: str) -> None:
+    def delete_segment(self, bridge: str, *, sandbox_id: str | None = None) -> None:
         from docker.errors import NotFound
 
         with self._lock:
-            self._pending.pop(bridge, None)
+            if sandbox_id is None or self._pending.get(bridge) == sandbox_id:
+                self._pending.pop(bridge, None)
         net = self._get_network(bridge)
         if net is None:
             return
         try:
             net.reload()
+            labels = net.attrs.get("Labels") or {}
+            if labels.get(naming.LABEL_MANAGED) != "true" or (
+                sandbox_id is not None and labels.get(naming.LABEL_SANDBOX) != sandbox_id
+            ):
+                return
             # Thường đã rỗng (engine xóa container trước); còn endpoint thì gỡ cưỡng bức.
             for cid in (net.attrs.get("Containers") or {}).keys():
                 try:
@@ -260,6 +268,7 @@ class DockerNetworkDriver(NetworkDriver):
         container_ifname: str,
         ip_cidr: str | None,
         container: str | None = None,
+        sandbox_id: str | None = None,
     ) -> None:
         from docker.errors import APIError
 
@@ -297,7 +306,7 @@ class DockerNetworkDriver(NetworkDriver):
             # IPAM của Docker luôn cấp 1 IP; YAML không có IP -> gỡ đi cho đúng ý instructor.
             self._exec_privileged(ctr, ["ip", "-4", "addr", "flush", "dev", container_ifname])
 
-    def delete_link(self, host_ifname: str) -> None:
+    def delete_link(self, host_ifname: str, *, sandbox_id: str | None = None) -> None:
         return None  # không có veth host-side do ta quản lý; Docker tự dọn endpoint
 
     # ------------------------------------------------------------------ #
@@ -319,11 +328,17 @@ class DockerNetworkDriver(NetworkDriver):
             "CR_NETWORK_DRIVER=linux-bridge"
         )
 
-    def list_managed(self) -> dict[str, list[str]]:
+    def list_managed(self, sandbox_id: str | None = None) -> dict[str, list[str]]:
         flt = {"label": [f"{naming.LABEL_MANAGED}=true"]}
+        if sandbox_id is not None:
+            flt["label"].append(f"{naming.LABEL_SANDBOX}={sandbox_id}")
         names = {n.name for n in self.client.networks.list(filters=flt)}
         with self._lock:
-            names |= set(self._pending)
+            names.update(
+                name
+                for name, owner in self._pending.items()
+                if sandbox_id is None or owner == sandbox_id
+            )
         return {
             "bridges": sorted(n for n in names if n.startswith(naming.BRIDGE_PREFIX)),
             "veths": [],

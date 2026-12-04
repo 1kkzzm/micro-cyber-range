@@ -109,6 +109,6 @@ def list_allowed_bridges() -> list[str]:
     out: list[str] = []
     for line in res.stdout.splitlines():
         m = _ACCEPT_RE.match(line.strip())
-        if m and m.group(1) == m.group(2):
+        if m and m.group(1) == m.group(2) and re.fullmatch(r"cb[0-9a-f]{8}", m.group(1)):
             out.append(m.group(1))
     return out

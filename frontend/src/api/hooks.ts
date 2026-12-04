@@ -180,7 +180,8 @@ export function useSubmitFlag(id: string) {
   return useMutation({
     mutationFn: (b: { challenge_key: string; flag: string }) =>
       api<SubmitResult>(`/sandboxes/${id}/submissions`, { method: "POST", body: b }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (!result.correct && !result.already_solved) return;
       await Promise.all([
         qc.invalidateQueries({ queryKey: qk.challenges(id) }),
         qc.invalidateQueries({ queryKey: ["scoreboard"] }),

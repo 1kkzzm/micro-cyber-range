@@ -90,6 +90,13 @@ def test_list_allowed_bridges_without_chain(ipt):
     assert firewall.list_allowed_bridges() == []
 
 
+def test_cleanup_preserves_unrelated_accept_rules(ipt):
+    firewall.ensure_base_chain()
+    firewall.allow_bridge("cb-campus")
+    firewall.allow_bridge("cbabcdef01")
+    assert firewall.list_allowed_bridges() == ["cbabcdef01"]
+
+
 # --------------------------------------------------------------------------- #
 class FakeContainer:
     name = "cr-abcdef-h1"
