@@ -96,6 +96,7 @@ Server → client, mỗi message 1 JSON có `type` và `ts` (ISO-8601):
 | `attack.output` | `run_id`, `line` | run_attack |
 | `attack.finished` | `run_id`, `exit_code` | run_attack |
 | `check.result` | `challenge`, `passed` | run_checks |
+| `challenge.solved` | `challenge` | Chấm tay hoặc chấm flag thành công |
 | `ids.alert` | `signature`, `src_ip`, `dest_ip`, … | ingest_ids_alerts |
 | `sandbox.destroyed` | `lifecycle_revision` | Worker sau commit destroy |
 

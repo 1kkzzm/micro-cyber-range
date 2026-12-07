@@ -98,4 +98,6 @@ it("refreshes the challenge snapshot after subscription and when grading finishe
   act(() => receive({ type: "check.result", challenge: "routing", passed: true,
     ts: "2026-11-29T00:00:00Z" }));
   expect(refreshChallenges).toHaveBeenCalledTimes(2);
+  act(() => receive({ type: "challenge.solved", challenge: "shared", ts: "2026-11-29T00:00:00Z" }));
+  expect(refreshChallenges).toHaveBeenCalledTimes(3);
 });

@@ -82,7 +82,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   const onEvent = useCallback((e: SandboxEvent) => {
     handleEvent(e);
     if (e.type === "ids.alert") void refreshAlerts({ cancelRefetch: false });
-    if (e.type === "check.result") void refreshChallenges();
+    if (e.type === "check.result" || e.type === "challenge.solved") void refreshChallenges();
     if (e.type === "sandbox.destroyed" || e.type === "sandbox.status" || (vpnNode && e.lifecycle_revision === undefined && (
       (e.type === "node.status" && e.node === vpnNode) || e.type === "provision.failed"
     ))) {

@@ -127,7 +127,8 @@ async def test_manual_grade(client, instructor_headers, student_headers):
             ]
         )
         db.flush()
-        route = f"/api/v1/sandboxes/{sandbox.id}/grade"
+        sandbox_id = str(sandbox.id)
+        route = f"/api/v1/sandboxes/{sandbox_id}/grade"
         next_route = f"/api/v1/sandboxes/{next_attempt.id}/grade"
     body = {"challenge_key": "review"}
     assert (await client.post(route, json=body, headers=student_headers)).status_code == 403
@@ -144,7 +145,12 @@ async def test_manual_grade(client, instructor_headers, student_headers):
             "points_awarded": 0,
             "total_score": 30,
         }
-        publish.assert_awaited_once()
+        assert publish.await_count == 2
+        channel, event = publish.await_args_list[0].args
+        assert channel == f"sandbox:{sandbox_id}"
+        assert event == {"type": "challenge.solved", "challenge": "review"}
+        channel, event = publish.await_args_list[1].args
+        assert channel == "scoreboard" and event["type"] == "score.updated" and event["score"] == 30
         next_score = await client.post(next_route, json=body, headers=instructor_headers)
         assert next_score.json() == {
             "correct": True,

@@ -86,9 +86,13 @@ def score_query(sandbox):
     return select(func.coalesce(func.sum(credits.c.points), 0))
 
 
-async def _notify(sandbox, score):
-    try:
-        await event_bus.publish(
+async def _notify(sandbox, challenge_key, score):
+    notifications = (
+        (
+            event_bus.sandbox_channel(str(sandbox.id)),
+            {"type": "challenge.solved", "challenge": challenge_key},
+        ),
+        (
             event_bus.SCOREBOARD_CHANNEL,
             {
                 "type": "score.updated",
@@ -96,9 +100,15 @@ async def _notify(sandbox, score):
                 "user_id": sandbox.owner_id,
                 "score": score,
             },
-        )
-    except RedisError:
-        logging.getLogger(__name__).exception("Score committed; scoreboard notification failed")
+        ),
+    )
+    for channel, event in notifications:
+        try:
+            await event_bus.publish(channel, event)
+        except RedisError:
+            logging.getLogger(__name__).exception(
+                "Score committed; notification failed for %s", channel
+            )
 
 
 async def submit_flag(
@@ -155,7 +165,7 @@ async def submit_flag(
     await db.commit()
     total = await db.scalar(score_query(sandbox))
     if credited is not None:
-        await _notify(sandbox, total)
+        await _notify(sandbox, challenge.key, total)
     return SubmitResult(
         correct=correct,
         points_awarded=credited or 0,
@@ -191,7 +201,7 @@ async def manual_grade(
     await db.commit()
     total = await db.scalar(score_query(sandbox))
     if credited is not None:
-        await _notify(sandbox, total)
+        await _notify(sandbox, challenge.key, total)
     return SubmitResult(
         correct=True,
         already_solved=credited is None,
@@ -213,7 +223,7 @@ async def award_check(db: AsyncSession, *, sandbox_id: uuid.UUID, challenge_id: 
     credited = await _award(db, sandbox, challenge, AwardSource.CHECK)
     await db.commit()
     if credited is not None:
-        await _notify(sandbox, await db.scalar(score_query(sandbox)))
+        await _notify(sandbox, challenge.key, await db.scalar(score_query(sandbox)))
     return credited is not None
 
 

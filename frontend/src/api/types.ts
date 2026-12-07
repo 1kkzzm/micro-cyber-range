@@ -42,6 +42,7 @@ export type SandboxEvent = (
   | { type: "attack.output"; run_id: string; line: string; ts: string }
   | { type: "attack.finished"; run_id: string; exit_code: number; ts: string }
   | { type: "check.result"; challenge: string; passed: boolean; ts: string }
+  | { type: "challenge.solved"; challenge: string; ts: string }
   | { type: "ids.alert"; signature: string; src_ip: string; dest_ip: string; ts: string }
   | { type: "sandbox.destroyed"; ts: string }
   | {

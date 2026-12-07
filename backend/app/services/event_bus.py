@@ -2,7 +2,7 @@
 
 Worker (sync) publish -> API (async) subscribe -> đẩy xuống WebSocket client.
 Channel:
-    sandbox:<id>   : node.status, provision.step/done/failed, attack.*, check.result, ids.alert
+    sandbox:<id>   : node.status, provision.step/done/failed, attack.*, check.result, challenge.solved, ids.alert
     scoreboard     : score.updated
 
 Mỗi event là JSON: {"type": "...", "ts": "...", ...payload}. Spec yêu cầu
