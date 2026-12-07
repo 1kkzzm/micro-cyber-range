@@ -183,6 +183,12 @@ Sau lượt kiểm, đã xóa sandbox và tài khoản thử. Readiness trở l�
 
 Trên VM Ubuntu 24.04.5, bản web `5af3f4e` dùng API thật để kiểm luồng instructor import JSON, publish, giao bài và tạo sandbox cho student. Trong Edge, student không thấy nút **Award points** và gọi API chấm tay nhận `403`. Instructor hủy xác nhận thì challenge vẫn chưa được chấm. Khi instructor xác nhận, bảng điểm đang mở ở phiên student hiển thị **30 điểm sau 0,08 giây** trong một lượt đo, không tải lại trang. Gửi lại yêu cầu cộng 0 điểm và audit log chỉ ghi một lần chấm. Đã dọn sandbox, scenario và hai tài khoản thử.
 
+### 2.10 Chấm flag tĩnh và flag HMAC trong cùng scenario
+
+Trên VM Ubuntu 24.04.5, bản backend `1abd8c7` cấp hai sandbox cho hai student thật từ cùng một scenario. Cả hai được 10 điểm với cùng đáp án tĩnh và 30 điểm từ flag HMAC lấy trong container riêng. Hai flag HMAC khác nhau. Khi student thứ hai nộp flag HMAC của student thứ nhất, API từ chối và ghi một audit `integrity.flag_shared`. Nộp lại flag tĩnh cộng 0 điểm. API của student không trả digest hoặc source topology. Schema thiếu nguồn flag, digest sai định dạng hoặc khai báo đồng thời `sha256` và `inject` đều bị từ chối.
+
+Đã dọn scenario, tài khoản và container thử. Kiểm thử backend trong phạm vi không chạy attack engine đạt **235 pass, 1 skip, 84,87% coverage**. Ba nhóm test topology, VM node và orchestrator đạt **39 pass**.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
