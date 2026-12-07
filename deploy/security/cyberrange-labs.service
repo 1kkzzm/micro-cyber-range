@@ -1,0 +1,22 @@
+[Unit]
+Description=Cyber Range Docker daemon for remapped lab nodes
+After=network.target docker.service
+Wants=docker.service
+Requires=cyberrange-labs.socket
+
+[Service]
+Type=notify
+Delegate=yes
+RuntimeDirectory=cyberrange-labs
+StateDirectory=cyberrange-labs
+StateDirectoryMode=0711
+Environment=CR_LAB_REMAP_USER=default
+Environment=CR_LAB_BRIDGE_ADDRESS=198.19.255.1/29
+ExecStartPre=/bin/sh -ec '/usr/sbin/ip link add dev cr-lab0 type bridge; touch /run/cyberrange-labs/bridge; printf "{}\n" > /run/cyberrange-labs/daemon.json'
+ExecStartPre=/usr/sbin/ip addr add ${CR_LAB_BRIDGE_ADDRESS} dev cr-lab0
+ExecStartPre=/usr/sbin/ip link set dev cr-lab0 up
+ExecStart=/usr/bin/dockerd --config-file=/run/cyberrange-labs/daemon.json --host=fd:// --data-root=/var/lib/cyberrange-labs --exec-root=/run/cyberrange-labs/engine --pidfile=/run/cyberrange-labs/docker.pid --containerd-namespace=cyberrange-labs --containerd-plugins-namespace=cyberrange-labs-plugins --userns-remap=${CR_LAB_REMAP_USER} --bridge=cr-lab0 --iptables=false --ip6tables=false --ip-forward=false --ip-masq=false
+ExecStopPost=/bin/sh -ec 'if [ -f /run/cyberrange-labs/bridge ]; then /usr/sbin/ip link del dev cr-lab0; fi'
+
+[Install]
+WantedBy=multi-user.target

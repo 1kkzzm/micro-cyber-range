@@ -67,6 +67,34 @@ Trên VPS, cấp lab OSPF qua HTTPS trong **3,28 giây**. File FRR cài vào c�
 | Đổi cổng web | `CR_HTTP_PORT=9000` trong `.env` |
 | Giới hạn số sandbox | `CR_MAX_ACTIVE_SANDBOXES_TOTAL` trong `.env` (16 GB RAM → 4) |
 
+### Daemon riêng có ánh xạ UID cho lab
+
+Trên Ubuntu dùng `CR_NETWORK_DRIVER=linux-bridge`, có thể đặt các node lab vào daemon riêng với
+`userns-remap`. Worker và Docker proxy dùng cùng socket, còn Compose tiếp tục triển khai API,
+PostgreSQL, Redis và gateway trên daemon chính. Daemon lab dùng bridge `cr-lab0`, không bật NAT
+hay rule iptables của Docker. Kiểm tra `198.19.255.0/29` và tên `cr-lab0` chưa được dùng trước khi cài.
+Nếu subnet trùng mạng hiện hữu, đặt `CR_LAB_BRIDGE_ADDRESS` qua `systemctl edit cyberrange-labs`.
+
+Kết thúc các sandbox đang chạy trước khi chuyển socket. Cài hai unit systemd và nạp các image của
+chế độ managed từ daemon chính sau khi build.
+
+```bash
+sudo install -m 0644 deploy/security/cyberrange-labs.{service,socket} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cyberrange-labs.service
+docker save cyberrange/{host,router,server,traffic,ids}:latest \
+  | sudo docker -H unix:///run/cyberrange-labs.sock load
+```
+
+Nạp thêm `cyberrange/desktop:latest` hoặc `cyberrange/vpn:latest` khi dùng các tính năng tương ứng.
+Đặt `CR_LAB_DOCKER_SOCKET=/run/cyberrange-labs.sock` trong `.env` và chạy
+`docker compose up -d --no-deps docker-proxy worker`. Kiểm tra `/api/v1/health/ready` rồi tạo lab mới.
+Sau mỗi lần build lại node image, dùng `docker save` và `load` để cập nhật image trên daemon lab.
+
+Với CLI bảo trì cần `sudo`, truyền socket bằng `sudo env DOCKER_HOST=unix:///run/cyberrange-labs.sock`
+khi chạy `crange` hoặc script gọi Docker trực tiếp. Để quay về daemon chính, kết thúc sandbox, bỏ biến
+`CR_LAB_DOCKER_SOCKET` và tạo lại worker cùng Docker proxy trước khi dừng daemon và socket.
+
 ## 4. Ghi chú theo môi trường
 
 ### VMware Workstation / VirtualBox (khuyến nghị cho máy Windows/macOS)

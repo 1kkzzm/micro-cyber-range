@@ -26,6 +26,12 @@ x-backend-env: &backend-env
   CR_VPN_PEER_SECRET: ${CR_VPN_PEER_SECRET:-}
   CR_DESKTOP_VNC_SECRET: ${CR_DESKTOP_VNC_SECRET:-}
 
+x-lab-docker-socket: &lab-docker-socket
+  type: bind
+  source: ${CR_LAB_DOCKER_SOCKET:-/var/run/docker.sock}
+  target: /var/run/docker.sock
+  bind: { create_host_path: false }
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -60,7 +66,8 @@ services:
     image: tecnativa/docker-socket-proxy:0.3
     restart: unless-stopped
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - <<: *lab-docker-socket
+        read_only: true
       - ./deploy/docker-proxy/haproxy.cfg.template:/usr/local/etc/haproxy/haproxy.cfg.template:ro
     mem_limit: 32m
 
@@ -109,7 +116,7 @@ services:
       ORCH_VM_KVM: ${ORCH_VM_KVM:-0}   # 1 = node VM chạy KVM (setup.sh tự đặt theo /dev/kvm)
       ORCH_IDS_MIRROR: ${ORCH_IDS_MIRROR:-auto}   # tc | hub | auto (setup.sh thử kernel rồi đặt)
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      - *lab-docker-socket
       - scenario-bundles:/srv/scenario-bundles:ro
       - ./deploy/security/seccomp:/srv/seccomp:ro
     depends_on:
