@@ -101,6 +101,12 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
   bind-mount đổi owner. Với lab đơn máy, các lớp seccomp/AppArmor/cap đã chặn các primitive thoát phổ biến
   nên nhóm chọn **không bật mặc định**, ghi nhận đây là hướng mở rộng.
 
+  Trên daemon riêng ở VM Ubuntu, `userns-remap` ánh xạ UID 0 trong node sang UID 100000 trên VM.
+  Bảy test mạng cần quyền đặc biệt chạy đạt. Khi worker và Docker proxy trỏ vào daemon này, đã kiểm
+  CTF, routing, firewall, IDS, VNC/RDP và hai tunnel WireGuard độc lập. Cấu hình thử với `--bridge none`
+  đã gỡ `docker0` của daemon chính trên VM. Đã dừng daemon thử và khôi phục `docker0`. VPS dùng cấu hình
+  Docker ban đầu.
+
 ## 5. Checklist nghiệm thu Step 9
 
 - [x] `make isolation` → **PASS** (0 gói rò rỉ, có pcap làm bằng chứng): 114 frame trên mọi port của

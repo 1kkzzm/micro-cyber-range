@@ -286,3 +286,23 @@ Kiểm lại mã của bản `4c81a68` trên Windows. Backend có **236 pass, 1 
   client bị cấm không kết nối được cổng 80, bộ chấm tự động cộng 100 điểm.
 - Backend **245 pass, 1 skip**, coverage **87,77%**. Frontend **69 pass**. Orchestrator **121 pass,
   1 skip** trên Windows và **7 pass** trong nhóm cần quyền đặc biệt trên VM Ubuntu.
+
+### 5.2 Hồi quy sau triển khai `e95e357`
+
+- Edge chạy đúng lệnh đầu tiên `id -u` qua WebSocket khi bắt đầu gõ sau `Connected` trong cả ba bài
+  CTF offline. API chấm được **20/20 flag**, instructor vẫn mở được terminal trong cả hai kích thước
+  viewport đã thử. Các bài khai báo shell tường minh tiếp tục dùng giá trị trong topology.
+- Bài firewall trả **HTTP 200** ở `/` cho cả hai client trước khi cấu hình. Sau khi áp dụng rule, nginx
+  trả HTTP 200 cho client được phép, client bị cấm không kết nối được và bộ chấm cộng 100 điểm.
+- Docker `userns-remap` trên daemon riêng của VM ánh xạ UID 0 sang UID 100000. **7/7 test** mạng cần
+  quyền đặc biệt đạt, gồm routing, restart, teardown và mirror traffic sang IDS. [Phạm vi kiểm thử](08-security.md#43-non-root-và-userns-remap)
+- Backend bản `e95e357` đạt **246 pass, 1 skip**, coverage **87,78%**.
+
+### 5.3 Hồi quy WireGuard ở bản `558c2e4`
+
+- Trên VM, worker và Docker proxy đi qua daemon có `userns-remap`. CTF và chấm 20 flag, routing,
+  firewall, IDS và VNC/RDP hoạt động. Hai tunnel WireGuard vào đúng hai lab trùng subnet, khóa của
+  lab A bị từ chối ở lab B và lưu lượng tunnel không đến được dịch vụ quản trị trên VM.
+- Lượt thử đầu phát hiện `iproute2` có thể trả bản ghi link không có `ifname`. Bản `558c2e4` xử lý
+  bản ghi này, đạt **4/4 test VPN** và đã được triển khai lên VPS. Phép đo tunnel trên VM áp dụng cho
+  cấu hình VM. API trên VPS báo WireGuard đang tắt.
