@@ -602,14 +602,14 @@ paths:
           description: If-Match không hợp lệ
         '412':
           description: ETag không khớp phiên bản hiện tại
+        '428':
+          description: Cần If-Match với ETag của phiên bản
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-        '428':
-          description: Cần If-Match với ETag của phiên bản
     patch:
       tags:
       - scenarios
@@ -662,14 +662,14 @@ paths:
           description: If-Match không hợp lệ
         '412':
           description: ETag không khớp phiên bản hiện tại
+        '428':
+          description: Cần If-Match với ETag của phiên bản
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-        '428':
-          description: Cần If-Match với ETag của phiên bản
     delete:
       tags:
       - scenarios
@@ -707,14 +707,14 @@ paths:
           description: If-Match không hợp lệ
         '412':
           description: ETag không khớp phiên bản hiện tại
+        '428':
+          description: Cần If-Match với ETag của phiên bản
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-        '428':
-          description: Cần If-Match với ETag của phiên bản
   /api/v1/scenarios/{scenario_id}/graph:
     get:
       tags:

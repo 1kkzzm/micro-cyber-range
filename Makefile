@@ -39,7 +39,7 @@ test: ## Unit test (không cần root/Docker)
 test-privileged: ## Integration test orchestrator (cần sudo + Docker + images)
 	sudo -E env PATH=$$PATH uv run --package cyberrange-orchestrator pytest orchestrator/tests -m privileged -v
 
-openapi: ## Xuất docs/api/openapi.{json,yaml}
+openapi: ## Xuất OpenAPI 3.1 JSON/YAML và 3.0.3 YAML
 	uv run python scripts/export_openapi.py
 
 migration: ## Tạo migration mới: make migration m="mo ta"

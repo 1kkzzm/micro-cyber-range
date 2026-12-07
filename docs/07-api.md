@@ -122,6 +122,6 @@ Client có thể gửi `"ping"` để giữ kết nối. Đóng với code `4401
 ## 5. Quy trình thay đổi API
 
 1. Sửa schema (`backend/app/schemas`) + route.
-2. `make openapi` → commit `docs/api/openapi.{json,yaml}`.
+2. `make openapi` → commit các bản OpenAPI 3.1 và 3.0.3 trong `docs/api/`.
 3. `cd frontend && npm run gen:api` → commit `src/api/schema.d.ts`.
 4. CI fail nếu quên bước 2 hoặc 3.
