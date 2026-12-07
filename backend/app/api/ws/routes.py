@@ -15,11 +15,20 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from collections.abc import Coroutine
 from contextlib import aclosing, suppress
+from typing import Any
 
 import structlog
 from docker.errors import DockerException
-from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    HTTPException,
+    Query,
+    WebSocket,
+    WebSocketDisconnect,
+    WebSocketException,
+)
 from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -52,6 +61,7 @@ WS_FORBIDDEN = 4403  # đăng nhập hợp lệ nhưng không có quyền với 
 WS_NOT_FOUND = 4404  # node không tồn tại, chưa có container, hoặc console.type != shell
 WS_NOT_RUNNING = 4409  # node chưa ở trạng thái running (pending/stopped/error)
 WS_INTERNAL_ERROR = 1011
+WS_ACCOUNT_CHECK_SECONDS = 5
 
 
 async def _authenticate(ticket: str | None) -> User | None:
@@ -106,6 +116,31 @@ async def _open(
     return user
 
 
+async def _watch_account(user: User) -> None:
+    while True:
+        await asyncio.sleep(WS_ACCOUNT_CHECK_SECONDS)
+        try:
+            async with asyncio.timeout(3), AsyncSessionLocal() as db:
+                account = (
+                    await db.execute(select(User.role, User.is_active).where(User.id == user.id))
+                ).one_or_none()
+        except (SQLAlchemyError, TimeoutError) as exc:
+            raise WebSocketException(code=WS_INTERNAL_ERROR) from exc
+        if account is None or not account.is_active or account.role != user.role:
+            raise WebSocketException(code=WS_UNAUTHORIZED)
+
+
+async def _serve_for_account(ws: WebSocket, user: User, *coros: Coroutine[Any, Any, None]) -> bool:
+    error = await pump(*coros, _watch_account(user))
+    if isinstance(error, WebSocketException):
+        with suppress(RuntimeError, WebSocketDisconnect):
+            await ws.close(code=error.code)
+        return False
+    if error is not None:
+        raise error
+    return True
+
+
 async def _forward(
     ws: WebSocket, channel: str, *, staff_only_filter: bool = False, stream_ready: bool = False
 ) -> None:
@@ -145,18 +180,26 @@ async def _drain(ws: WebSocket) -> None:
 
 
 async def _stream(
-    ws: WebSocket, channel: str, *, staff_only_filter: bool = False, stream_ready: bool = False
+    ws: WebSocket,
+    user: User,
+    channel: str,
+    *,
+    staff_only_filter: bool = False,
+    stream_ready: bool = False,
 ) -> None:
     """Đẩy event của `channel` xuống client tới khi một trong hai chiều kết thúc.
 
     Client ngắt: `_drain` trả về, `pump` hủy `_forward` và chờ nó unsubscribe xong.
     Redis lỗi: `_forward` ném exception, đóng socket với 1011 để client biết mà kết nối lại.
     """
-    error = await pump(
-        _forward(ws, channel, staff_only_filter=staff_only_filter, stream_ready=stream_ready),
-        _drain(ws),
-    )
-    if error is not None:
+    try:
+        await _serve_for_account(
+            ws,
+            user,
+            _forward(ws, channel, staff_only_filter=staff_only_filter, stream_ready=stream_ready),
+            _drain(ws),
+        )
+    except Exception as error:
         log.warning("ws_stream_failed", channel=channel, error=repr(error))
         try:
             await ws.close(code=WS_INTERNAL_ERROR)
@@ -176,6 +219,7 @@ async def sandbox_events(
         return
     await _stream(
         ws,
+        user,
         event_bus.sandbox_channel(str(sandbox_id)),
         staff_only_filter=user.role == UserRole.STUDENT,
         stream_ready=stream_ready,
@@ -245,13 +289,17 @@ async def node_terminal(
         log.warning("terminal_docker_unavailable", error=repr(exc))
         await ws.close(code=WS_INTERNAL_ERROR)
         return
-    await terminal_proxy.bridge_terminal(
+    await _serve_for_account(
         ws,
-        docker_api=api,
-        container_name=container,
-        shell=shell,
-        user=console_user,
-        close_api=True,
+        user,
+        terminal_proxy.bridge_terminal(
+            ws,
+            docker_api=api,
+            container_name=container,
+            shell=shell,
+            user=console_user,
+            close_api=True,
+        ),
     )
 
 
@@ -331,14 +379,19 @@ async def node_desktop(
     try:
         api = await asyncio.to_thread(terminal_proxy.docker_api)
         try:
-            await desktop_session.serve_desktop(
+            if not await _serve_for_account(
                 ws,
-                api,
-                container,
-                guacd_host=settings.guacd_host,
-                password=password,
-                protocol=protocol,
-            )
+                user,
+                desktop_session.serve_desktop(
+                    ws,
+                    api,
+                    container,
+                    guacd_host=settings.guacd_host,
+                    password=password,
+                    protocol=protocol,
+                ),
+            ):
+                return
         finally:
             await asyncio.to_thread(api.close)
     except WebSocketDisconnect:
@@ -359,6 +412,7 @@ async def node_desktop(
 async def scoreboard_ws(
     ws: WebSocket, ticket: str | None = Query(None), stream_ready: bool = Query(False)
 ):
-    if await _open(ws, ticket) is None:
+    user = await _open(ws, ticket)
+    if user is None:
         return
-    await _stream(ws, event_bus.SCOREBOARD_CHANNEL, stream_ready=stream_ready)
+    await _stream(ws, user, event_bus.SCOREBOARD_CHANNEL, stream_ready=stream_ready)
