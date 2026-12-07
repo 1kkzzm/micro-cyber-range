@@ -1,4 +1,4 @@
-"""Hash mật khẩu (bcrypt) + JWT access/refresh token (PyJWT)."""
+"""Hash mật khẩu và cấp JWT access/refresh token."""
 
 from __future__ import annotations
 
@@ -9,12 +9,15 @@ from typing import Any, Literal
 import bcrypt
 import jwt
 from anyio import CapacityLimiter, to_thread
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
 
 from .config import settings
 
 TokenType = Literal["access", "refresh"]
 REFRESH_VERSION = 1
 _PASSWORD_WORK = CapacityLimiter(1)
+_ARGON2 = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
 
 
 def hash_password(password: str) -> str:
@@ -23,8 +26,10 @@ def hash_password(password: str) -> str:
 
 def verify_password(password: str, password_hash: str) -> bool:
     try:
+        if password_hash.startswith("$argon2id$"):
+            return _ARGON2.verify(password_hash, password)
         return bcrypt.checkpw(password.encode(), password_hash.encode())
-    except ValueError:
+    except (InvalidHashError, VerificationError, ValueError):
         return False
 
 
