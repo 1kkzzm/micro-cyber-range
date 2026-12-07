@@ -144,6 +144,19 @@ Trên bản `41590ac` qua HTTPS, UAT-09 với hai student thử trả `403` cho 
 
 UAT-10 xác nhận owner vẫn bị từ chối mở terminal và điều khiển node có `student_access: false`. Dùng lại vé WebSocket đã tiêu thụ trả `4401`. Sau khi admin khóa tài khoản, bốn phiên đang mở (events, terminal, scoreboard, desktop) đóng `4401` trong lượt đo **3,91–4,96 giây**. Khi admin đổi một instructor xuống student, phiên events đang truy cập sandbox của người khác cũng đóng `4401`. Đã dọn toàn bộ tài khoản, scenario và sandbox thử.
 
+### 2.8 Khôi phục yêu cầu sandbox sau khi Redis gián đoạn
+
+Một lượt kiểm với bản `646b044` trên VM Ubuntu 24.04.5 cô lập. Khi dừng Redis, API vẫn đọc được PostgreSQL và readiness trả `503`.
+
+| Thao tác | Kết quả |
+|---|---|
+| Tạo sandbox khi Redis dừng | REST trả `202` sau **6,10 s**. PostgreSQL lưu job `queued`, 0 lần chạy và chưa có container. Yêu cầu tạo thứ hai vượt quota trả `429`. |
+| Bật Redis, để scheduler tự phục hồi | Chính job đã lưu đưa sandbox lên `RUNNING` sau **9,14 s**. Ba container được tạo và ping qua router thành công. Giao lại cùng job giữ nguyên ba container và bộ đếm 1 lần chạy. |
+| Xóa sandbox khi Redis dừng | REST trả `202` sau **6,04 s**. Sau khi Redis trở lại, chính job đã lưu hoàn tất sau **7,27 s**, chạy một lần và dọn tài nguyên sandbox. |
+| Hủy tạo sandbox trước khi Redis trở lại | Job tạo chuyển sang `cancelled`, 0 lần chạy. Docker không ghi sự kiện tạo container cho sandbox này sau khi Redis phục hồi. |
+
+Sau lượt kiểm, đã xóa sandbox và tài khoản thử. Readiness trở lại bình thường.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
