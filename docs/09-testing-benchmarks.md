@@ -107,6 +107,17 @@ Chạy `CR_SEED_DEMO=1 ./setup.sh --managed --gui` và mở lab **Managed Guacam
 
 Kiểm lại qua domain HTTPS trên bản `fc953b9` của VPS ARM64. Edge xác nhận ba canvas và nhận input trên VNC, SSH và RDP. SSH chuyển đúng phím `>` và tạo file xác minh nội dung UID `1000`. Student khác nhận WebSocket `4403`. Guacd healthy trong mạng Compose nội bộ và không publish port trên host. Nginx trả đúng nội dung thư viện Guacamole từ ảnh build bằng checkout có mode `0600`, và log API/Nginx của lượt kiểm không chứa query ticket.
 
+Đo trên bản web `52c45a0`, Edge 1440 × 1080 trên Windows và VM Ubuntu 24.04.5 qua VMware NAT. Khi console nằm trong vùng cuộn, bản cũ gửi click ở điểm hiển thị `(105, 93)` thành `(104, -15)`. Bản sửa lấy tọa độ từ khung hiển thị thực tế. Đo từ sự kiện chuột/phím của trình duyệt đến frame đầu tiên đổi màu trên canvas, do một cửa sổ X11 trong node phản hồi input. Mỗi loại input giữ 30 mẫu sau 5 lượt warm-up, ở độ phân giải guest 1024 × 768.
+
+| Phiên | Input | p50 | p95 | Max | Mẫu ≥ 100 ms |
+|---|---|---:|---:|---:|---:|
+| VNC | Phím | 62,2 ms | 79,7 ms | 95,5 ms | 0/30 |
+| VNC | Chuột | 94,5 ms | 112,7 ms | 113,4 ms | 12/30 |
+| RDP | Phím | 62,6 ms | 63,6 ms | 78,8 ms | 0/30 |
+| RDP | Chuột | 78,8 ms | 112,9 ms | 113,2 ms | 9/30 |
+
+Cả 120 thao tác đã nhận phản hồi. Ngưỡng 100 ms ở bước 6 đạt cho các mẫu phím trên, còn mẫu chuột có lượt vượt ngưỡng ở cả hai giao thức. Hai thử nghiệm đổi tham số x11vnc trên VM vẫn còn lượt chuột vượt ngưỡng. Số đo trên dùng cấu hình desktop mặc định.
+
 ### 2.4 Đo lại OSPF và chấm tự động trên VPS
 
 Ngày 08/12/2026, bản `21f3510` đặt Hello/Dead 2/8 giây cho link transit của bài **OSPF and passive monitoring** và chu kỳ chấm nền mặc định 10 giây. Mỗi lượt bắt đầu ở sandbox mới, áp cấu hình r3 sau khi worker ghi nhận check đầu tiên chưa đạt. Lấy mốc từ trước lệnh cấu hình và quan sát trạng thái FRR, ping, REST alerts và bảng điểm. Cả ba lượt chạy chỉ dựa vào chấm tự động.
