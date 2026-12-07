@@ -187,7 +187,7 @@ Trên VM Ubuntu 24.04.5, bản web `5af3f4e` dùng API thật để kiểm luồ
 
 Trên VM Ubuntu 24.04.5, bản backend `1abd8c7` cấp hai sandbox cho hai student thật từ cùng một scenario. Cả hai được 10 điểm với cùng đáp án tĩnh và 30 điểm từ flag HMAC lấy trong container riêng. Hai flag HMAC khác nhau. Khi student thứ hai nộp flag HMAC của student thứ nhất, API từ chối và ghi một audit `integrity.flag_shared`. Nộp lại flag tĩnh cộng 0 điểm. API của student không trả digest hoặc source topology. Schema thiếu nguồn flag, digest sai định dạng hoặc khai báo đồng thời `sha256` và `inject` đều bị từ chối.
 
-Đã dọn scenario, tài khoản và container thử. Kiểm thử backend trong phạm vi không chạy attack engine đạt **235 pass, 1 skip, 84,87% coverage**. Ba nhóm test topology, VM node và orchestrator đạt **39 pass**.
+Kiểm lại qua HTTPS trên VPS cho cùng kết quả. Đã dọn scenario, tài khoản và container ở cả hai môi trường. Kiểm thử backend trong phạm vi không chạy attack engine đạt **235 pass, 1 skip, 84,87% coverage**. Ba nhóm test topology, VM node và orchestrator đạt **39 pass**.
 
 ## 3. Môi trường đo (ghi vào báo cáo)
 
