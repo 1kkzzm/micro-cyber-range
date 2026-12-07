@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
@@ -49,6 +50,40 @@ async def test_publish_checks_runtime_for_new_and_draft_web_labs(client, instruc
         url, headers=write_headers, json={"is_published": True, "topology_yaml": WEB}
     )
     assert published.status_code == 200 and published.json()["is_published"], published.text
+
+
+async def test_publish_confines_background_traffic_to_the_sandbox(client, instructor_headers):
+    source = yaml.safe_load(WEB)
+    source["nodes"].append(
+        {
+            "name": "background",
+            "kind": "traffic",
+            "image": "cyberrange/traffic:latest",
+            "interfaces": [{"name": "eth1", "network": "lab", "ip": "10.43.40.25/24"}],
+            "console": {"type": "none"},
+            "student_access": False,
+        }
+    )
+    source["traffic"] = [
+        {"name": f"background-{kind}", "from": "background", "profile": kind, "target": "web"}
+        for kind in ("http", "dns", "icmp")
+    ]
+    for change in ({"target": "http://web:8080/"}, {"rate": "3/s"}, {"profile": "mixed"}):
+        invalid = deepcopy(source)
+        invalid["traffic"][0].update(change)
+        response = await client.post(
+            SCENARIOS,
+            headers=instructor_headers,
+            json={"topology_yaml": yaml.safe_dump(invalid), "is_published": True},
+        )
+        assert response.status_code == 422, response.text
+
+    response = await client.post(
+        SCENARIOS,
+        headers=instructor_headers,
+        json={"topology_yaml": yaml.safe_dump(source), "is_published": True},
+    )
+    assert response.status_code == 201 and response.json()["is_published"], response.text
 
 
 async def test_scenario_visibility_lifecycle(client, admin_headers, student_headers):

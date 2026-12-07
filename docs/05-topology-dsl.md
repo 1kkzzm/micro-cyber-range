@@ -116,6 +116,8 @@ monitoring:
 | `rate` | `N/s` hoặc `N/m` |
 | `autostart` | `true` = chạy ngay khi sandbox RUNNING |
 
+Trên runtime managed dùng Linux bridge, mỗi sandbox dùng tối đa một profile cho mỗi giao thức HTTP, DNS và ICMP. `from` trỏ đến node `kind: traffic` với image `cyberrange/traffic:latest`, `console.type: none`, `student_access: false` và một interface IPv4 không có route tĩnh. `target` là tên node host/server có một interface IPv4 trên cùng segment. `rate` dùng số nguyên dương và giới hạn 2 lượt/giây cho mỗi profile. Profile DNS gửi truy vấn tới IP của node đích và cần dịch vụ DNS trên node đó để nhận trả lời.
+
 ## 8. `attacks[]`
 
 | Field | Ghi chú |

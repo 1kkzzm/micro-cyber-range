@@ -1,7 +1,7 @@
 """Capabilities permitted on the managed lab path."""
 
 import re
-from ipaddress import IPv4Address, IPv4Interface, IPv4Network
+from ipaddress import IPv4Address, IPv4Interface, IPv4Network, ip_interface
 
 from app.core.config import settings
 from orchestrator.topology.schema import (
@@ -13,6 +13,7 @@ from orchestrator.topology.schema import (
     NodeKind,
     Topology,
 )
+from orchestrator.traffic import traffic_command
 from orchestrator.wireguard import MANAGED_PEER_IPV4, MANAGED_SERVER_IPV4, validate_endpoint
 
 IMAGES = {
@@ -20,6 +21,7 @@ IMAGES = {
     NodeKind.ROUTER: "cyberrange/router:latest",
     NodeKind.SERVER: "cyberrange/server:latest",
     NodeKind.IDS: "cyberrange/ids:latest",
+    NodeKind.TRAFFIC: "cyberrange/traffic:latest",
     NodeKind.DESKTOP: "cyberrange/desktop:latest",
     NodeKind.VPN: "cyberrange/vpn:latest",
 }
@@ -84,6 +86,54 @@ def _supports_check(check: CheckSpec, nodes: dict[str, Node]) -> bool:
     )
 
 
+def _supports_traffic(topo: Topology, nodes: dict[str, Node], network_driver: str) -> bool:
+    if not topo.traffic:
+        return True
+    if network_driver != "linux-bridge":
+        return False
+    protocols = {profile.profile for profile in topo.traffic}
+    if protocols - {"http", "dns", "icmp"} or len(protocols) != len(topo.traffic):
+        return False
+    if len({profile.name for profile in topo.traffic}) != len(topo.traffic):
+        return False
+
+    for profile in topo.traffic:
+        source, target = nodes.get(profile.source), nodes.get(profile.target)
+        if (
+            source is None
+            or source.kind != NodeKind.TRAFFIC
+            or target is None
+            or target.kind not in {NodeKind.HOST, NodeKind.SERVER}
+            or len(target.interfaces) != 1
+            or re.fullmatch(r"[1-9][0-9]{0,2}/[sm]", profile.rate) is None
+        ):
+            return False
+        source_iface, target_iface = source.interfaces[0], target.interfaces[0]
+        if source_iface.network != target_iface.network or not (
+            source_iface.ip and target_iface.ip
+        ):
+            return False
+        source_ip, target_ip = ip_interface(source_iface.ip), ip_interface(target_iface.ip)
+        if (
+            not isinstance(source_ip, IPv4Interface)
+            or not isinstance(target_ip, IPv4Interface)
+            or source_ip.network != target_ip.network
+            or any(
+                address.ip.is_multicast
+                or address.ip.is_loopback
+                or address.ip
+                in (address.network.network_address, address.network.broadcast_address)
+                for address in (source_ip, target_ip)
+            )
+        ):
+            return False
+        try:
+            traffic_command(topo, profile.name, "start")
+        except ValueError:
+            return False
+    return True
+
+
 def supports_runtime(
     topo: Topology,
     *,
@@ -91,7 +141,7 @@ def supports_runtime(
     desktop_enabled: bool = False,
     vpn_endpoint: str | None = None,
 ) -> bool:
-    if topo.attacks or topo.traffic:
+    if topo.attacks:
         return False
     ids = topo.monitoring.ids
     if ids and (
@@ -120,6 +170,13 @@ def supports_runtime(
                 return False
         elif node.console.type in DESKTOP_PORTS:
             return False
+        if node.kind == NodeKind.TRAFFIC and (
+            node.student_access
+            or node.console.type != ConsoleType.NONE
+            or node.routes
+            or len(node.interfaces) != 1
+        ):
+            return False
         if node.kind == NodeKind.IDS:
             if (
                 ids is None
@@ -141,6 +198,8 @@ def supports_runtime(
         ):
             return False
     nodes = {node.name: node for node in topo.nodes}
+    if not _supports_traffic(topo, nodes, network_driver):
+        return False
     for challenge in topo.challenges:
         if challenge.type == "flag" and challenge.flag is not None:
             injection = challenge.flag.inject
