@@ -85,6 +85,12 @@ def resolve_console(topology_yaml: str | None, node_name: str) -> tuple[str, str
         return None
 
     shell = node.console.shell
+    if "shell" not in node.console.model_fields_set and node.image in (
+        "cyberrange/host:latest",
+        "cyberrange/server:latest",
+    ):
+        # BusyBox ash queries the cursor at startup and can consume early input.
+        shell = "/bin/bash"
     if not shell or len(shell) > MAX_SHELL_LEN or any(ch in shell for ch in ("\x00", "\n", "\r")):
         raise ValueError("console.shell không hợp lệ")
     try:

@@ -492,6 +492,22 @@ def test_resolve_console_defaults_and_valid_nodes():
     assert resolve_console(yaml_text, "missing") is None
 
 
+def test_builtin_console_defaults_to_bash_and_preserves_explicit_sh():
+    yaml_text = _topo_yaml(
+        "  - { name: host, kind: host, image: 'cyberrange/host:latest' }\n"
+        "  - { name: server, kind: server, image: 'cyberrange/server:latest' }\n"
+        "  - { name: custom, kind: host, image: 'custom/alpine:latest' }\n"
+        "  - name: explicit\n"
+        "    kind: host\n"
+        "    image: cyberrange/host:latest\n"
+        "    console: { shell: /bin/sh, user: student }\n"
+    )
+    assert resolve_console(yaml_text, "host") == ("/bin/bash", None)
+    assert resolve_console(yaml_text, "server") == ("/bin/bash", None)
+    assert resolve_console(yaml_text, "custom") == ("/bin/sh", None)
+    assert resolve_console(yaml_text, "explicit") == ("/bin/sh", "student")
+
+
 @pytest.mark.parametrize(
     "console_block",
     [

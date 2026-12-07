@@ -60,7 +60,7 @@ Field lạ → **lỗi** (`extra="forbid"`), để bắt lỗi gõ sai tên.
 | `files[]` | `{src, dst, mode="0644"}` | `[]` | `src` tương đối với thư mục chứa YAML |
 | `exec[]` | list[string] | `[]` | chạy theo thứ tự SAU khi mạng sẵn sàng |
 | `env` | map | `{}` | |
-| `console` | `{type: shell\|vnc\|none, shell="/bin/sh", user?}` | shell | |
+| `console` | `{type: shell\|vnc\|none, shell?, user?}` | shell | Mặc định `/bin/bash` với image host và server tích hợp khi mở console qua web. Các image khác mặc định `/bin/sh`. |
 | `student_access` | bool | `true` | `false` = student thấy trên graph nhưng không mở được console |
 | `vm` | `{memory="256m", vcpus=1}` | — | chỉ cho `kind: vm`: RAM guest (64m–512m), số vCPU (1–2) |
 
