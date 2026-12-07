@@ -214,7 +214,7 @@ LOGIN=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/jso
 
 echo "== 7/7 Seed dữ liệu mẫu =="
 if [[ "${CR_SEED_DEMO:-0}" == 1 ]]; then
-  "${COMPOSE[@]}" exec -T api python /srv/scripts/seed.py
+  "${COMPOSE[@]}" exec -T api python /srv/scripts/seed.py </dev/null
 else
   echo "   Bỏ qua tài khoản demo (CR_SEED_DEMO=1 để bật)."
 fi

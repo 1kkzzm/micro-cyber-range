@@ -40,6 +40,10 @@ git clone <repo> micro-cyber-range && cd micro-cyber-range
 6.8) sạch (6 GB RAM, 4 vCPU): lần đầu mất 27 phút (22.04) và 47 phút (24.04, 1 image phải thử lại),
 phần lớn là build image; API healthy + đăng nhập admin OK.
 
+Ngày 08/12/2026, `CR_SEED_DEMO=1 ./setup.sh --managed` chạy trong 231 giây trên VMware với ảnh Ubuntu 24.04.5 LTS mới, 4 vCPU, 8 GB RAM và ổ 32 GB. Script tự cài Docker Engine 29.1.3 và Compose 2.40.3, nạp AppArmor và chạy migration PostgreSQL. Admin và student đăng nhập được, student thấy 6 bài mẫu. Lab 3 node provision trong 0,60 giây, ping qua router không mất gói và teardown dọn container, bridge, veth. Máy ảo thử nghiệm dùng Docker và không có `/dev/kvm`.
+
+Trên cùng máy ảo, lab 4 node import từ ZIP xác nhận FRR học subnet ở đầu bên kia bằng RIPv2 và hai host ping được qua lại. Chạy lại `setup.sh --managed --no-build` với seed bật giữ nguyên `.env` và mật khẩu demo.
+
 ## 3. Vận hành thường ngày
 
 | Việc | Lệnh |
