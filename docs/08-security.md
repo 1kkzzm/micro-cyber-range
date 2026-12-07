@@ -54,8 +54,6 @@ Không có cách làm rootless tương đương. Vì vậy:
 - **Chỉ duy nhất** worker có đặc quyền; nó **không mở cổng mạng nào** (chỉ kéo job từ Redis).
 - Input của worker là ID (sandbox, attack run) — dữ liệu thật đọc từ DB đã được API validate.
 - Mọi tên tài nguyên kernel sinh từ `naming.py` (regex-safe), không lấy chuỗi tự do từ người dùng.
-- Ghi trong báo cáo như một **trade-off có ý thức** (đúng tinh thần "non-root Docker execution":
-  API + mọi node sandbox đều non-root/giảm quyền).
 
 ## 4. Hardening container node (mặc định trong `DockerRuntime.build_create_kwargs`)
 
@@ -91,6 +89,8 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
 `signal (receive) peer=runc` (thiếu thì `docker rm -f` chờ timeout, teardown 30 s).
 
 ### 4.3 Non-root & `userns-remap` — trade-off
+- Trên VPS bản `4c81a68`, API chạy UID 10001, worker chạy UID 0. Image desktop mặc định dùng
+  `student`, còn image host và router mặc định khởi động với UID 0.
 - **Bên trong node vẫn là root** cho router/host/attacker/ids: entrypoint FRR cần root rồi tự hạ quyền
   xuống `frr`; Suricata cần raw socket; sinh viên cần cấu hình `ip`/`iptables` trong node. Giảm rủi ro bằng
   `cap_drop=ALL` + cap tối thiểu, `no-new-privileges`, seccomp, AppArmor, rootfs chỉ đọc cho ids/traffic.
@@ -116,7 +116,7 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
 - [x] `docker inspect` mọi node: `CapDrop=[ALL]`, `NetworkMode=none`, `SecurityOpt` đủ (`scripts/test_hardening.sh`)
 - [x] Coverage backend ≥ 70% (`fail_under = 70` trong `backend/pyproject.toml`, CI chặn nếu thấp hơn):
   84.8% (233 test, 01/12/2026)
-- [x] RAM idle 1 sandbox 5 node + platform < 2.5 GB: 619.2 MB ± 0.5 (`scripts/bench_resources.sh`)
+- [x] RAM toàn host với một sandbox 5 node đang idle dưới 2,5 GB, tối đa 1.155,2 MiB trên VM. [Biên bản đo](09-testing-benchmarks.md)
 
 Lần chạy gần nhất (02/12/2026, VPS Ubuntu 24.04.5 ARM64 Neoverse-N1 4 nhân, 24 GB, kernel
 7.0.0-1017-oracle, Docker 29.10.0): `test_isolation.sh`, `test_resource_limits.sh`, `test_hardening.sh`

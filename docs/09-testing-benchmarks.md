@@ -30,7 +30,7 @@ line coverage của `app`, trừ `app/workers/*`. Lấy `coverage.xml` từ arti
 | # | Chỉ số (spec 3.9) | Ngưỡng 100% | Công cụ | Phương pháp | File kết quả |
 |---|---|---|---|---|---|
 | 1 | Provisioning 5 node | < 15 s | `scripts/bench_provision.py` | 5 lần, scenario-01 (5 node), image đã có sẵn, lấy mean/max; ghi thời gian từng bước (networks/nodes/interfaces). `--network-only` đo riêng lõi mạng khi phần nội dung chưa xong; `--image N=IMG` thay tạm image (ghi vào CSV); `--keep-last` giữ sandbox cho phép đo RAM | `docs/report/data/provision_times.csv` |
-| 2 | RAM idle 5 node | < 2.5 GB | `scripts/bench_resources.sh --runs 3 --idle 60 --gap 20` | 1 sandbox RUNNING, idle 60 s, `docker stats` tổng sandbox + platform, 3 lần → mean ± sd | `resources_*.csv` |
+| 2 | RAM idle toàn host với 5 node | < 2.5 GB | `scripts/bench_resources.sh --runs 3 --idle 60 --gap 20` | 1 sandbox RUNNING, lấy `MemTotal − MemAvailable` sau 60 giây idle. Đo 3 lần và đối chiếu với `docker stats` của sandbox và platform | `resources_*.csv` ghi theo container, stdout ghi RAM toàn host |
 | 2b | Giới hạn cgroup có hiệu lực | memory/cpu/pids = DSL | `scripts/test_resource_limits.sh` | đối chiếu `memory.max`, `memory.swap.max=0`, `cpu.max`, `pids.max` với DSL; fork bomb, ăn RAM, ăn CPU trong 1 node → chỉ node đó bị giới hạn | `cgroup_limits_*.csv` + log |
 | 3 | Isolation | 0% leak | `scripts/test_isolation.sh` (`make isolation`) | 2 sandbox cùng topology (trùng IP); từ A: ARP, broadcast, nmap, ping/TCP tới host/Docker/Internet; tcpdump mọi port của B → đếm frame có MAC nguồn của A (phải 0) + 2 kiểm soát dương (B bắt được traffic của chính B; A thực sự đã phát traffic) | `docs/report/data/isolation/` (log, pcap, txt — không commit) |
 | 4a | Terminal latency | < 100 ms | `tests/e2e/test_latency.py` | 200 lần gửi 1 ký tự, đo echo round-trip, báo p50/p95/p99 | `terminal_latency.csv` |
@@ -214,6 +214,22 @@ Hai student mở cùng bài OSPF trong hai sandbox trùng subnet. Sau khi khôi 
 
 Trên VM, xóa riêng cursor của cảm biến thử để worker đọc lại EVE. Cursor được tạo lại và hai ID alert trong PostgreSQL giữ nguyên. Bản `a49eac3` đặt TTL 24 giờ cho cursor khi ghi. Trên VPS ghi nhận TTL dương và dọn sáu cursor cũ thuộc container đã xóa. Đã dọn sandbox và tài khoản thử ở cả hai môi trường.
 
+### 2.13 RAM toàn host với sandbox 5 node
+
+Đo lại trên VM Ubuntu 24.04.5, kernel 6.8.0-147-generic, 4 vCPU và 7.940,7 MiB RAM khả dụng cho kernel. Stack demo chạy bảy service, gồm guacd. Trước khi cấp lab, host dùng 1.059,7 MiB theo `MemTotal − MemAvailable`. Sandbox bốn host và một router chuyển sang `RUNNING` trong **0,55 giây**. Hai host thuộc hai subnet ping được qua router.
+
+| Lượt đo sau khi chờ idle 60 giây | Docker sandbox + platform | RAM toàn host |
+|---|---:|---:|
+| 1 | 633,2 MiB | 1.129,3 MiB |
+| 2 | 669,5 MiB | 1.150,8 MiB |
+| 3 | 657,9 MiB | 1.155,2 MiB |
+
+Lấy ba mẫu cách nhau khoảng 20 giây. RAM toàn host trung bình **1.145,1 ± 13,8 MiB**, tối đa **1.155,2 MiB**, dưới ngưỡng 2,5 GB. Swap dùng 0 MiB trước và sau lượt đo. Đã dọn container, bridge, veth, scenario và tài khoản thử.
+
+### 2.14 Độ trễ API với bốn client đồng thời
+
+Đo qua Nginx nội bộ VPS bản `4c81a68` khi một sandbox ba node đang chạy. Bốn client dùng phiên xác thực và thực hiện tối đa 10 yêu cầu đọc mỗi giây trên mỗi client. Sau warm-up, cả **540 yêu cầu GET** trên chín endpoint trả HTTP 200. P95 theo endpoint nằm trong **6,23–25,72 ms**, chậm nhất là `/health/ready`. Mẫu cao nhất **29,08 ms**. Các endpoint đo gồm hồ sơ, bài đã giao, danh sách lab, topology, challenge, bảng điểm, readiness và số liệu hệ thống. Đã dọn lab và tài khoản thử.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
@@ -234,3 +250,24 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | UAT-08 | Destroy sandbox | Không còn container/veth/bridge |
 | UAT-09 | sv01 truy cập sandbox sv02 qua API | 403 |
 | UAT-10 | Student mở terminal node `srv1` (student_access=false) | WS đóng 4403 |
+
+## 5. Đối chiếu 10 bước của spec
+
+Đối chiếu mục 3.10 và 3.11 của `Comprehensive-Project-Specification-Virtual-Cyber-Range-Platform.docx` ngày 08/12/2026 với dịch vụ VPS bản `4c81a68` và các lượt đo ở trên. Kết quả định lượng áp dụng cho từng môi trường và kịch bản đã ghi.
+
+| Bước | Bằng chứng hiện có | Điều kiện còn mở |
+|---|---|---|
+| 1. Kiến trúc và yêu cầu | SAD, sơ đồ component và trình tự, ERD, OpenAPI 3.0.3 có 40 đường dẫn và 50 thao tác. [SAD](03-architecture.md) · [ERD](06-database.md) · [OpenAPI](api/openapi-3.0.yaml) | Chưa thấy xác nhận thiết kế của giảng viên trước khi triển khai. [Issue 43](https://github.com/1kkzzm/micro-cyber-range/issues/43) |
+| 2. Lõi ảo hóa và mạng | Kiểm tra kết nối qua router, RIP/OSPF/BGP, QEMU với KVM và TCG. Hai sandbox riêng dùng cùng subnet vẫn ping nội bộ và không trao đổi frame trong mẫu đo. | |
+| 3. IaC và vòng đời sandbox | Import YAML, JSON và ZIP. Năm lượt VPS cấp 5 node trong 0,66–0,88 giây. Đã kiểm cgroup, dọn container/bridge/veth và phục hồi job sau khi Redis gián đoạn. | |
+| 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms. | Số đo latency áp dụng cho tập endpoint đọc và tải đã đo. |
+| 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Trên Edge, node đổi màu sau 6,4–35,0 ms tính từ lúc nhận sự kiện WebSocket trong bốn lượt. | |
+| 6. Console HTML5 | Đã mở shell, VNC, SSH và RDP qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms trong lượt đo đã ghi. | |
+| 7. Traffic và IDS | Kiểm tra lưu lượng nền HTTP/DNS/ICMP. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. | Điều phối tấn công tự động qua REST/giao diện và xác thực chữ ký IDS từ lưu lượng tấn công chưa có bằng chứng nghiệm thu trên bản demo. |
+| 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. | |
+| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard từ máy độc lập. RAM toàn host cao nhất 1.155,2 MiB trong phép đo 5 node. Backend đạt 86,68% coverage trong phạm vi kiểm thử đã ghi. | Worker và image host/router vẫn dùng UID 0 ở các thành phần đã nêu. [Phạm vi non-root](08-security.md) |
+| 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có bảy bài và hướng dẫn triển khai. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
+
+Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Khi đối chiếu GitHub, tag `v0.5-alpha` chưa xuất hiện. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
+
+Kiểm lại mã của bản `4c81a68` trên Windows. Backend có **236 pass, 1 skip, 86,68% coverage** khi loại suite attack engine. Frontend có **66 pass** khi loại test AttackPanel, lint và build production đều đạt. Orchestrator có **120 pass, 1 skip, 7 deselected** với nhóm test không yêu cầu quyền đặc biệt.
