@@ -11,7 +11,7 @@ RUN apt-get update \
     && install -d -m 1777 /tmp/.X11-unix
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/desktop-entrypoint
 COPY --chmod=0755 identity.sh /usr/local/bin/desktop-identity
-COPY xrdp.ini /etc/xrdp/cyberrange.ini
+COPY --chmod=0644 xrdp.ini /etc/xrdp/cyberrange.ini
 ENV HOME=/home/student DISPLAY=:0
 USER student
 WORKDIR /home/student

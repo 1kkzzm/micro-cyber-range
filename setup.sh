@@ -4,6 +4,7 @@
 #
 #    ./setup.sh              # cài Docker nếu thiếu -> kiểm tra host -> .env -> build -> up -> seed
 #    ./setup.sh --managed    # build image cần cho cấu hình web managed mặc định
+#    ./setup.sh --gui        # build desktop và bật Guacamole
 #    ./setup.sh --no-build   # bỏ qua build (đã build trước)
 #    ./setup.sh --dev        # dùng thêm docker-compose.dev.yml
 #    ./setup.sh --no-install # KHÔNG tự cài Docker (báo lỗi nếu thiếu)
@@ -14,11 +15,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUILD=1; DEV=0; INSTALL=1; MANAGED=0
+BUILD=1; DEV=0; INSTALL=1; MANAGED=0; GUI=0
 for a in "$@"; do
   case "$a" in
     --no-build) BUILD=0 ;;
     --managed) MANAGED=1 ;;
+    --gui) GUI=1 ;;
     --dev) DEV=1 ;;
     --no-install) INSTALL=0 ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
@@ -34,6 +36,7 @@ env_set() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else ech
 
 COMPOSE=(docker compose -f docker-compose.yml)
 (( DEV )) && COMPOSE+=(-f docker-compose.dev.yml)
+(( GUI )) && COMPOSE+=(--profile gui)
 
 echo "== 1/7 Kiểm tra môi trường =="
 [[ "$(uname -s)" == "Linux" ]] || c_err "Cần Linux (Ubuntu 22.04/24.04 hoặc WSL2)"
@@ -149,6 +152,9 @@ if [[ ! -f .env ]]; then
 else
   c_ok ".env đã tồn tại — giữ nguyên secret"
 fi
+if (( GUI )) && ! grep -q '^CR_DESKTOP_VNC_SECRET=.' .env; then
+  env_set CR_DESKTOP_VNC_SECRET "$(openssl rand -hex 32)"
+fi
 # Worker chạy trong container không đọc được danh sách profile AppArmor của host -> truyền qua .env
 env_set ORCH_APPARMOR_PROFILE "$APPARMOR"
 # Node VM (kind: vm) dùng /dev/kvm nếu host có; worker trong container không tự thấy -> ghi vào .env
@@ -168,6 +174,7 @@ if (( BUILD )); then
   FAILED=()
   NODE_IMAGES=(router host server traffic ids)
   if (( ! MANAGED )); then NODE_IMAGES+=(attacker webapp waf vm); fi
+  if (( GUI )); then NODE_IMAGES+=(desktop); fi
   for img in "${NODE_IMAGES[@]}"; do
     ok=0
     for try in 1 2; do
@@ -177,6 +184,7 @@ if (( BUILD )); then
       (( try == 1 )) && c_warn "cyberrange/$img lỗi/quá ${BUILD_TIMEOUT}s — thử lại"
     done
     if (( ok )); then c_ok "cyberrange/$img"
+    elif [[ "$img" == desktop ]]; then c_err "Desktop build lỗi — xem /tmp/cr-build-desktop.log"
     else FAILED+=("$img"); c_warn "cyberrange/$img build lỗi — xem /tmp/cr-build-$img.log"; fi
   done
   if ((${#FAILED[@]})); then
@@ -191,7 +199,13 @@ else
 fi
 
 echo "== 6/7 Khởi động (migration chạy tự động trong container api) =="
-"${COMPOSE[@]}" up -d
+UP=(up -d)
+if (( GUI )); then
+  docker image inspect cyberrange/desktop:latest >/dev/null 2>&1 \
+    || c_err "Thiếu image cyberrange/desktop:latest (bỏ --no-build để build)"
+  UP+=(--wait --wait-timeout 180)
+fi
+"${COMPOSE[@]}" "${UP[@]}"
 printf "Chờ API healthy"
 HEALTHY=0
 for _ in $(seq 1 90); do

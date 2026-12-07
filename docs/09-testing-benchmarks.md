@@ -96,8 +96,12 @@ Kiểm thử trình duyệt đi qua HTTPS và WebSocket thật. Đo API và term
 | Lưu lượng nền trên bản `f517c49` | Bắt gói 6 giây tại cổng veth của node đích trong sandbox ghi nhận HTTP có phản hồi, 10 truy vấn DNS và 8 lượt ICMP có echo reply. Sau khi ba job dừng qua REST thành công, không thấy gói phù hợp trong 4 giây. Sau khi chạy lại qua REST, cả ba giao thức xuất hiện. Dữ liệu và tài nguyên của sandbox thử đã được dọn. |
 
 Hai scenario WAF/SQLi và OSPF/IDS đầy đủ vẫn bị chính sách managed runtime từ chối. Kết quả IDS
-ở trên dựa trên ICMP thụ động. Cần lượt cài Ubuntu sạch của bản nộp, xác nhận giảng viên và bộ
-PDF/video theo rubric. Hồ sơ có [OpenAPI 3.0.3 đã kiểm cấu trúc](api/openapi-3.0.yaml).
+ở trên dựa trên ICMP thụ động. Đã có [lượt cài trên Ubuntu sạch](11-deployment.md#2-cài-đặt-1-lệnh).
+Còn xác nhận giảng viên và bộ PDF/video theo rubric. Hồ sơ có [OpenAPI 3.0.3 đã kiểm cấu trúc](api/openapi-3.0.yaml).
+
+### 2.3 Guacamole trên VM Ubuntu 24.04.5
+
+Chạy `CR_SEED_DEMO=1 ./setup.sh --managed --gui` và mở lab **Managed Guacamole protocols** từ Edge trên máy Windows. Cả ba phiên VNC, SSH và RDP hiển thị canvas thật. X11 nhận chuột và phím `q` từ VNC/RDP, lệnh `touch` gửi qua SSH chạy với UID `1000`. Ba listener chỉ bind loopback, student ngoài sandbox nhận WebSocket `4403`, và teardown dọn hết container, veth và bridge của bài thử.
 
 ## 3. Môi trường đo (ghi vào báo cáo)
 
