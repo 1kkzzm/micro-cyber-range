@@ -76,6 +76,28 @@ sau khi có copy file/flag + IDS mirror và image `waf` thật (`bench_provision
 (`memory.events` `max`, chưa OOM-kill) -> nâng `mem_limit` worker lên 640 MB. Trần chỉ là giới hạn, không
 làm tăng RAM thực dùng: tổng idle vẫn ≈ 0.5 GB, xa ngân sách 2.5 GB.
 
+### 2.2 Nghiệm thu bản demo trên VPS ngày 08/12/2026
+
+Ứng dụng tại `https://cyberrange.1kkzzm.com` chạy bản `62d5d11` với gateway `099969c`.
+Kiểm thử trình duyệt đi qua HTTPS và WebSocket thật. Đo API và terminal qua Nginx trên mạng nội bộ VPS.
+
+| Hạng mục | Kết quả |
+|---|---|
+| Import, phân quyền và giao bài | Import YAML và ZIP, ETag mạnh qua gateway, admin giao bài và Dashboard student tự cập nhật. Tài khoản student khác nhận `403` khi truy cập topology hoặc alert của sandbox. |
+| Cấp sandbox từ API | Hai sandbox 5 node lần lượt **0,90 s** và **0,91 s** đến `RUNNING`, mỗi sandbox dùng cùng subnet. Sandbox 10 node với hai AS chạy eBGP trong **2,28 s**, ping liên AS và check đạt. |
+| Terminal | Student mở shell trên Edge 1280 × 720 và instructor trên Edge 390 × 680. Trong 50 mẫu echo nội bộ sau warm-up, **p95 0,77 ms**, tối đa 1,37 ms. |
+| Graph | Trên Edge, bốn lượt đo từ lúc trình duyệt nhận `node.status` thật đến lúc pixel trên canvas Cytoscape đổi màu mất 6,4–35,0 ms. Hành động stop và start được thực hiện trên node `workstation`. |
+| API | 50 GET sau warm-up trên mỗi endpoint. p95 `/auth/me` 3,03 ms, `/scenarios` 5,87 ms, `/health/ready` 11,58 ms, `/admin/system` 7,52 ms và `/admin/audit` 4,72 ms. |
+| Web Security | Bài firewall cho TCP 80 giữ client hợp lệ và chặn client bị hạn chế. Sandbox đồng thời trùng subnet không đổi kết quả. Sau khi yêu cầu chạy check, điểm cập nhật trong **2,39 s**. |
+| Cô lập và tài nguyên | Bắt ARP/ICMP trên cổng web của sandbox B thấy 13 frame, có lưu lượng đối chứng của B và **0 frame mang MAC nguồn A**. Sau stop/start, shell và ping nội bộ hoạt động lại. Năm node cùng sáu service nền tảng dùng **585,8 MiB** sau 60 giây idle, một mẫu. |
+| OSPF và IDS thụ động | Hai láng giềng `Full`, ping liên LAN và IDS ghi nhận ICMP SID 9000010. Từ khi gửi cấu hình, quan sát đủ điểm và cảnh báo sau **17,09 s**, cao hơn mục tiêu nội bộ 15 s. |
+| CTF, reset và bảng điểm | 20 flag được đọc từ container thật và chấm đúng trên ba bài. Reset giữ flag trong cùng sandbox. Sandbox mới nhận flag khác. Giải lại challenge trong sandbox mới không cộng thêm vào leaderboard. |
+| Phiên và triển khai | Cơ sở dữ liệu được sao lưu trước rollout. DB, Redis, Docker và site lên lại healthy. Cookie refresh qua domain có `Secure`. |
+
+Hai scenario WAF/SQLi và OSPF/IDS đầy đủ vẫn bị chính sách managed runtime từ chối. Kết quả IDS
+ở trên dựa trên ICMP thụ động. Cần lượt cài Ubuntu sạch của bản nộp, xác nhận giảng viên và bộ
+PDF/video theo rubric. Hồ sơ có [OpenAPI 3.0.3 đã kiểm cấu trúc](api/openapi-3.0.yaml).
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
