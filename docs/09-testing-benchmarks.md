@@ -189,6 +189,10 @@ Trên VM Ubuntu 24.04.5, bản backend `1abd8c7` cấp hai sandbox cho hai stude
 
 Kiểm lại qua HTTPS trên VPS cho cùng kết quả. Đã dọn scenario, tài khoản và container ở cả hai môi trường. Kiểm thử backend trong phạm vi không chạy attack engine đạt **235 pass, 1 skip, 84,87% coverage**. Ba nhóm test topology, VM node và orchestrator đạt **39 pass**.
 
+### 2.11 Đồng bộ kết quả chấm giữa các phiên đang mở
+
+Trên bản cũ của VM Ubuntu, bảng xếp hạng đã hiển thị 30 điểm sau khi instructor chấm, nhưng hai tab lab của student vẫn hiển thị 0/2. Với bản `7823b77`, WebSocket của sandbox phát `challenge.solved` sau khi lưu điểm. Qua Edge, cả hai tab lab và bảng xếp hạng cập nhật sau **0,11 giây** ở một lượt chấm tay. Nộp flag còn lại ở một tab cập nhật cả hai tab, trang instructor và bảng xếp hạng sau **2,09 giây** ở một lượt. Các trang được giữ mở suốt lượt kiểm. Đã dọn dữ liệu và container thử.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
