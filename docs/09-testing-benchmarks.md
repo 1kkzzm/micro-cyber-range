@@ -116,7 +116,18 @@ Kiểm lại qua domain HTTPS trên bản `fc953b9` của VPS ARM64. Edge xác n
 | RDP | Phím | 62,6 ms | 63,6 ms | 78,8 ms | 0/30 |
 | RDP | Chuột | 78,8 ms | 112,9 ms | 113,2 ms | 9/30 |
 
-Cả 120 thao tác đã nhận phản hồi. Ngưỡng 100 ms ở bước 6 đạt cho các mẫu phím trên, còn mẫu chuột có lượt vượt ngưỡng ở cả hai giao thức. Hai thử nghiệm đổi tham số x11vnc trên VM vẫn còn lượt chuột vượt ngưỡng. Số đo trên dùng cấu hình desktop mặc định.
+Cả 120 thao tác đã nhận phản hồi. Độ trễ đến lúc canvas vẽ lại dưới 100 ms ở tất cả mẫu phím. Cả hai giao thức có mẫu chuột vượt 100 ms ở phép đo đến canvas.
+
+Ba lượt bổ sung trên cùng VM ghi thêm mốc guest X11 nhận input. Dùng đồng hồ UTC, lấy mẫu đồng bộ giữa host và VM có RTT SSH nhỏ nhất 0,27–0,36 ms. Cấu hình desktop mặc định và cửa sổ đo nhận cả click ở giữa lẫn sát cạnh.
+
+| Phiên | Input | Số mẫu | Max từ Edge đến X11 | Max từ Edge đến canvas |
+|---|---|---:|---:|---:|
+| VNC | Phím | 90 | 28,8 ms | 95,6 ms |
+| VNC | Chuột | 120 | 55,5 ms | 328,7 ms |
+| RDP | Phím | 90 | 29,1 ms | 95,5 ms |
+| RDP | Chuột | 120 | 32,0 ms | 328,3 ms |
+
+Toàn bộ 420 mẫu đến guest dưới ngưỡng input **100 ms** của bước 6. Các lượt chuột chậm tập trung ở đoạn sau khi X11 nhận input và có lượt vượt ngưỡng phản hồi trình duyệt **150 ms** của mục 3.7. Trong lượt cuối, node VNC bị cgroup giới hạn CPU một lần trong 30,8 ms và node RDP không bị giới hạn, trong khi cả hai đều có mẫu vượt 150 ms. Các thử nghiệm đổi cơ chế cập nhật ảnh của x11vnc trên VM không cải thiện ổn định cả hai giao thức.
 
 ### 2.4 Đo lại OSPF và chấm tự động trên VPS
 
