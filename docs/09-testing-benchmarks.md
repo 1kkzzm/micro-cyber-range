@@ -208,6 +208,12 @@ Trên bản cũ của VM Ubuntu, bảng xếp hạng đã hiển thị 30 điể
 
 Kiểm lại qua HTTPS trên VPS, với hai tab student, một trang instructor và bảng xếp hạng mở song song. Thời gian đến khi tất cả trang liên quan hiển thị kết quả là **0,34 giây** khi chấm tay và **2,45 giây** khi nộp flag. Mỗi trang lab nhận đúng hai sự kiện cho hai challenge. Đã dọn dữ liệu và container thử, API báo sẵn sàng.
 
+### 2.12 Cô lập và khôi phục luồng cảnh báo IDS
+
+Hai student mở cùng bài OSPF trong hai sandbox trùng subnet. Sau khi khôi phục định tuyến ở sandbox A, ICMP hợp lệ sinh alert Suricata SID `9000010`. Alert xuất hiện trong EVE, danh sách API và Edge qua WebSocket sau **10,67 giây** trên VM và **9,39 giây** trên VPS, tính từ khi áp cấu hình router. Sandbox B không nhận alert và đọc chéo API trả `403`.
+
+Trên VM, xóa riêng cursor của cảm biến thử để worker đọc lại EVE. Cursor được tạo lại và hai ID alert trong PostgreSQL giữ nguyên. Bản `a49eac3` đặt TTL 24 giờ cho cursor khi ghi. Trên VPS ghi nhận TTL dương và dọn sáu cursor cũ thuộc container đã xóa. Đã dọn sandbox và tài khoản thử ở cả hai môi trường.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
