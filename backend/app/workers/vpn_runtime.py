@@ -69,7 +69,7 @@ def _pin_netns(container, pid: int):
 
 def _remove_tunnel(fd: int) -> None:
     devices = json.loads(_inside(fd, "ip", "-j", "link", "show", "type", "wireguard"))
-    if any(device["ifname"] == "wg0" for device in devices):
+    if any(device.get("ifname") == "wg0" for device in devices):
         _inside(fd, "ip", "link", "del", "dev", "wg0")
 
 
