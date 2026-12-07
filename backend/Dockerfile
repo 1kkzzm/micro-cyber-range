@@ -26,7 +26,7 @@ RUN uv sync --frozen --no-dev --package cyberrange-backend --no-install-workspac
 COPY orchestrator orchestrator
 COPY backend backend
 COPY scripts/seed.py /srv/scripts/seed.py
-RUN uv sync --frozen --no-dev --package cyberrange-backend
+RUN chmod -R a+rX backend orchestrator scripts && uv sync --frozen --no-dev --package cyberrange-backend
 
 ENV PATH="/srv/.venv/bin:$PATH"
 WORKDIR /srv/backend
