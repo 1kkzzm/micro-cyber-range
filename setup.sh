@@ -172,9 +172,10 @@ if (( BUILD )); then
   # trên VM: `apk add` đứng 2 giờ, không còn kết nối TCP nào).
   BUILD_TIMEOUT=${CR_BUILD_TIMEOUT:-900}
   FAILED=()
-  NODE_IMAGES=(router host server traffic ids)
+  MANAGED_IMAGES=(router host server traffic ids)
+  (( GUI )) && MANAGED_IMAGES+=(desktop)
+  NODE_IMAGES=("${MANAGED_IMAGES[@]}")
   if (( ! MANAGED )); then NODE_IMAGES+=(attacker webapp waf vm); fi
-  if (( GUI )); then NODE_IMAGES+=(desktop); fi
   for img in "${NODE_IMAGES[@]}"; do
     ok=0
     for try in 1 2; do
@@ -190,6 +191,18 @@ if (( BUILD )); then
   if ((${#FAILED[@]})); then
     (( ! MANAGED )) || c_err "Image managed lỗi: ${FAILED[*]} — xem /tmp/cr-build-<image>.log"
     c_warn "Image lỗi: ${FAILED[*]} — scenario dùng các image này sẽ không chạy được"
+  fi
+  LAB_SOCKET=$("${COMPOSE[@]}" config --format json | python3 -c '
+import json, sys
+volumes = json.load(sys.stdin)["services"]["worker"]["volumes"]
+print(next(volume["source"] for volume in volumes if volume["target"] == "/var/run/docker.sock"))
+')
+  if [[ ! "$LAB_SOCKET" -ef /var/run/docker.sock ]]; then
+    [[ -S "$LAB_SOCKET" ]] || c_err "Không tìm thấy socket Docker của lab: $LAB_SOCKET"
+    LAB_TAGS=()
+    for img in "${MANAGED_IMAGES[@]}"; do LAB_TAGS+=("cyberrange/$img:latest"); done
+    docker save "${LAB_TAGS[@]}" | sudo docker -H "unix://$LAB_SOCKET" load \
+      || c_err "Không thể cập nhật image trên daemon Docker của lab"
   fi
   echo "== 5/7 Build & pull service images =="
   "${COMPOSE[@]}" pull -q --ignore-buildable postgres redis docker-proxy
