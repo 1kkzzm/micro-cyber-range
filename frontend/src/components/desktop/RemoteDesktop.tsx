@@ -65,9 +65,18 @@ export default function RemoteDesktop({
       };
       keyboard.onkeyup = (key) => client.sendKeyEvent(0, key);
       screen.addEventListener("blur", () => keyboard.reset());
+      let pointer = { x: 0, y: 0 };
+      const locatePointer = ({ clientX, clientY }: MouseEvent) => {
+        const { left, top } = screen.getBoundingClientRect();
+        pointer = { x: clientX - left, y: clientY - top };
+      };
+      // Guacamole's offset-parent calculation misses nested scroll containers.
+      for (const event of ["mousemove", "mousedown", "mouseup", "wheel"] as const) {
+        screen.addEventListener(event, locatePointer, { capture: true, passive: true });
+      }
       const mouse = new guacamole.Mouse(screen);
       mouse.onEach(["mousedown", "mousemove", "mouseup"], (event) => {
-        client.sendMouseState(event.state, true);
+        client.sendMouseState({ ...event.state, ...pointer }, true);
       });
       mouse.on("mouseout", () => display.showCursor(false));
 

@@ -62,7 +62,16 @@ beforeEach(() => {
       onkeyup = null;
     },
     Mouse: class {
-      onEach() {}
+      constructor(private element: HTMLElement) {}
+      onEach(names: string[], callback: (event: {
+        state: { x: number; y: number; left: boolean; middle: boolean; right: boolean; up: boolean; down: boolean };
+      }) => void) {
+        for (const name of names) {
+          this.element.addEventListener(name, () => callback({
+            state: { x: 11, y: -15, left: true, middle: false, right: false, up: false, down: false },
+          }));
+        }
+      }
       on() {}
     },
   });
@@ -74,6 +83,17 @@ afterEach(() => {
 });
 
 describe("RemoteDesktop", () => {
+  it("maps mouse clicks relative to the visible screen after scrolling", async () => {
+    ticket.mockResolvedValue("ticket");
+    render(<RemoteDesktop sandboxId="lab" node="desk" onAuthExpired={vi.fn()} />);
+    const desktop = await screen.findByRole("group", { name: "Remote screen of desk" });
+    vi.spyOn(desktop, "getBoundingClientRect").mockReturnValue(new DOMRect(30, 100, 400, 280));
+    fireEvent.mouseDown(desktop, { clientX: 60, clientY: 130 });
+    expect(clients[0].sendMouseState).toHaveBeenCalledWith(
+      { x: 30, y: 30, left: true, middle: false, right: false, up: false, down: false }, true,
+    );
+  });
+
   it("opens the relative node route with an encoded one-time ticket and closes on unmount", async () => {
     ticket.mockResolvedValue("example&value");
     const { unmount } = render(
