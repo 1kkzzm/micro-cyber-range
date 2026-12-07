@@ -34,6 +34,7 @@ WORKDIR /srv/backend
 # API chạy non-root. Worker override `user: root` trong compose (cần netlink trên host).
 RUN useradd --system --uid 10001 --home /nonexistent app
 RUN install -d -o app -g app -m 0750 /srv/scenario-bundles
+COPY --chown=app topologies /srv/topologies
 USER app
 
 EXPOSE 8000

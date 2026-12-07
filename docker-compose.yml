@@ -75,7 +75,6 @@ services:
       DOCKER_HOST: tcp://docker-proxy:2375
     networks: [default, desktop-control]
     volumes:
-      - ./topologies:/srv/topologies:ro
       - scenario-bundles:/srv/scenario-bundles
     depends_on:
       postgres: { condition: service_healthy }
@@ -111,7 +110,6 @@ services:
       ORCH_IDS_MIRROR: ${ORCH_IDS_MIRROR:-auto}   # tc | hub | auto (setup.sh thử kernel rồi đặt)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./topologies:/srv/topologies:ro
       - scenario-bundles:/srv/scenario-bundles:ro
       - ./deploy/security/seccomp:/srv/seccomp:ro
     depends_on:

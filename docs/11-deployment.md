@@ -36,6 +36,9 @@ git clone <repo> micro-cyber-range && cd micro-cyber-range
 
 `./setup.sh --managed` cài cấu hình web mặc định với 5 image node `router`, `host`, `server`, `traffic` và `ids`. Lệnh dừng nếu một trong 5 image chưa build được. Tùy chọn khác gồm `--no-build` khi đã build, `--dev` để dùng `docker-compose.dev.yml`, và `--no-install` khi Docker đã sẵn sàng. Chạy lại `setup.sh` giữ nguyên secret trong `.env`.
 
+Các bài mẫu đi cùng image backend. Khi sửa file mẫu cho bản triển khai, build lại image backend.
+Chế độ `--dev` đọc topology trực tiếp từ checkout để thử thay đổi trong lúc phát triển.
+
 Trên Linux bridge, `CR_SEED_DEMO=1 ./setup.sh --managed --gui` build thêm image desktop, sinh secret riêng cho Guacamole nếu chưa có và đợi guacd healthy. Seed giao bài **Managed Guacamole protocols** cho các tài khoản student demo. Mở lab và chọn node `vnc`, `ssh` hoặc `rdp` để kiểm từng giao thức. Dùng `docker compose --profile gui` khi vận hành cả stack GUI.
 
 Đã kiểm thử `git clone && ./setup.sh` trên VM Ubuntu **22.04.5** (kernel 5.15) và **24.04.5** (kernel
