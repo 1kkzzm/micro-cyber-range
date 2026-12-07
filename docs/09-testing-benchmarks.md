@@ -138,6 +138,12 @@ Node `h1` có `cpu.max` tương ứng 0,25 CPU, `memory.max` 64 MiB, `memory.swa
 
 Với hai sandbox trùng cả hai subnet, bắt ARP/ICMP đồng thời trên cả sáu veth của B. Số frame có MAC nguồn B là 16, 9, 9, 16, 9, 9. Cả sáu cổng đều ghi nhận **0 frame có MAC nguồn A**. Ping đối chứng của A và B đều chạy được trong sandbox riêng. Sau teardown không còn tài khoản, sandbox, container, bridge hay veth của ca thử.
 
+### 2.7 Phân quyền sandbox và thu hồi phiên đang mở
+
+Trên bản `41590ac` qua HTTPS, UAT-09 với hai student thử trả `403` cho 8 lượt đọc, 11 lượt thao tác REST và đóng `4403` trên 3 route WebSocket khi truy cập sandbox của người khác. Danh sách sandbox chỉ trả dữ liệu của owner. Job của sandbox khác trả `404` khi ghép với ID sandbox hợp lệ của mình. Không phát sinh job hay thay đổi lifecycle ở sandbox đích.
+
+UAT-10 xác nhận owner vẫn bị từ chối mở terminal và điều khiển node có `student_access: false`. Dùng lại vé WebSocket đã tiêu thụ trả `4401`. Sau khi admin khóa tài khoản, bốn phiên đang mở (events, terminal, scoreboard, desktop) đóng `4401` trong lượt đo **3,91–4,96 giây**. Khi admin đổi một instructor xuống student, phiên events đang truy cập sandbox của người khác cũng đóng `4401`. Đã dọn toàn bộ tài khoản, scenario và sandbox thử.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
