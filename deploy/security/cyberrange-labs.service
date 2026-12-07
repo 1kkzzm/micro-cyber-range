@@ -8,10 +8,10 @@ Requires=cyberrange-labs.socket
 Type=notify
 Delegate=yes
 RuntimeDirectory=cyberrange-labs
-StateDirectory=cyberrange-labs
-StateDirectoryMode=0711
 Environment=CR_LAB_REMAP_USER=default
 Environment=CR_LAB_BRIDGE_ADDRESS=198.19.255.1/29
+# Preserve the layer ownership assigned by Docker's user namespace mapping.
+ExecStartPre=/usr/bin/mkdir -p -m 0711 /var/lib/cyberrange-labs
 ExecStartPre=/bin/sh -ec '/usr/sbin/ip link add dev cr-lab0 type bridge; touch /run/cyberrange-labs/bridge; printf "{}\n" > /run/cyberrange-labs/daemon.json'
 ExecStartPre=/usr/sbin/ip addr add ${CR_LAB_BRIDGE_ADDRESS} dev cr-lab0
 ExecStartPre=/usr/sbin/ip link set dev cr-lab0 up
