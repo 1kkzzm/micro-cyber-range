@@ -121,6 +121,23 @@ Cả ba lượt đạt mốc nội bộ 15 giây và dọn hết tài nguyên c�
 
 Chạy 27 ca chấm điểm phòng thủ trên PostgreSQL 17 riêng. Ca kiểm đồng thời xác nhận instructor vẫn chấm được khi worker đang probe, worker bỏ qua lượt probe trùng và cơ sở dữ liệu chỉ ghi một award.
 
+### 2.5 QEMU/KVM trên Ubuntu riêng
+
+Ngày 08/12/2026, trên VMware Ubuntu 24.04.5 AMD64 (4 vCPU, 8 GiB RAM), bật ảo hóa lồng và dựng `topologies/examples/vm-node.yaml` bằng CLI `crange` của worker. Cả hai chế độ đều ping qua router theo hai chiều, gồm chiều từ CirrOS qua serial console. Container QEMU chỉ thêm capability `NET_ADMIN` và dùng AppArmor `cyberrange-node`. KVM gắn `/dev/kvm`, TCG chỉ gắn `/dev/net/tun`. Teardown mỗi lượt dọn hết container, bridge và veth.
+
+| Chế độ | Provision sandbox | Guest bắt đầu trả lời ping | RAM container QEMU |
+|---|---:|---:|---:|
+| KVM | 1,01 s | 4,09 s | 156,7 MiB / 256 MiB |
+| TCG | 0,96 s | 9,52 s | 193,7 MiB / 256 MiB |
+
+### 2.6 Tài nguyên và cô lập trên bản demo có Guacamole
+
+Ngày 08/12/2026, đo trên VPS ARM64 với lab thử gồm bốn host, một router và hai subnet. Năm lượt từ lúc gọi REST đến `RUNNING` lần lượt mất **0,878**, **0,656**, **0,871**, **0,662** và **0,659 giây**. Tổng RAM theo `docker stats` cho 5 node và 7 service, gồm guacd, là **595,0**, **595,6** và **594,8 MiB** tại giây 60, 80 và 100 sau khi lab chuyển idle.
+
+Node `h1` có `cpu.max` tương ứng 0,25 CPU, `memory.max` 64 MiB, `memory.swap.max` 0 và `pids.max` 128. Một tiến trình kiểm dưới UID `1000` dùng khoảng 0,625 giây CPU trong cửa sổ 2,5 giây và ghi nhận 25 chu kỳ bị giới hạn. Mẫu cấp thêm 24 MiB nằm trong giới hạn đã cấu hình. Node dùng AppArmor `cyberrange-node`, Seccomp mode 2 và `no-new-privileges`.
+
+Với hai sandbox trùng cả hai subnet, bắt ARP/ICMP đồng thời trên cả sáu veth của B. Số frame có MAC nguồn B là 16, 9, 9, 16, 9, 9. Cả sáu cổng đều ghi nhận **0 frame có MAC nguồn A**. Ping đối chứng của A và B đều chạy được trong sandbox riêng. Sau teardown không còn tài khoản, sandbox, container, bridge hay veth của ca thử.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
