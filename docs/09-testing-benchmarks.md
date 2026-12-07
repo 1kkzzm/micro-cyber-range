@@ -99,9 +99,13 @@ Hai scenario WAF/SQLi và OSPF/IDS đầy đủ vẫn bị chính sách managed 
 ở trên dựa trên ICMP thụ động. Đã có [lượt cài trên Ubuntu sạch](11-deployment.md#2-cài-đặt-1-lệnh).
 Còn xác nhận giảng viên và bộ PDF/video theo rubric. Hồ sơ có [OpenAPI 3.0.3 đã kiểm cấu trúc](api/openapi-3.0.yaml).
 
-### 2.3 Guacamole trên VM Ubuntu 24.04.5
+### 2.3 Guacamole trên VM Ubuntu 24.04.5 và VPS
 
 Chạy `CR_SEED_DEMO=1 ./setup.sh --managed --gui` và mở lab **Managed Guacamole protocols** từ Edge trên máy Windows. Cả ba phiên VNC, SSH và RDP hiển thị canvas thật. X11 nhận chuột và phím `q` từ VNC/RDP, lệnh `touch` gửi qua SSH chạy với UID `1000`. Ba listener chỉ bind loopback, student ngoài sandbox nhận WebSocket `4403`, và teardown dọn hết container, veth và bridge của bài thử.
+
+Đo terminal TTY qua WebSocket từ Windows 11 đến VM qua mạng NAT VMware. Sau 10 lượt warm-up, cả 200 mẫu echo hợp lệ, p50 **0,63 ms**, p95 **1,30 ms**, tối đa **3,27 ms**.
+
+Kiểm lại qua domain HTTPS trên bản `fc953b9` của VPS ARM64. Edge xác nhận ba canvas và nhận input trên VNC, SSH và RDP. SSH chuyển đúng phím `>` và tạo file xác minh nội dung UID `1000`. Student khác nhận WebSocket `4403`. Guacd healthy trong mạng Compose nội bộ và không publish port trên host. Nginx trả đúng nội dung thư viện Guacamole từ ảnh build bằng checkout có mode `0600`, và log API/Nginx của lượt kiểm không chứa query ticket.
 
 ## 3. Môi trường đo (ghi vào báo cáo)
 
