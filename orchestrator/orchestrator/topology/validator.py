@@ -56,6 +56,8 @@ def _rule_ip_in_subnet_and_unique(t: Topology) -> list[str]:
             net = subnets.get(iface.network)
             if net is not None and ipi.ip not in net:
                 errs.append(f"{node.name}.{iface.name}: {ipi.ip} không thuộc {net}")
+            elif net is not None and not ipi.network.subnet_of(net):
+                errs.append(f"{node.name}.{iface.name}: prefix {ipi.network} vượt phạm vi {net}")
             owner = seen.setdefault(iface.network, {}).get(str(ipi.ip))
             if owner:
                 errs.append(
@@ -63,6 +65,22 @@ def _rule_ip_in_subnet_and_unique(t: Topology) -> list[str]:
                 )
             seen[iface.network][str(ipi.ip)] = node.name
     return errs
+
+
+def _rule_subnets_do_not_overlap(topo: Topology) -> list[str]:
+    errors: list[str] = []
+    networks = sorted(
+        ((net.name, ipaddress.ip_network(net.subnet)) for net in topo.networks if net.subnet),
+        key=lambda item: (item[1].version, int(item[1].network_address), item[1].prefixlen),
+    )
+    name = ""
+    covering = None
+    for next_name, network in networks:
+        if covering is not None and network.overlaps(covering):
+            errors.append(f"Subnet {next_name} ({network}) chồng lấn {name} ({covering})")
+        else:
+            name, covering = next_name, network
+    return errors
 
 
 def _rule_node_refs(t: Topology) -> list[str]:
@@ -204,6 +222,7 @@ def validate_assets(topo: Topology, base_dir: Path) -> list[str]:
 RULES: list[Rule] = [
     _rule_unique_names,
     _rule_interface_refs,
+    _rule_subnets_do_not_overlap,
     _rule_ip_in_subnet_and_unique,
     _rule_node_refs,
     _rule_challenge_shape,

@@ -1,12 +1,36 @@
+import json
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 TOPOLOGY = (ROOT / "topologies/examples/3-node-ping.yaml").read_text()
 WEB = (ROOT / "topologies/scenario-04-web-access-policy/topology.yaml").read_text(encoding="utf-8")
 SCENARIOS = "/api/v1/scenarios"
 ASSIGNMENTS = "/api/v1/assignments"
+
+
+async def test_import_json_is_strict_and_stored_as_editable_yaml(client, instructor_headers):
+    invalid = await client.post(
+        f"{SCENARIOS}/import",
+        headers=instructor_headers,
+        files={"file": ("topology.json", TOPOLOGY, "application/json")},
+    )
+    assert invalid.status_code == 422
+    source = yaml.safe_load(TOPOLOGY)
+    source["metadata"]["title"] = "Kiểm tra import JSON"
+    imported = await client.post(
+        f"{SCENARIOS}/import",
+        headers=instructor_headers,
+        files={
+            "file": ("topology.JSON", json.dumps(source, ensure_ascii=False), "application/json")
+        },
+    )
+    assert imported.status_code == 201, imported.text
+    assert yaml.safe_load(imported.json()["topology_yaml"]) == source
+    assert imported.json()["is_published"] is False
 
 
 async def test_publish_checks_runtime_for_new_and_draft_web_labs(client, instructor_headers):

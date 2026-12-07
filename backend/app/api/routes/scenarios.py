@@ -15,6 +15,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, StaffUser
 from app.api.preconditions import NO_CACHE, entity_tag, require_if_match
@@ -124,15 +125,20 @@ async def import_scenario(
     filename = (file.filename or "").lower()
     if filename.endswith(".zip"):
         scenario = await scenario_service.import_zip(db, data, user.id)
-    elif filename.endswith((".yaml", ".yml")):
+    elif filename.endswith((".yaml", ".yml", ".json")):
+        text = (
+            await run_in_threadpool(scenario_bundle.decode_json_as_yaml, data)
+            if filename.endswith(".json")
+            else scenario_bundle.decode_yaml(data)
+        )
         scenario = await scenario_service.create_scenario(
             db,
-            topology_yaml=scenario_bundle.decode_yaml(data),
+            topology_yaml=text,
             author_id=user.id,
             is_published=False,
         )
     else:
-        raise HTTPException(415, "Chỉ nhận YAML hoặc ZIP")
+        raise HTTPException(415, "Chỉ nhận YAML, JSON hoặc ZIP")
     return _created(response, request, scenario)
 
 

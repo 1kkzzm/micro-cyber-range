@@ -60,6 +60,23 @@ def test_ip_outside_subnet():
     assert any("không thuộc" in m for m in e.value.errors)
 
 
+def test_topology_rejects_overlapping_subnets_and_overbroad_interfaces():
+    with pytest.raises(TopologyValidationError, match="n2.*chồng lấn n1"):
+        parse_topology(
+            MINIMAL.replace("10.0.0.0/24}]", "10.0.0.0/24}, {name: n2, subnet: 10.0.0.128/25}]")
+        )
+    with pytest.raises(TopologyValidationError, match="prefix.*vượt phạm vi"):
+        parse_topology(MINIMAL.replace("subnet: 10.0.0.0/24", "subnet: 10.0.0.0/25"))
+    assert (
+        len(
+            parse_topology(
+                MINIMAL.replace("10.0.0.0/24}]", "10.0.0.0/24}, {name: n2, subnet: 10.0.1.0/24}]")
+            ).networks
+        )
+        == 2
+    )
+
+
 def test_extra_field_rejected():
     with pytest.raises(TopologyValidationError):
         parse_topology(MINIMAL + "\nfoo: bar\n")

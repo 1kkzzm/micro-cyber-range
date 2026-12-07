@@ -182,6 +182,7 @@ cho `kind: vm` và node VM không dùng `files`/`exec`/flag/check/traffic (§5.1
 
 Các lỗi sau chặn validate, preview, lưu và dựng lab:
 
+- Các subnet khai báo trong cùng topology không được chồng lấn. Prefix của interface phải nằm trong subnet của segment nếu segment có khai báo CIDR. Các sandbox khác nhau vẫn có thể dùng cùng CIDR.
 - Node `kind: router` phải khai báo ít nhất 2 interface logic. Dùng `kind: host` nếu node chỉ là một đầu cuối.
 - Route tĩnh chỉ hỗ trợ IPv4. `route.dst` phải là CIDR hợp lệ hoặc `default`; `route.via` phải cùng subnet với một interface và khác IP của node đó.
 - Tổng giới hạn RAM theo Docker, kể cả phần overhead cho VM, không vượt 2560 MiB; mỗi node cần ít nhất 6 MiB.

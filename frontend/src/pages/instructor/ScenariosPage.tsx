@@ -48,9 +48,9 @@ export default function ScenariosPage() {
           <>
             <label className="btn-ghost has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
               <Upload size={14} aria-hidden="true" />
-              Import YAML / ZIP
+              Import YAML / JSON / ZIP
               <input
-                type="file" className="sr-only" accept=".yaml,.yml,.zip"
+                type="file" className="sr-only" accept=".yaml,.yml,.json,.zip"
                 disabled={upload.isPending}
                 onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
@@ -71,7 +71,7 @@ export default function ScenariosPage() {
       {q.data?.total === 0 ? (
         <div className="card">
           <EmptyState icon={BookOpen} title="No scenarios yet">
-            Import a YAML or ZIP file, or create a scenario from YAML to get started.
+            Import a YAML, JSON or ZIP file, or create a scenario from YAML.
           </EmptyState>
         </div>
       ) : (
