@@ -193,6 +193,8 @@ Kiểm lại qua HTTPS trên VPS cho cùng kết quả. Đã dọn scenario, tà
 
 Trên bản cũ của VM Ubuntu, bảng xếp hạng đã hiển thị 30 điểm sau khi instructor chấm, nhưng hai tab lab của student vẫn hiển thị 0/2. Với bản `7823b77`, WebSocket của sandbox phát `challenge.solved` sau khi lưu điểm. Qua Edge, cả hai tab lab và bảng xếp hạng cập nhật sau **0,11 giây** ở một lượt chấm tay. Nộp flag còn lại ở một tab cập nhật cả hai tab, trang instructor và bảng xếp hạng sau **2,09 giây** ở một lượt. Các trang được giữ mở suốt lượt kiểm. Đã dọn dữ liệu và container thử.
 
+Kiểm lại qua HTTPS trên VPS, với hai tab student, một trang instructor và bảng xếp hạng mở song song. Thời gian đến khi tất cả trang liên quan hiển thị kết quả là **0,34 giây** khi chấm tay và **2,45 giây** khi nộp flag. Mỗi trang lab nhận đúng hai sự kiện cho hai challenge. Đã dọn dữ liệu và container thử, API báo sẵn sàng.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
