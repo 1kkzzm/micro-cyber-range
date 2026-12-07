@@ -49,6 +49,8 @@ Ngày 08/12/2026, `CR_SEED_DEMO=1 ./setup.sh --managed` chạy trong 231 giây t
 
 Trên cùng máy ảo, lab 4 node import từ ZIP xác nhận FRR học subnet ở đầu bên kia bằng RIPv2 và hai host ping được qua lại. Chạy lại `setup.sh --managed --no-build` với seed bật giữ nguyên `.env` và mật khẩu demo.
 
+Kiểm lại bản `db802f6` với checkout tạo bằng `umask 077` và PostgreSQL trống trên VM Ubuntu 24.04.5 đã có Docker. Lệnh `CR_SEED_DEMO=1 ./setup.sh --managed --gui` hoàn tất trong **38 giây** với cache image. Admin, instructor và student đăng nhập được. Student thấy bảy bài đã giao, cấp lab ba node trong **0,59 giây**, ping qua router và dọn hết container khi kết thúc. File topology trên host vẫn có quyền `0600`, và user mặc định của image backend kiểm được topology OSPF cùng các file cấu hình đi kèm.
+
 ## 3. Vận hành thường ngày
 
 | Việc | Lệnh |

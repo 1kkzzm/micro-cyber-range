@@ -65,6 +65,8 @@ jobs:
           docker compose --profile gui config -q
       - name: Build service images
         run: docker compose build api web
+      - name: Validate packaged topology as backend user
+        run: docker run --rm --network none --entrypoint crange cyberrange/backend:latest validate /srv/topologies/scenario-02-routing-monitor/topology.yaml
       - name: Build node images
         run: ./images/build-all.sh host router attacker
       - name: Validate passive sensor configuration
