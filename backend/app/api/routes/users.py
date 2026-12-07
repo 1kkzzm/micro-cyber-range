@@ -77,7 +77,7 @@ async def update_user(user_id: uuid.UUID, body: UserUpdate, db: DbSession, _: Ad
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy user")
-    data = body.model_dump(exclude_unset=True)
+    data = body.model_dump(exclude_unset=True, exclude_none=True)
     if "password" in data:
         user.password_hash = await hash_password_async(data.pop("password"))
     for k, v in data.items():

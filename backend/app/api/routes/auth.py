@@ -22,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
-from app.core.security import create_token, decode_token, verify_password_async
+from app.core.security import create_token, decode_token, hash_password_async, verify_password_async
 from app.models import User
 from app.schemas.auth import AccessToken, LoginRequest, WsTicket
 from app.schemas.user import UserOut
@@ -66,10 +66,17 @@ async def _authenticate(db: DbSession, request: Request, username: str, password
     ok = False
     if user is not None and user.is_active:
         password_hash = user.password_hash
-        await db.commit()  # Release the read connection while bcrypt runs.
+        await db.commit()  # Release the connection during password verification.
         if await verify_password_async(password, password_hash):
-            user = await db.get(User, user.id, populate_existing=True)
+            upgraded = (
+                await hash_password_async(password) if password_hash.startswith("$2") else None
+            )
+            user = await db.get(
+                User, user.id, populate_existing=True, with_for_update=upgraded is not None
+            )
             ok = user is not None and user.is_active and user.password_hash == password_hash
+            if ok and upgraded is not None:
+                user.password_hash = upgraded
     detail = {"username": username[:50], "ip": _client_ip(request)}
     if not ok:
         audit.record(

@@ -1,9 +1,13 @@
 import asyncio
 from threading import Event
 
+import bcrypt
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from app.core import security
+from app.db.session import AsyncSessionLocal
+from app.models import User
 
 
 async def test_health(client: AsyncClient):
@@ -15,6 +19,35 @@ async def test_health(client: AsyncClient):
 async def test_login_wrong_password(client: AsyncClient, admin_headers):
     r = await client.post("/api/v1/auth/login", json={"username": "admin", "password": "nope"})
     assert r.status_code == 401
+
+
+async def test_successful_legacy_login_upgrades_hash(client: AsyncClient, student_headers):
+    legacy = bcrypt.hashpw(b"Passw0rd!", bcrypt.gensalt(rounds=12)).decode()
+    statement = select(User).where(User.username == "student1")
+    async with AsyncSessionLocal() as db:
+        student = await db.scalar(statement)
+        student.password_hash = legacy
+        await db.commit()
+
+    credentials = {"username": "student1", "password": "Passw0rd!"}
+    assert (await client.post("/api/v1/auth/login", json=credentials)).status_code == 200
+    async with AsyncSessionLocal() as db:
+        student = await db.scalar(statement)
+        assert student.password_hash.startswith("$argon2id$")
+    assert (await client.post("/api/v1/auth/login", json=credentials)).status_code == 200
+
+
+async def test_admin_can_set_a_long_unicode_password(client: AsyncClient, admin_headers):
+    credentials = {"username": "unicode-student", "password": "ậ" * 128}
+    user = await client.post(
+        "/api/v1/users", json={**credentials, "email": "utf8@example.com"}, headers=admin_headers
+    )
+    assert user.status_code == 201
+    response = await client.patch(
+        f"/api/v1/users/{user.json()['id']}", json={"password": None}, headers=admin_headers
+    )
+    assert response.status_code == 200
+    assert (await client.post("/api/v1/auth/login", json=credentials)).status_code == 200
 
 
 async def test_admin_can_disable_an_account_during_password_verification(
