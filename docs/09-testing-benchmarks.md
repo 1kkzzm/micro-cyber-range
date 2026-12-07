@@ -93,6 +93,7 @@ Kiểm thử trình duyệt đi qua HTTPS và WebSocket thật. Đo API và term
 | OSPF và IDS thụ động | Hai láng giềng `Full`, ping liên LAN và IDS ghi nhận ICMP SID 9000010. Từ khi gửi cấu hình, quan sát đủ điểm và cảnh báo sau **17,09 s**, cao hơn mục tiêu nội bộ 15 s. |
 | CTF, reset và bảng điểm | 20 flag được đọc từ container thật và chấm đúng trên ba bài. Reset giữ flag trong cùng sandbox. Sandbox mới nhận flag khác. Giải lại challenge trong sandbox mới không cộng thêm vào leaderboard. |
 | Phiên và triển khai | Cơ sở dữ liệu được sao lưu trước rollout. DB, Redis, Docker và site lên lại healthy. Cookie refresh qua domain có `Secure`. |
+| Lưu lượng nền trên bản `f517c49` | Bắt gói 6 giây tại cổng veth của node đích trong sandbox ghi nhận HTTP có phản hồi, 10 truy vấn DNS và 8 lượt ICMP có echo reply. Sau khi ba job dừng qua REST thành công, không thấy gói phù hợp trong 4 giây. Sau khi chạy lại qua REST, cả ba giao thức xuất hiện. Dữ liệu và tài nguyên của sandbox thử đã được dọn. |
 
 Hai scenario WAF/SQLi và OSPF/IDS đầy đủ vẫn bị chính sách managed runtime từ chối. Kết quả IDS
 ở trên dựa trên ICMP thụ động. Cần lượt cài Ubuntu sạch của bản nộp, xác nhận giảng viên và bộ

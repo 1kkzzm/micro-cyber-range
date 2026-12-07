@@ -3,6 +3,7 @@
 #  Micro Cyber Range — one-command setup (Spec 3.8 / Step 10)
 #
 #    ./setup.sh              # cài Docker nếu thiếu -> kiểm tra host -> .env -> build -> up -> seed
+#    ./setup.sh --managed    # build image cần cho cấu hình web managed mặc định
 #    ./setup.sh --no-build   # bỏ qua build (đã build trước)
 #    ./setup.sh --dev        # dùng thêm docker-compose.dev.yml
 #    ./setup.sh --no-install # KHÔNG tự cài Docker (báo lỗi nếu thiếu)
@@ -13,10 +14,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUILD=1; DEV=0; INSTALL=1
+BUILD=1; DEV=0; INSTALL=1; MANAGED=0
 for a in "$@"; do
   case "$a" in
     --no-build) BUILD=0 ;;
+    --managed) MANAGED=1 ;;
     --dev) DEV=1 ;;
     --no-install) INSTALL=0 ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
@@ -164,7 +166,9 @@ if (( BUILD )); then
   # trên VM: `apk add` đứng 2 giờ, không còn kết nối TCP nào).
   BUILD_TIMEOUT=${CR_BUILD_TIMEOUT:-900}
   FAILED=()
-  for img in router host server attacker traffic ids webapp waf vm; do
+  NODE_IMAGES=(router host server traffic ids)
+  if (( ! MANAGED )); then NODE_IMAGES+=(attacker webapp waf vm); fi
+  for img in "${NODE_IMAGES[@]}"; do
     ok=0
     for try in 1 2; do
       if timeout "$BUILD_TIMEOUT" ./images/build-all.sh "$img" >/dev/null 2>"/tmp/cr-build-$img.log"; then
@@ -175,7 +179,10 @@ if (( BUILD )); then
     if (( ok )); then c_ok "cyberrange/$img"
     else FAILED+=("$img"); c_warn "cyberrange/$img build lỗi — xem /tmp/cr-build-$img.log"; fi
   done
-  ((${#FAILED[@]} == 0)) || c_warn "Image lỗi: ${FAILED[*]} — scenario dùng các image này sẽ không chạy được"
+  if ((${#FAILED[@]})); then
+    (( ! MANAGED )) || c_err "Image managed lỗi: ${FAILED[*]} — xem /tmp/cr-build-<image>.log"
+    c_warn "Image lỗi: ${FAILED[*]} — scenario dùng các image này sẽ không chạy được"
+  fi
   echo "== 5/7 Build & pull service images =="
   "${COMPOSE[@]}" pull -q --ignore-buildable postgres redis docker-proxy
   "${COMPOSE[@]}" build

@@ -34,8 +34,7 @@ git clone <repo> micro-cyber-range && cd micro-cyber-range
 7. Seed dữ liệu mẫu (`scripts/seed.py`).
 8. In URL + tài khoản admin.
 
-Tùy chọn: `--no-build` (đã build), `--dev` (kèm `docker-compose.dev.yml`), `--no-install` (không tự
-cài Docker). Chạy lại `setup.sh` an toàn: `.env` đã có thì giữ nguyên secret.
+`./setup.sh --managed` cài cấu hình web mặc định với 5 image node `router`, `host`, `server`, `traffic` và `ids`. Lệnh dừng nếu một trong 5 image chưa build được. Tùy chọn khác gồm `--no-build` khi đã build, `--dev` để dùng `docker-compose.dev.yml`, và `--no-install` khi Docker đã sẵn sàng. Chạy lại `setup.sh` giữ nguyên secret trong `.env`.
 
 Đã kiểm thử `git clone && ./setup.sh` trên VM Ubuntu **22.04.5** (kernel 5.15) và **24.04.5** (kernel
 6.8) sạch (6 GB RAM, 4 vCPU): lần đầu mất 27 phút (22.04) và 47 phút (24.04, 1 image phải thử lại),
