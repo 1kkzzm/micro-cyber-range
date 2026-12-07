@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from sqlalchemy import func, select
 
+from app.core.config import settings
 from app.db.session import sync_session
 from app.models import (
     Award,
@@ -16,7 +17,7 @@ from app.models import (
     User,
 )
 from app.services.checks import evaluate, plan_check
-from app.workers.tasks.scoring import run_checks
+from app.workers.tasks.scoring import run_checks, run_checks_all
 from orchestrator.topology.schema import CheckSpec
 
 
@@ -83,6 +84,23 @@ def test_repeated_worker_check():
     with sync_session() as db:
         assert db.scalar(select(func.sum(Award.points)).where(Award.sandbox_id == sid)) == 20
         assert db.scalar(select(CheckResult.passed).where(CheckResult.sandbox_id == sid))
+
+
+def test_periodic_check_job_expires_with_its_polling_interval():
+    with sync_session() as db:
+        user = User(username="operator", email="operator@example.org", password_hash="unused")
+        scenario = Scenario(slug="check-schedule", title="Check schedule", topology_yaml="{}")
+        db.add_all([user, scenario])
+        db.flush()
+        running = Sandbox(scenario_id=scenario.id, owner_id=user.id, status=SandboxStatus.RUNNING)
+        stopped = Sandbox(scenario_id=scenario.id, owner_id=user.id, status=SandboxStatus.STOPPED)
+        db.add_all([running, stopped])
+        db.flush()
+        sid = str(running.id)
+
+    with patch.object(run_checks, "apply_async") as enqueue:
+        assert run_checks_all() == 1
+        enqueue.assert_called_once_with(args=[sid], expires=settings.check_interval_seconds)
 
 
 async def test_manual_grade(client, instructor_headers, student_headers):

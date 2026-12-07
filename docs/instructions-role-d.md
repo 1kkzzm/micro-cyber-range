@@ -76,7 +76,7 @@ xác định theo sandbox, không lưu trong DB. Bảng `Award` là nguồn đi�
 thức, unique `(sandbox_id, challenge_id)`, chỉ cộng lần đầu. Không có điểm âm.
 Nộp sai giới hạn 10 lượt/phút/sandbox (lượt 11 trả 429) và ghi audit; nộp flag
 của sandbox khác ghi audit `integrity.flag_shared`. Check chạy theo Beat
-`run_checks_all` mỗi 15 giây; mọi spec trong `[check, *hidden_checks]` phải
+`run_checks_all` mỗi 10 giây theo cấu hình mặc định; mọi spec trong `[check, *hidden_checks]` phải
 đạt trong cùng một lượt; đã cộng điểm thì không chấm lại, không thu hồi.
 
 Scenario 01 (WAF & SQLi, 600 điểm): `sqli-flag` 200, `waf-blocks-sqli` 300,

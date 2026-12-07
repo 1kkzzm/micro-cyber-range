@@ -9,6 +9,7 @@ from docker.errors import DockerException
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.core.config import settings
 from app.db.session import sync_session
 from app.models import (
     Award,
@@ -29,7 +30,7 @@ def run_checks_all() -> int:
     with sync_session() as db:
         ids = db.scalars(select(Sandbox.id).where(Sandbox.status == SandboxStatus.RUNNING)).all()
     for sid in ids:
-        run_checks.delay(str(sid))
+        run_checks.apply_async(args=[str(sid)], expires=settings.check_interval_seconds)
     return len(ids)
 
 

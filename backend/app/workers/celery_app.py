@@ -46,6 +46,7 @@ celery_app.conf.update(
         "run-checks": {
             "task": "app.workers.tasks.scoring.run_checks_all",
             "schedule": float(settings.check_interval_seconds),
+            "options": {"expires": settings.check_interval_seconds},
         },
         "run-campaigns": {
             "task": "app.workers.tasks.attacks.run_campaign_all",

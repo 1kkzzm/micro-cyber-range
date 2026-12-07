@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     # --- scoring --------------------------------------------------------- #
     flag_secret: str = "dev-only-flag-secret"
     flag_prefix: str = "CR"
-    check_interval_seconds: int = 15
+    check_interval_seconds: int = Field(default=10, ge=1)
     campaign_enabled: bool = False  # D15: Beat tu chay campaign; mac dinh TAT
     campaign_interval_seconds: int = 3600
 
