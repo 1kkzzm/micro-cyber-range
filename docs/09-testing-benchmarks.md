@@ -265,10 +265,10 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 6. Console HTML5 | Đã mở shell, VNC, SSH và RDP qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms trong lượt đo đã ghi. | |
 | 7. Traffic và IDS | Kiểm tra lưu lượng nền HTTP/DNS/ICMP. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. | Điều phối tấn công tự động qua REST/giao diện và xác thực chữ ký IDS từ lưu lượng tấn công chưa có bằng chứng nghiệm thu trên bản demo. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. | |
-| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard từ máy độc lập. RAM toàn host cao nhất 1.155,2 MiB trong phép đo 5 node. Ba workstation CTF offline chạy UID 1000, `CapBnd=0`. Backend đạt 87,77% coverage ở lượt kiểm bản `500a41d`. | Docker daemon, worker, node mạng và launcher desktop vẫn có thành phần dùng UID 0. [Phạm vi non-root](08-security.md) |
+| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Backend đạt 87,78% coverage ở lượt kiểm bản `e95e357`. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
 | 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có bảy bài và hướng dẫn triển khai. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
 
-Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Khi đối chiếu GitHub, tag `v0.5-alpha` chưa xuất hiện. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
+Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Tag `v0.5-alpha` được tạo cục bộ ở `c1fd933`, bản đã kiểm qua CLI và clone từ Git bundle. Release GitHub vẫn chưa có. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
 
 Kiểm lại mã của bản `4c81a68` trên Windows. Backend có **236 pass, 1 skip, 86,68% coverage** khi loại suite attack engine. Frontend có **66 pass** khi loại test AttackPanel, lint và build production đều đạt. Orchestrator có **120 pass, 1 skip, 7 deselected** với nhóm test không yêu cầu quyền đặc biệt.
 
@@ -306,3 +306,14 @@ Kiểm lại mã của bản `4c81a68` trên Windows. Backend có **236 pass, 1 
 - Lượt thử đầu phát hiện `iproute2` có thể trả bản ghi link không có `ifname`. Bản `558c2e4` xử lý
   bản ghi này, đạt **4/4 test VPN** và đã được triển khai lên VPS. Phép đo tunnel trên VM áp dụng cho
   cấu hình VM. API trên VPS báo WireGuard đang tắt.
+
+### 5.4 Kiểm thử daemon lab có ánh xạ UID
+
+- VPS dùng `/run/cyberrange-labs.sock` cho worker và Docker proxy. UID 0 của node ánh xạ sang
+  UID 165536 trên VPS. Qua HTTPS, đã kiểm lại **20/20 flag**, terminal, routing, firewall, VNC/RDP
+  và IDS. Cảnh báo ICMP xuất hiện trong đúng sandbox. Client từ sandbox khác nhận HTTP 403.
+- VM chạy `crange validate`, dựng lab ba node trong **0,29 giây**, ping **3/3** gói qua router rồi dọn lab.
+  Sau khi khởi động lại VM, API tự trở về `ready` và test `docker run --init` giữ ánh xạ UID 100000.
+  Thử restart riêng daemon lab giữ nguyên socket, image đã nạp và bridge `docker0`.
+- Với lab năm node trên VM dùng hai daemon, sau 60 giây idle, ba mẫu RAM toàn host đạt tối đa
+  **1.332,6 MiB** và sử dụng **0 MiB swap**. Hai subnet ping được qua router.

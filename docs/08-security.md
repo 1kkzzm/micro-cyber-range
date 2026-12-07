@@ -95,17 +95,13 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
 - Worker chạy UID 0 để cấu hình mạng. Host trong bài routing/firewall giữ quyền cấu hình `ip` và
   `iptables`. FRR bootstrap với UID 0 rồi hạ quyền xuống `frr`. Suricata cần raw socket. Launcher desktop
   dùng UID 0 để tách X11 (UID 1000) và VNC (UID 1001) và quản lý quyền đọc secret.
-- **`userns-remap` (chưa bật):** root trong container sẽ ánh xạ sang UID không đặc quyền trên host — lớp
-  phòng thủ mạnh nếu thoát được container. Nhưng là cấu hình **toàn daemon**: worker (privileged,
-  `pid: host`, `network_mode: host`) phải chạy `--userns=host`; image phải tải lại vào storage riêng; file
-  bind-mount đổi owner. Với lab đơn máy, các lớp seccomp/AppArmor/cap đã chặn các primitive thoát phổ biến
-  nên nhóm chọn **không bật mặc định**, ghi nhận đây là hướng mở rộng.
-
-  Trên daemon riêng ở VM Ubuntu, `userns-remap` ánh xạ UID 0 trong node sang UID 100000 trên VM.
-  Bảy test mạng cần quyền đặc biệt chạy đạt. Khi worker và Docker proxy trỏ vào daemon này, đã kiểm
-  CTF, routing, firewall, IDS, VNC/RDP và hai tunnel WireGuard độc lập. Cấu hình thử với `--bridge none`
-  đã gỡ `docker0` của daemon chính trên VM. Đã dừng daemon thử và khôi phục `docker0`. VPS dùng cấu hình
-  Docker ban đầu.
+- **`userns-remap`:** daemon riêng ánh xạ UID 0 của node sandbox sang UID 165536 trên VPS. Worker
+  và Docker proxy dùng socket `/run/cyberrange-labs.sock`. API, PostgreSQL, Redis và gateway chạy trên
+  daemon chính. Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host.
+- Trên VM Ubuntu, UID 0 trong node ánh xạ thành UID 100000, bảy test mạng cần quyền đặc biệt chạy đạt.
+  Đã kiểm routing, firewall, IDS, VNC/RDP, CTF và hai tunnel WireGuard. Daemon lab gắn bridge riêng
+  `cr-lab0`. Phép thử khởi động và restart daemon giữ nguyên `docker0` trên cả VM lẫn VPS.
+  [Cách triển khai](11-deployment.md#daemon-riêng-có-ánh-xạ-uid-cho-lab)
 
 ## 5. Checklist nghiệm thu Step 9
 

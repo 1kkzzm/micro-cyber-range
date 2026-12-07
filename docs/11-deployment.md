@@ -81,7 +81,7 @@ chế độ managed từ daemon chính sau khi build.
 ```bash
 sudo install -m 0644 deploy/security/cyberrange-labs.{service,socket} /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now cyberrange-labs.service
+sudo systemctl enable --now cyberrange-labs.socket cyberrange-labs.service
 docker save cyberrange/{host,router,server,traffic,ids}:latest \
   | sudo docker -H unix:///run/cyberrange-labs.sock load
 ```
@@ -93,7 +93,8 @@ Sau mỗi lần build lại node image, dùng `docker save` và `load` để c�
 
 Với CLI bảo trì cần `sudo`, truyền socket bằng `sudo env DOCKER_HOST=unix:///run/cyberrange-labs.sock`
 khi chạy `crange` hoặc script gọi Docker trực tiếp. Để quay về daemon chính, kết thúc sandbox, bỏ biến
-`CR_LAB_DOCKER_SOCKET` và tạo lại worker cùng Docker proxy trước khi dừng daemon và socket.
+`CR_LAB_DOCKER_SOCKET` và tạo lại worker cùng Docker proxy trước khi chạy
+`sudo systemctl disable --now cyberrange-labs.service cyberrange-labs.socket`.
 
 ## 4. Ghi chú theo môi trường
 
