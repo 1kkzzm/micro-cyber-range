@@ -127,7 +127,20 @@ Ba lượt bổ sung trên cùng VM ghi thêm mốc guest X11 nhận input. Dùn
 | RDP | Phím | 90 | 29,1 ms | 95,5 ms |
 | RDP | Chuột | 120 | 32,0 ms | 328,3 ms |
 
-Toàn bộ 420 mẫu đến guest dưới ngưỡng input **100 ms** của bước 6. Các lượt chuột chậm tập trung ở đoạn sau khi X11 nhận input và có lượt vượt ngưỡng phản hồi trình duyệt **150 ms** của mục 3.7. Trong lượt cuối, node VNC bị cgroup giới hạn CPU một lần trong 30,8 ms và node RDP không bị giới hạn, trong khi cả hai đều có mẫu vượt 150 ms. Các thử nghiệm đổi cơ chế cập nhật ảnh của x11vnc trên VM không cải thiện ổn định cả hai giao thức.
+Toàn bộ 420 mẫu của cấu hình ban đầu đến guest dưới ngưỡng input **100 ms** của bước 6. Các lượt chuột chậm tập trung ở đoạn sau khi X11 nhận input và có lượt vượt ngưỡng phản hồi trình duyệt **150 ms** của mục 3.7. Trong lượt cuối, node VNC bị cgroup giới hạn CPU một lần trong 30,8 ms và node RDP không bị giới hạn, trong khi cả hai đều có mẫu vượt 150 ms.
+
+Đo riêng thời điểm nhận và vẽ frame cho thấy browser xử lý frame trong khoảng **1 ms**. Với các click VNC khoảng 145 ms, gói dữ liệu từ x11vnc trên loopback xuất hiện **110–115 ms** sau khi X11 nhận input. Phiên thử trước bản sửa phản hồi click đầu sau 62 giây không thao tác trong **286,2 ms** với VNC và **299,9 ms** với RDP.
+
+Bản desktop `b3b8ee1` giảm thời gian chờ quét và gửi ảnh của x11vnc, tắt giảm tần suất quét sâu khi để yên và bật `TCP_NODELAY` ở listener xrdp. Trên cùng cấu hình LAN và desktop 1024 × 768, ba lượt đo lấy **540 mẫu** sau warm-up, chia đều cho hai giao thức và ba thao tác. Từ lúc input đến canvas đổi màu, các giá trị lớn nhất như sau.
+
+| Phiên | Phím | Click giữa cửa sổ | Click sát cạnh cửa sổ | Click đầu sau 62 giây để yên |
+|---|---:|---:|---:|---:|
+| VNC | 126,9 ms | 79,3 ms | 94,4 ms | 88,8 ms |
+| RDP | 63,6 ms | 79,4 ms | 80,2 ms | 92,1 ms |
+
+Cả 540 mẫu và hai click sau khi để yên đạt ngưỡng **150 ms** trong môi trường đo. Trong cửa sổ idle 62 giây, node VNC dùng khoảng **1,04%** và node RDP dùng khoảng **1,22%** của một lõi CPU. Kiểm thử image xác nhận UID mặc định 1000, VNC chỉ bind loopback, bắt buộc file mật khẩu và dừng sạch khi nhận SIGTERM.
+
+Trên VPS ARM64, sandbox mới dùng image đã sửa. Qua HTTPS, Edge hiển thị canvas và cả hai phiên VNC/RDP đều chuyển click và phím `q` đến X11. Đã dọn sandbox và tài khoản thử, API báo sẵn sàng.
 
 ### 2.4 Đo lại OSPF và chấm tự động trên VPS
 
