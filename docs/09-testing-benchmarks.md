@@ -157,6 +157,10 @@ Một lượt kiểm với bản `646b044` trên VM Ubuntu 24.04.5 cô lập. Kh
 
 Sau lượt kiểm, đã xóa sandbox và tài khoản thử. Readiness trở lại bình thường.
 
+### 2.9 Chấm tay từ giao diện instructor
+
+Trên VM Ubuntu 24.04.5, bản web `5af3f4e` dùng API thật để kiểm luồng instructor import JSON, publish, giao bài và tạo sandbox cho student. Trong Edge, student không thấy nút **Award points** và gọi API chấm tay nhận `403`. Instructor hủy xác nhận thì challenge vẫn chưa được chấm. Khi instructor xác nhận, bảng điểm đang mở ở phiên student hiển thị **30 điểm sau 0,08 giây** trong một lượt đo, không tải lại trang. Gửi lại yêu cầu cộng 0 điểm và audit log chỉ ghi một lần chấm. Đã dọn sandbox, scenario và hai tài khoản thử.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
