@@ -6,7 +6,7 @@ import time
 import uuid
 
 from docker.errors import DockerException
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.db.session import sync_session
@@ -19,7 +19,7 @@ from app.models import (
     Sandbox,
     SandboxStatus,
 )
-from app.services import checks, event_bus
+from app.services import checks, event_bus, scoring_service
 from app.workers.celery_app import celery_app
 from orchestrator.runtime import DockerRuntime
 
@@ -92,6 +92,7 @@ def run_checks(sandbox_id: str) -> list[dict]:
                     )
                 )
                 if passed:
+                    db.execute(scoring_service.score_owner_lock(sandbox.owner_id))
                     db.execute(
                         insert(Award)
                         .values(
@@ -109,13 +110,7 @@ def run_checks(sandbox_id: str) -> list[dict]:
         finally:
             runtime.client.close()
         if any(event["passed"] for event in events):
-            total = db.scalar(
-                select(func.sum(Award.points))
-                .join(Sandbox)
-                .where(
-                    Sandbox.scenario_id == sandbox.scenario_id, Award.user_id == sandbox.owner_id
-                )
-            )
+            total = db.scalar(scoring_service.score_query(sandbox))
             score_event = {
                 "type": "score.updated",
                 "scenario_id": str(sandbox.scenario_id),

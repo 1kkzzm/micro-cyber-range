@@ -19,7 +19,7 @@ import tarfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .. import naming
 from ..exceptions import ProvisionError
@@ -340,15 +340,16 @@ class DockerRuntime:
         self, container, dst_path: str, content: bytes, mode: int = 0o644, *, uid: int = 0
     ) -> None:
         """Copy 1 file vào container bằng put_archive (dùng cho config FRR, flag...)."""
+        path = PurePosixPath(dst_path)
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w") as tar:
-            info = tarfile.TarInfo(name=Path(dst_path).name)
+            info = tarfile.TarInfo(name=path.name)
             info.size = len(content)
             info.mode = mode
             info.uid = uid
             tar.addfile(info, io.BytesIO(content))
         buf.seek(0)
-        container.put_archive(str(Path(dst_path).parent), buf.getvalue())
+        container.put_archive(str(path.parent), buf.getvalue())
 
     def exec(
         self, container, cmd: str | list[str], user: str | None = None, timeout: int | None = None

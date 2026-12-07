@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Calendar, Play, Server, SquareArrowOutUpRight } from "lucide-react";
+import { BookOpen, Calendar, Play, RefreshCw, Server, SquareArrowOutUpRight } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import { qk, useAssignments, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../api/hooks";
@@ -16,13 +16,14 @@ import { useAuth } from "../store/auth";
 
 export default function DashboardPage() {
   const user = useAuth((s) => s.user);
+  const isStudent = user?.role === "student";
   const qc = useQueryClient();
   const filters = user ? `owner_id=${user.id}` : "";
-  const scenarios = useScenarios();
+  const scenarios = useScenarios(isStudent);
   const sandboxes = useSandboxes(filters);
   // Destroyed sandboxes are history only: hide them from the student dashboard.
   const liveSandboxes = sandboxes.data?.items.filter((s) => s.status !== "destroyed");
-  const assignments = useAssignments();
+  const assignments = useAssignments(undefined, isStudent);
   const navigate = useNavigate();
   const create = useCreateSandbox();
   const { refetch } = sandboxes;
@@ -36,6 +37,14 @@ export default function DashboardPage() {
       <PageHeader
         title={<>Hello, {user?.full_name || user?.username}</>}
         description="Pick up a running lab or start a new one."
+        actions={isStudent ? (
+          <button type="button" className="btn-ghost" disabled={scenarios.isFetching}
+            onClick={() => { void scenarios.refetch(); void assignments.refetch(); }}>
+            <RefreshCw size={14} aria-hidden="true" /> Refresh labs
+          </button>
+        ) : (
+          <Link className="btn-primary" to="/instructor/scenarios">Manage scenarios</Link>
+        )}
       />
 
       <section className="space-y-3" aria-labelledby="my-sandboxes">
@@ -60,14 +69,14 @@ export default function DashboardPage() {
 
       <section className="space-y-3" aria-labelledby="labs">
         <h2 id="labs" className="panel-title">
-          <BookOpen size={16} aria-hidden="true" /> Labs
+          <BookOpen size={16} aria-hidden="true" /> {isStudent ? "Assigned labs" : "Labs"}
         </h2>
         <ApiErrorBox error={scenarios.error ?? assignments.error ?? create.error} />
         {scenarios.isPending && <SkeletonRows rows={2} className="h-32" />}
         {scenarios.data?.items.length === 0 && (
           <div className="card">
             <EmptyState icon={BookOpen} title="No labs available">
-              Published labs will be listed here. Ask your instructor if you expected to see one.
+              Labs appear here when your instructor publishes them and assigns them to you.
             </EmptyState>
           </div>
         )}
@@ -81,7 +90,10 @@ export default function DashboardPage() {
             <article key={sc.id} className="card flex flex-col gap-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <h3 className="font-semibold leading-snug">{sc.title}</h3>
-                <div className="text-xs text-muted">{sc.difficulty} · v{sc.version}</div>
+                <div className="flex items-center gap-2 text-xs text-muted">
+                  <span className="badge badge-info capitalize">{sc.difficulty}</span>
+                  {active && <StatusBadge status={active.status} />}
+                </div>
                 {due && <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
                   <Calendar size={13} aria-hidden="true" />
                   <span>Due: {new Date(due).toLocaleString("en-US")}</span>

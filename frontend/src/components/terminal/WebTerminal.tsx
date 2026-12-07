@@ -110,7 +110,9 @@ export default function WebTerminal({
     if (active && !wasActive) {
       fitRef.current?.fit();
       sendResizeRef.current?.();
-      termRef.current?.focus();
+      const term = termRef.current;
+      if (term?.textarea) term.textarea.focus({ preventScroll: true });
+      else term?.focus();
     }
   }, [active]);
 
@@ -166,7 +168,8 @@ export default function WebTerminal({
         if (activeRef.current) {
           fit.fit();
           sendResize();
-          term.focus();
+          if (term.textarea) term.textarea.focus({ preventScroll: true });
+          else term.focus();
         }
       },
       onMessage: (m) => {
@@ -210,8 +213,8 @@ export default function WebTerminal({
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between gap-3 px-1 py-2 text-xs text-muted">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center justify-between gap-3 px-1 py-2 text-xs text-muted">
         <span className="font-mono">{node}</span>
         <div className="flex items-center gap-2">
           <span className={STATUS_CLASS[connState.kind]}>{STATUS_LABEL[connState.kind]}</span>
@@ -222,7 +225,7 @@ export default function WebTerminal({
           )}
         </div>
       </div>
-      <div ref={el} className="min-h-[320px] flex-1 rounded-control border border-line bg-canvas p-1.5" />
+      <div ref={el} className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-control border border-line bg-canvas p-1.5" />
     </div>
   );
 }

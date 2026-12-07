@@ -49,8 +49,13 @@ export const useMe = (enabled = true) =>
 export const useUsers = () =>
   useQuery({ queryKey: qk.users, queryFn: () => api<Page<User>>("/users?limit=200") });
 
-export const useScenarios = () =>
-  useQuery({ queryKey: qk.scenarios, queryFn: () => api<Page<ScenarioSummary>>("/scenarios") });
+export const useScenarios = (live = false) =>
+  useQuery({
+    queryKey: qk.scenarios,
+    queryFn: () => api<Page<ScenarioSummary>>("/scenarios"),
+    refetchInterval: live ? 5000 : false,
+    refetchOnWindowFocus: live,
+  });
 
 export async function loadScenarioRevision(id: string) {
   const { data, headers } = await apiResponse<Scenario>(`/scenarios/${id}`);
@@ -66,10 +71,12 @@ export const useScenario = (id?: string) =>
     enabled: Boolean(id),
   });
 
-export const useAssignments = (scenario?: string) =>
+export const useAssignments = (scenario?: string, live = false) =>
   useQuery({
     queryKey: ["assignments", scenario],
     queryFn: () => api<Assignment[]>(`/assignments${scenario ? `?scenario_id=${scenario}` : ""}`),
+    refetchInterval: live ? 5000 : false,
+    refetchOnWindowFocus: live,
   });
 
 export const useAssignmentStudents = (q: string) =>

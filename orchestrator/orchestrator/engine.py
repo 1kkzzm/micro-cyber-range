@@ -15,11 +15,14 @@ Nguyên tắc:
 
 from __future__ import annotations
 
+import base64
+import codecs
+import gzip
 import logging
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import naming
 from .exceptions import ProvisionError, TeardownError
@@ -348,7 +351,7 @@ class Orchestrator:
         root = base_dir.resolve()
 
         def write(node: str, dst: str, data: bytes, mode: int) -> None:
-            path = Path(dst)
+            path = PurePosixPath(dst)
             if not path.is_absolute() or ".." in path.parts or not path.name:
                 raise ProvisionError(f"Đường dẫn đích không hợp lệ: {dst}")
             container = self.runtime.get(state.nodes[node].container_id)
@@ -372,8 +375,18 @@ class Orchestrator:
                 if challenge.key not in flags:
                     raise ProvisionError(f"Thiếu flag cho challenge {challenge.key}")
                 injection = challenge.flag.inject
-                # The supplied webapp and SSH labs read flags as non-root users.
-                write(injection.node, injection.path, flags[challenge.key].encode(), 0o644)
+                content = (injection.content or "{flag}").replace("{flag}", flags[challenge.key])
+                data = content.encode()
+                match injection.encoding:
+                    case "base64":
+                        data = base64.b64encode(data)
+                    case "hex":
+                        data = data.hex().encode()
+                    case "rot13":
+                        data = codecs.encode(content, "rot_13").encode()
+                    case "gzip":
+                        data = gzip.compress(data, mtime=0)
+                write(injection.node, injection.path, data, 0o644)
 
     def _post_exec(self, topo: Topology, state: SandboxState) -> None:
         """Chạy node.exec SAU khi đã có interface (vd: FRR phải thấy eth1..N mới chạy OSPF).

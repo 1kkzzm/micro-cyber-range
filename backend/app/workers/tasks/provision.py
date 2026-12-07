@@ -12,7 +12,14 @@ from app.core.config import settings
 from app.db.base import utcnow
 from app.db.session import sync_session
 from app.models import LabOperation, Sandbox, SandboxStatus, Scenario
-from app.services import desktop_access, event_bus, lab_operations, routing_policy, scenario_bundle
+from app.services import (
+    desktop_access,
+    event_bus,
+    flag_service,
+    lab_operations,
+    routing_policy,
+    scenario_bundle,
+)
 from app.services.sandbox_service import dispatch, transition
 from app.workers import vpn_runtime
 from app.workers.celery_app import celery_app
@@ -89,19 +96,23 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
 
     base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
     topo = parse_topology(scenario.topology_yaml, base_dir=base_dir)
-    if not routing_policy.supports_runtime(
-        topo,
-        network_driver=settings.network_driver,
-        desktop_enabled=settings.desktop_enabled,
-        vpn_endpoint=settings.vpn_public_host if settings.vpn_enabled else None,
-    ):
-        raise ValueError("Unsupported routing lab topology")
+    if not routing_policy.supports_configured_runtime(topo):
+        raise ValueError("Unsupported managed lab topology")
     vpn = next((node for node in topo.nodes if node.kind == NodeKind.VPN), None)
     if op.node is None and action in {"provision", "reset"}:
         if resumed or action == "reset":
             _teardown(engine, sb)
+        flags = {
+            challenge.key: flag_service.generate_flag(sid, challenge.key)
+            for challenge in topo.challenges
+            if challenge.type == "flag"
+        }
         state = engine.provision(
-            sid, topo, base_dir=base_dir, on_event=_progress(sid, sb.lifecycle_revision)
+            sid,
+            topo,
+            base_dir=base_dir,
+            flags=flags,
+            on_event=_progress(sid, sb.lifecycle_revision),
         )
         for router in topo.nodes:
             if not router.files:

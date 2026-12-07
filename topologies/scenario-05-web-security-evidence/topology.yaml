@@ -1,0 +1,120 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: web-security-review
+  title: Web Security Evidence Review
+  description: Review six synthetic artifacts in /home/student from an internal web application release.
+  difficulty: medium
+  estimatedMinutes: 25
+  tags: [web, ctf, forensics, defense]
+
+networks: []
+nodes:
+  - name: workstation
+    kind: host
+    image: cyberrange/host:latest
+    console: {type: shell, user: student}
+
+challenges:
+  - key: access-log
+    title: Trace a Denied Request
+    description: In /home/student/ctf-access-log.jsonl, find the request denied for an authenticated reader and match its request ID to the authorization record.
+    points: 50
+    type: flag
+    hints: [HTTP 403 is the denial to investigate. Match the request ID across the records.]
+    flag:
+      inject:
+        node: workstation
+        path: /home/student/ctf-access-log.jsonl
+        content: |
+          {"event":"request","id":"q-14","actor":"anonymous","status":401}
+          {"event":"request","id":"q-15","actor":"reader","status":403}
+          {"event":"request","id":"q-16","actor":"editor","status":200}
+          {"event":"authorization","id":"q-14","reference":"review-7"}
+          {"event":"authorization","id":"q-15","reference":"{flag}"}
+
+  - key: session-cookie
+    title: Review Session Cookie Settings
+    description: In /home/student/ctf-session-cookie.csv, find the release where the session cookie can be sent over plain HTTP. Submit that release's review reference.
+    points: 50
+    type: flag
+    hints: [Look at the Secure column for rows whose purpose is session.]
+    flag:
+      inject:
+        node: workstation
+        path: /home/student/ctf-session-cookie.csv
+        content: |
+          build,purpose,Secure,HttpOnly,SameSite,reference
+          r7,preferences,false,false,Lax,review-25
+          r8,session,true,true,Lax,review-26
+          r9,session,false,true,Strict,{flag}
+          r10,session,true,true,Strict,review-27
+
+  - key: headers
+    title: Inspect Response Headers
+    description: In /home/student/ctf-headers.log, identify which production response can be framed by another site. Submit its review reference.
+    points: 75
+    type: flag
+    hints: [Inspect both Content-Security-Policy frame-ancestors and X-Frame-Options.]
+    flag:
+      inject:
+        node: workstation
+        path: /home/student/ctf-headers.log
+        content: |
+          env=dev         route=/sample CSP="absent"                 XFO=absent reference=review-30
+          env=production  route=/home   CSP="frame-ancestors 'none'" XFO=absent reference=review-31
+          env=production  route=/report CSP="default-src 'self'"     XFO=absent reference={flag}
+          env=production  route=/help   CSP="absent"                 XFO=DENY   reference=review-32
+
+  - key: role-review
+    title: Detect Role Drift
+    description: Correlate the approved role and the actual grants in /home/student/ctf-role-review.jsonl. Find the review reference for the grant that exceeds its approval.
+    points: 75
+    type: flag
+    hints: [Join the grant records to the approvals by ticket ID.]
+    flag:
+      inject:
+        node: workstation
+        path: /home/student/ctf-role-review.jsonl
+        content: |
+          {"event":"approval","ticket":"p-6","role":"reader"}
+          {"event":"grant","ticket":"p-8","role":"editor","ref":"review-36"}
+          {"event":"approval","ticket":"p-8","role":"editor"}
+          {"event":"grant","ticket":"p-6","role":"editor","ref":"{flag}"}
+
+  - key: provenance
+    title: Check Release Provenance
+    description: Extract /home/student/ctf-provenance.gz. Find the published release whose digest disagrees with its approved build manifest.
+    points: 100
+    type: flag
+    hints: [Open the gzip file and compare expected and observed digests on published releases.]
+    flag:
+      inject:
+        node: workstation
+        path: /home/student/ctf-provenance.gz
+        encoding: gzip
+        content: |
+          release,state,expected_digest,observed_digest,review
+          r11,draft,103ab7,d01e31,review-40
+          r12,published,5b74a1,5b74a1,review-41
+          r13,published,710c4e,bac316,{flag}
+
+  - key: recovery
+    title: Confirm Service Recovery
+    description: In /home/student/ctf-recovery.log, trace the latest rollback where the service became healthy and authorization checks also passed. Find its incident reference.
+    points: 100
+    type: flag
+    hints: [Match the rollback ID across the service and authorization checks before comparing timestamps.]
+    flag:
+      inject:
+        node: workstation
+        path: /home/student/ctf-recovery.log
+        content: |
+          21:02 rollback=r25 event=service result=healthy
+          21:03 rollback=r25 event=authorization result=passed
+          21:03 rollback=r25 event=review ref=incident-25
+          21:07 rollback=r26 event=review ref={flag}
+          21:09 rollback=r27 event=service result=healthy
+          21:05 rollback=r26 event=service result=healthy
+          21:06 rollback=r26 event=authorization result=passed
+          21:11 rollback=r27 event=authorization result=failed

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { loadScenarioRevision, qk, useAssignments, useAssignmentStudents, useScenarios } from "../../api/hooks";
-import type { ScenarioSummary } from "../../api/types";
+import type { Assignment, ScenarioSummary } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
@@ -13,7 +13,8 @@ import StatusBadge from "../../components/ui/StatusBadge";
 export default function ScenariosPage() {
   const q = useScenarios();
   const qc = useQueryClient();
-  const [assigning, setAssigning] = useState<ScenarioSummary | null>(null);
+  const [assigning, setAssigning] = useState<string | null>(null);
+  const assignmentScenario = q.data?.items.find((s) => s.id === assigning && s.is_published);
   const refresh = () => qc.invalidateQueries({ queryKey: qk.scenarios });
   const write = useMutation({
     mutationFn: async (action: { scenario: ScenarioSummary; op: "publish" | "delete" }) => {
@@ -66,7 +67,7 @@ export default function ScenariosPage() {
       />
       <ApiErrorBox error={q.error ?? write.error ?? upload.error} />
       {q.isPending && <SkeletonRows rows={3} />}
-      {assigning && <AssignmentPanel key={assigning.id} scenario={assigning} close={() => setAssigning(null)} />}
+      {assignmentScenario && <AssignmentPanel key={assignmentScenario.id} scenario={assignmentScenario} close={() => setAssigning(null)} />}
       {q.data?.total === 0 ? (
         <div className="card">
           <EmptyState icon={BookOpen} title="No scenarios yet">
@@ -95,7 +96,10 @@ export default function ScenariosPage() {
                         : <StatusBadge status="draft">Draft</StatusBadge>}
                     </td>
                     <td className="space-x-2 whitespace-nowrap text-right">
-                      <button className="btn-ghost btn-sm" onClick={() => setAssigning(s)}>Assign</button>
+                      <button className="btn-ghost btn-sm" disabled={!s.is_published}
+                        onClick={() => setAssigning(s.id)}>
+                        {s.is_published ? "Assign" : "Publish to assign"}
+                      </button>
                       <button className="btn-ghost btn-sm" disabled={write.isPending}
                         onClick={() => write.mutate({ scenario: s, op: "publish" })}>
                         {s.is_published ? "Unpublish" : "Publish"}
@@ -124,11 +128,14 @@ function AssignmentPanel({ scenario, close }: { scenario: ScenarioSummary; close
   const students = useAssignmentStudents(q);
   const roster = useAssignments(scenario.id);
   const existing = new Map(roster.data?.map((row) => [row.student_id, row.id]));
-  const refresh = () => qc.invalidateQueries({ queryKey: ["assignments"] });
+  const refresh = () => Promise.all([
+    qc.invalidateQueries({ queryKey: ["assignments"] }),
+    qc.invalidateQueries({ queryKey: qk.scenarios }),
+  ]);
   const write = useMutation({
     mutationFn: (assignmentId?: string) => assignmentId
       ? api(`/assignments/${assignmentId}`, { method: "DELETE" })
-      : api("/assignments", { method: "POST", body: {
+      : api<Assignment[]>("/assignments", { method: "POST", body: {
           scenario_id: scenario.id,
           student_ids: selected,
           due_at: deadline ? new Date(deadline).toISOString() : null,
@@ -148,6 +155,9 @@ function AssignmentPanel({ scenario, close }: { scenario: ScenarioSummary; close
         </button>
       </div>
       <ApiErrorBox error={students.error ?? roster.error ?? write.error} />
+      {write.isSuccess && Array.isArray(write.data) && (
+        <p className="text-sm text-ok" role="status">Lab assigned to {write.data.length} student(s).</p>
+      )}
       <div className="flex flex-wrap gap-4">
         <label className="field w-full sm:w-64"><span className="field-label">Search students</span>
           <input className="input" value={q} onChange={(e) => setQ(e.target.value)} /></label>

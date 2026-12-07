@@ -219,6 +219,15 @@ class AttackDef(StrictModel):
 class FlagInjection(StrictModel):
     node: Name
     path: str  # file trong container chứa flag (flag sinh per-sandbox bằng HMAC)
+    encoding: Literal["text", "base64", "hex", "rot13", "gzip"] = "text"
+    content: str | None = Field(default=None, max_length=16_384)
+
+    @field_validator("content")
+    @classmethod
+    def require_flag_placeholder(cls, value: str | None) -> str | None:
+        if value is not None and value.count("{flag}") != 1:
+            raise ValueError("content phải chứa đúng một {flag}")
+        return value
 
 
 class FlagChallenge(StrictModel):

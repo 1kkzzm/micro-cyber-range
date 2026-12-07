@@ -94,9 +94,11 @@ async def test_manual_grade(client, instructor_headers, student_headers):
         db.add(scenario)
         db.flush()
         sandbox = Sandbox(scenario_id=scenario.id, owner_id=owner.id)
+        next_attempt = Sandbox(scenario_id=scenario.id, owner_id=owner.id)
         db.add_all(
             [
                 sandbox,
+                next_attempt,
                 Challenge(
                     scenario_id=scenario.id,
                     key="review",
@@ -108,6 +110,7 @@ async def test_manual_grade(client, instructor_headers, student_headers):
         )
         db.flush()
         route = f"/api/v1/sandboxes/{sandbox.id}/grade"
+        next_route = f"/api/v1/sandboxes/{next_attempt.id}/grade"
     body = {"challenge_key": "review"}
     assert (await client.post(route, json=body, headers=student_headers)).status_code == 403
     assert (
@@ -124,12 +127,25 @@ async def test_manual_grade(client, instructor_headers, student_headers):
             "total_score": 30,
         }
         publish.assert_awaited_once()
+        next_score = await client.post(next_route, json=body, headers=instructor_headers)
+        assert next_score.json() == {
+            "correct": True,
+            "already_solved": False,
+            "points_awarded": 0,
+            "total_score": 30,
+        }
+    leaderboard = await client.get("/api/v1/scoreboard", headers=student_headers)
+    entry = leaderboard.json()["entries"][0]
+    assert (entry["score"], entry["solved"]) == (30, 1)
     with sync_session() as db:
-        award = db.scalars(select(Award)).one()
-        assert award.user_id == owner.id and award.source == AwardSource.MANUAL
+        awards = db.scalars(select(Award)).all()
+        assert len(awards) == 2
+        assert all(
+            award.user_id == owner.id and award.source == AwardSource.MANUAL for award in awards
+        )
         grader = db.scalar(select(User).where(User.username == "teacher"))
-        audit = db.scalars(select(AuditLog).where(AuditLog.action == "score.manual_grade")).one()
-        assert audit.user_id == grader.id
+        audit = db.scalars(select(AuditLog).where(AuditLog.action == "score.manual_grade")).all()
+        assert len(audit) == 2 and all(row.user_id == grader.id for row in audit)
 
 
 @pytest.mark.parametrize(("allowed_exit", "awarded"), [(0, 200), (1, 0)])

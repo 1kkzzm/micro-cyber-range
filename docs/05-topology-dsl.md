@@ -165,6 +165,14 @@ monitoring:
 | `command` | `command` trên `node` | exit = `expect_exit_code` và khớp `expect_regex` |
 | `file_contains` | `cat <path>` trên `node` | khớp `expect_regex` |
 
+`flag.inject.encoding` mặc định là `text`, có thể đặt thành `base64`, `hex`, `rot13` hoặc `gzip`.
+`flag.inject.content` có thể chứa mẫu nội dung tối đa 16.384 ký tự, với đúng một `{flag}`.
+Worker thay `{flag}` bằng flag của sandbox trước khi mã hóa toàn bộ nội dung.
+Trong lab quản lý qua web, file flag phải có dạng `/home/student/ctf-<key>.<ext>` hoặc
+`/home/student/.ctf-<key>.<ext>` trên node `host` có shell dành cho sinh viên và không có interface mạng.
+Managed lab cho phép `port_open` và `port_closed` khi kiểm tra TCP 80 từ một node `host`
+khóa console và quyền truy cập sinh viên tới IPv4 của node `server` trên cùng segment.
+
 ## 10. Rule ngữ nghĩa (validator)
 
 Đã có: trùng tên (node/network/challenge/attack); interface trỏ network không tồn tại; IP ngoài

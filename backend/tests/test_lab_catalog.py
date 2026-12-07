@@ -4,12 +4,31 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 TOPOLOGY = (ROOT / "topologies/examples/3-node-ping.yaml").read_text()
+WEB = (ROOT / "topologies/scenario-04-web-access-policy/topology.yaml").read_text(encoding="utf-8")
 SCENARIOS = "/api/v1/scenarios"
 ASSIGNMENTS = "/api/v1/assignments"
 
 
-async def test_scenario_visibility_lifecycle(client, instructor_headers, student_headers):
-    teacher, student = instructor_headers, student_headers
+async def test_publish_checks_runtime_for_new_and_draft_web_labs(client, instructor_headers):
+    headers = instructor_headers
+    unsupported = WEB.replace("target: 10.43.40.10", "target: 10.43.40.199")
+    body = {"topology_yaml": unsupported, "is_published": True}
+    assert (await client.post(SCENARIOS, headers=headers, json=body)).status_code == 422
+    draft = await client.post(SCENARIOS, headers=headers, json={**body, "is_published": False})
+    assert draft.status_code == 201, draft.text
+    url = draft.headers["Location"]
+    current = await client.get(url, headers=headers)
+    write_headers = {**headers, "If-Match": current.headers["ETag"]}
+    denied = await client.patch(url, headers=write_headers, json={"is_published": True})
+    assert denied.status_code == 422, denied.text
+    published = await client.patch(
+        url, headers=write_headers, json={"is_published": True, "topology_yaml": WEB}
+    )
+    assert published.status_code == 200 and published.json()["is_published"], published.text
+
+
+async def test_scenario_visibility_lifecycle(client, admin_headers, student_headers):
+    teacher, student = admin_headers, student_headers
     response = await client.post(SCENARIOS, headers=teacher, json={"topology_yaml": TOPOLOGY})
     assert response.status_code == 201, response.text
     sid = response.json()["id"]

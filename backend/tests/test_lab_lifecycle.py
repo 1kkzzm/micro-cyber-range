@@ -67,7 +67,7 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
                     updates.append((row.status, {n.container_name for n in row.nodes}))
 
     class Runtime:
-        def provision(self, sandbox_id, topo, *, base_dir, on_event):
+        def provision(self, sandbox_id, topo, *, base_dir, flags, on_event):
             on_event({"type": "provision.step", "step": "networks"})
             on_event({"type": "provision.step", "step": "interfaces"})
             on_event({"type": "provision.done", "seconds": 0.5})

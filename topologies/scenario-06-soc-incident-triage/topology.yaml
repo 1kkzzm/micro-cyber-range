@@ -1,0 +1,119 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: soc-incident-triage
+  title: SOC Incident Triage
+  description: Investigate six simulated incidents using synthetic logs and monitoring records.
+  difficulty: medium
+  estimatedMinutes: 35
+  tags: [soc, forensics, incident-response, ctf]
+
+networks: []
+nodes:
+  - name: analyst
+    kind: host
+    image: cyberrange/host:latest
+    console: {type: shell, user: student}
+
+challenges:
+  - key: account-activity
+    title: Account Abuse Triage
+    description: In /home/student/ctf-account-activity.jsonl, find the successful sign-in correlated with the same source behind failures on several accounts.
+    points: 50
+    type: flag
+    hints: [Group by source and compare failed usernames with the successful sign-in.]
+    flag:
+      inject:
+        node: analyst
+        path: /home/student/ctf-account-activity.jsonl
+        content: |
+          {"ts":"08:41","source":"192.0.2.31","user":"a-17","status":"failed"}
+          {"ts":"08:41","source":"192.0.2.31","user":"a-18","status":"failed"}
+          {"ts":"08:42","source":"192.0.2.14","user":"a-21","status":"success","ref":"review-71"}
+          {"ts":"08:42","source":"192.0.2.31","user":"a-19","status":"failed"}
+          {"ts":"08:43","source":"192.0.2.31","user":"a-19","status":"success","ref":"{flag}"}
+
+  - key: gateway-verdict
+    title: Confirm a WAF Verdict
+    description: In /home/student/ctf-gateway-verdict.log, find the request the gateway denied for a policy match and confirm the application had no corresponding request.
+    points: 75
+    type: flag
+    hints: [Correlate request IDs across gateway and application records.]
+    flag:
+      inject:
+        node: analyst
+        path: /home/student/ctf-gateway-verdict.log
+        content: |
+          source=gateway request=w-7 verdict=allow http=200 review=waf-07
+          source=gateway request=w-8 verdict=deny-policy http=403 review={flag}
+          source=gateway request=w-9 verdict=allow http=403 review=waf-09
+          source=application request=w-7 outcome=ok
+          source=application request=w-9 outcome=permission-denied
+
+  - key: outbound-flow
+    title: Investigate an Outbound Flow
+    description: In /home/student/ctf-outbound-flow.csv, identify the large completed transfer from production that lacks an approved destination or change ticket.
+    points: 75
+    type: flag
+    hints: [Ignore authorized backups and connections denied by the gateway.]
+    flag:
+      inject:
+        node: analyst
+        path: /home/student/ctf-outbound-flow.csv
+        content: |
+          env,source,destination,megabytes,verdict,approved,ticket,reference
+          production,app-7,198.51.100.10,320,allowed,yes,CHG-125,flow-01
+          test,lab-3,203.0.113.30,280,allowed,no,none,flow-02
+          production,app-7,203.0.113.18,0,denied,no,none,flow-03
+          production,app-7,203.0.113.30,290,allowed,no,none,{flag}
+
+  - key: integrity-alert
+    title: Investigate an Unapproved File Change
+    description: Read /home/student/ctf-integrity-alert.gz and find the production file change that matches neither the approved digest nor the change record.
+    points: 100
+    type: flag
+    hints: [Compare each observed digest with its approved digest and ticket.]
+    flag:
+      inject:
+        node: analyst
+        path: /home/student/ctf-integrity-alert.gz
+        encoding: gzip
+        content: |
+          asset,environment,path,approved,observed,ticket,reference
+          app-7,production,/srv/web/index.html,55fa0b,55fa0b,CHG-124,int-01
+          app-7,production,/srv/web/login.html,e12a11,7a9f10,none,{flag}
+          lab-3,test,/srv/web/login.html,e12a11,80df71,none,int-02
+
+  - key: permissions
+    title: Reconstruct a Privilege Change
+    description: Use /home/student/ctf-permissions.jsonl to identify the privileged grant made after its approval was withdrawn. Return that grant's review reference.
+    points: 100
+    type: flag
+    hints: [Put events in timestamp order and join them by ticket ID.]
+    flag:
+      inject:
+        node: analyst
+        path: /home/student/ctf-permissions.jsonl
+        content: |
+          {"ts":"10:14","ticket":"t-72","event":"grant","role":"admin","ref":"{flag}"}
+          {"ts":"10:09","ticket":"t-71","event":"approve","role":"reviewer"}
+          {"ts":"10:11","ticket":"t-72","event":"withdraw"}
+          {"ts":"10:10","ticket":"t-72","event":"approve","role":"admin"}
+          {"ts":"10:15","ticket":"t-71","event":"grant","role":"reviewer","ref":"iam-71"}
+
+  - key: restore
+    title: Validate Containment and Recovery
+    description: Decode /home/student/ctf-restore.b64 and select the release where the web service recovered and the quarantined client remained denied.
+    points: 125
+    type: flag
+    hints: [Decode the report, then require both service_healthy and quarantined_client_denied.]
+    flag:
+      inject:
+        node: analyst
+        path: /home/student/ctf-restore.b64
+        encoding: base64
+        content: |
+          release,service_healthy,quarantined_client_denied,evidence
+          fix-31,false,true,change-31
+          fix-32,true,false,change-32
+          fix-33,true,true,{flag}

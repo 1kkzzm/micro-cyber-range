@@ -11,11 +11,13 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useAlerts, useChallenges, useSubmitFlag, useTopology } from "../api/hooks";
 import { isGuacamoleConsole, type SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import { SkeletonRows } from "../components/ui/EmptyState";
+import PageHeader from "../components/ui/PageHeader";
+import StatusBadge from "../components/ui/StatusBadge";
 import RemoteDesktop from "../components/desktop/RemoteDesktop";
 import WebTerminal from "../components/terminal/WebTerminal";
 import NodePanel from "../components/topology/NodePanel";
@@ -68,6 +70,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
 
   const { state: sync, markRequested, reconcile, handleEvent } = useSandboxSync(sandboxId);
   const graph = sync.graph;
+  const devices = graph?.nodes.filter((node) => node.kind !== "network") ?? [];
   const vpnNode = graph?.nodes.find((node) => node.kind === "vpn")?.id;
   const consoleAvailable = !sync.destroyed && (sync.status == null || sync.status === "running");
   const { refetchSnapshot } = topo;
@@ -122,26 +125,37 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
 
   const consoles = availableTabs(consoleTabs);
   const active = consoles.find((tab) => tab.node === consoleTabs.active)?.node ?? consoles[0]?.node;
+  const showConsoles = consoleAvailable && consoles.length > 0;
 
   return (
-    <div className="grid gap-4 lg:h-full lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="mx-auto grid w-full max-w-[96rem] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,24rem)]">
+      <div className="lg:col-span-2">
+        <PageHeader title="Lab workspace" description={`Sandbox ${sandboxId.slice(0, 8)}`} actions={(
+          <>
+            {sync.status && <StatusBadge status={sync.status} />}
+            <Link className="btn-ghost" to={isStaff ? "/instructor/sandboxes" : "/"}>Back to labs</Link>
+          </>
+        )} />
+      </div>
       <div className="flex min-h-0 min-w-0 flex-col gap-4">
         <ProvisionBanner provision={sync.provision} destroyed={sync.destroyed} />
         {topo.isError && <ApiErrorBox error={topo.error} />}
         {graph && (
           <TopologyGraph graph={graph} statusOverrides={sync.statuses} onSelectNode={setSelected}
+            height={devices.length === 1 && graph.edges.length === 0 ? 160 : showConsoles ? 280 : 400}
             viewportKey={sync.destroyed ? "destroyed" : sync.provision.phase}
             layoutKey={user?.id && graph.layout_key ? `${user.id}:${graph.layout_key}` : undefined} />
         )}
         {!graph && !topo.isError && (
-          <div className="card flex h-[520px] items-center justify-center text-muted" aria-hidden="true">
+          <div className="card flex h-[400px] items-center justify-center text-muted" aria-hidden="true">
             <div className="skeleton h-full w-full" />
           </div>
         )}
 
-        {consoleAvailable && consoles.length > 0 && (
-          <div className="card card-flush flex min-h-[360px] flex-col">
-            <div className="flex gap-1 overflow-x-auto border-b border-line px-2 pt-2">
+        {showConsoles && (
+          <section className="card card-flush flex h-[clamp(15rem,48dvh,28rem)] shrink-0 flex-col overflow-hidden"
+            aria-label="Lab consoles">
+            <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-2 pt-2">
               {consoles.map(({ node, kind }) => (
                 <div
                   key={node}
@@ -183,7 +197,10 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
               const canViewDesktop = target && isGuacamoleConsole(target.console) && target.accessible
                 && (sync.statuses[node] ?? target.status) === "running";
               return (
-                <div key={node} className={node === active ? "min-w-0 flex-1 px-3 pb-3" : "hidden"}>
+                <div key={node} className={node !== active ? "hidden" : clsx(
+                  "min-h-0 min-w-0 flex-1 px-3 pb-3",
+                  kind === "shell" ? "overflow-hidden" : "overflow-auto",
+                )}>
                   {kind === "shell" ? (
                     <WebTerminal
                       sandboxId={sandboxId}
@@ -200,11 +217,21 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
                 </div>
               );
             })}
-          </div>
+          </section>
         )}
       </div>
 
-      <aside aria-label="Lab details" className="min-w-0 space-y-4 lg:overflow-auto">
+      <aside aria-label="Lab details" className="min-w-0 space-y-4">
+        {devices.length > 0 && (
+          <div className="card flex items-center gap-3">
+            <label htmlFor="lab-device" className="shrink-0 text-sm font-medium">Device</label>
+            <select id="lab-device" className="input min-w-0" value={selectedNode?.id ?? ""}
+              onChange={(event) => setSelected(event.target.value || null)}>
+              <option value="">Select a device</option>
+              {devices.map((node) => <option key={node.id} value={node.id}>{node.label}</option>)}
+            </select>
+          </div>
+        )}
         {selectedNode ? (
           <NodePanel
             sandboxId={sandboxId}
@@ -218,7 +245,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         ) : (
           <div className="card flex items-center gap-3 text-sm text-muted">
             <MousePointerClick size={18} className="flex-none text-subtle" aria-hidden="true" />
-            Select a node on the diagram.
+            Select a device to open its console or view its interfaces.
           </div>
         )}
         <ChallengesCard sandboxId={sandboxId} challenges={challenges} />
@@ -228,7 +255,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
               ? graph.vpn_config_status
               : sync.provision.phase === "running" ? "pending" : "unavailable"} />
         )}
-        <section className="card space-y-3">
+        {(devices.some((node) => node.kind === "ids") || !!alerts.data?.total) && <section className="card space-y-3">
           <h3 className="panel-title">
             <ShieldAlert size={16} aria-hidden="true" /> IDS alerts
             {alerts.data && alerts.data.total > 0 && (
@@ -251,8 +278,10 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
               <time className="text-xs text-subtle" dateTime={alert.ts}>{new Date(alert.ts).toLocaleString("en-US")}</time>
             </li>
           ))}</ul>
-        </section>
-        {isStaff && <AttackPanel sandboxId={sandboxId} events={sync.log} />}
+        </section>}
+        {isStaff && devices.some((node) => node.kind === "attacker") && (
+          <AttackPanel sandboxId={sandboxId} events={sync.log} />
+        )}
         <section className="card space-y-2">
           <h3 className="panel-title">
             <Activity size={16} aria-hidden="true" /> Events
@@ -278,12 +307,16 @@ function ChallengesCard({ sandboxId, challenges }: {
 }) {
   const submit = useSubmitFlag(sandboxId);
   const [flags, setFlags] = useState<Record<string, string>>({});
+  const solved = challenges.data?.filter((challenge) => challenge.solved).length ?? 0;
 
   return (
     <section className="card space-y-3">
-      <h3 className="panel-title">
-        <Flag size={16} aria-hidden="true" /> Challenges
-      </h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="panel-title"><Flag size={16} aria-hidden="true" /> Challenges</h3>
+        {!!challenges.data?.length && (
+          <span className="text-xs tabular text-muted">{solved}/{challenges.data.length} solved</span>
+        )}
+      </div>
       <ApiErrorBox error={challenges.error} />
       {challenges.isPending && <SkeletonRows rows={2} className="h-16" />}
       <ul className="divide-y divide-line">
@@ -327,7 +360,7 @@ function ChallengesCard({ sandboxId, challenges }: {
         <div role="status" className={clsx("notice", submit.data.already_solved ? "notice-info" : submit.data.correct ? "notice-ok" : "notice-bad")}>
           {submit.data.already_solved
             ? "This challenge has already been scored."
-            : submit.data.correct ? `Correct! +${submit.data.points_awarded}` : "Wrong flag"}
+            : submit.data.correct ? `Correct. Lab score: ${submit.data.total_score} pts` : "Wrong flag"}
         </div>
       )}
       <ApiErrorBox error={submit.error} />

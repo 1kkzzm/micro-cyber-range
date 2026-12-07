@@ -52,14 +52,16 @@ export default function TopologyGraph({
   // The renderer caches the container's position even when its size stays the same.
   useLayoutEffect(() => {
     cy.current?.resize();
-  }, [viewportKey]);
+  }, [height, viewportKey]);
 
   // Khởi tạo / dựng lại khi cấu trúc graph đổi
   useEffect(() => {
     if (!container.current) return;
+    const elements = JSON.parse(structure) as ReturnType<typeof toElements>;
     const instance = cytoscape({
       container: container.current,
-      elements: JSON.parse(structure) as ReturnType<typeof toElements>,
+      elements,
+      maxZoom: elements.length === 1 ? 1.75 : 5,
       wheelSensitivity: 0.2,
       style: [
         {
