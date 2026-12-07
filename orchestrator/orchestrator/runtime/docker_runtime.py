@@ -235,7 +235,7 @@ class DockerRuntime:
             if self.vm_kvm:
                 devices.append("/dev/kvm:/dev/kvm:rwm")
             sysctls = VM_SYSCTLS
-        return {
+        kwargs = {
             "image": node.image,
             "name": naming.container_name(sandbox_id, node.name),
             "hostname": node.name,
@@ -259,6 +259,17 @@ class DockerRuntime:
             "tty": True,
             "stdin_open": True,
         }
+        # ponytail: restrict this to the stock offline workstation. Broader defaults
+        # need an explicit privilege policy for author-defined images and network labs.
+        if (
+            node.kind == NodeKind.HOST
+            and node.image == "cyberrange/host:latest"
+            and node.console.type == ConsoleType.SHELL
+            and node.console.user == "student"
+            and not (node.interfaces or node.routes or node.files or node.exec or env)
+        ):
+            kwargs.update(user="student", cap_add=[])
+        return kwargs
 
     def create_and_start(
         self, sandbox_id: str, node: Node, resources: Resources, extra_env: dict[str, str]
