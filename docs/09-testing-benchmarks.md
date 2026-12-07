@@ -107,6 +107,20 @@ Chạy `CR_SEED_DEMO=1 ./setup.sh --managed --gui` và mở lab **Managed Guacam
 
 Kiểm lại qua domain HTTPS trên bản `fc953b9` của VPS ARM64. Edge xác nhận ba canvas và nhận input trên VNC, SSH và RDP. SSH chuyển đúng phím `>` và tạo file xác minh nội dung UID `1000`. Student khác nhận WebSocket `4403`. Guacd healthy trong mạng Compose nội bộ và không publish port trên host. Nginx trả đúng nội dung thư viện Guacamole từ ảnh build bằng checkout có mode `0600`, và log API/Nginx của lượt kiểm không chứa query ticket.
 
+### 2.4 Đo lại OSPF và chấm tự động trên VPS
+
+Ngày 08/12/2026, bản `21f3510` đặt Hello/Dead 2/8 giây cho link transit của bài **OSPF and passive monitoring** và chu kỳ chấm nền mặc định 10 giây. Mỗi lượt bắt đầu ở sandbox mới, áp cấu hình r3 sau khi worker ghi nhận check đầu tiên chưa đạt. Lấy mốc từ trước lệnh cấu hình và quan sát trạng thái FRR, ping, REST alerts và bảng điểm. Cả ba lượt chạy chỉ dựa vào chấm tự động.
+
+| Lượt | Hai láng giềng Full | Ping liên LAN | Alert ICMP SID 9000010 | Bảng điểm đạt 200 |
+|---|---:|---:|---:|---:|
+| 1 | 3,71 s | 3,75 s | 3,99 s | 10,09 s |
+| 2 | 6,87 s | 6,92 s | 8,89 s | 9,95 s |
+| 3 | 6,91 s | 6,96 s | 8,93 s | 9,99 s |
+
+Cả ba lượt đạt mốc nội bộ 15 giây và dọn hết tài nguyên của sandbox thử.
+
+Chạy 27 ca chấm điểm phòng thủ trên PostgreSQL 17 riêng. Ca kiểm đồng thời xác nhận instructor vẫn chấm được khi worker đang probe, worker bỏ qua lượt probe trùng và cơ sở dữ liệu chỉ ghi một award.
+
 ## 3. Môi trường đo (ghi vào báo cáo)
 
 Ghi rõ: CPU (model, số nhân/luồng), RAM, ổ đĩa (SSD/HDD), OS + kernel (`uname -r`), Docker
