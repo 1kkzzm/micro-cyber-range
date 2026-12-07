@@ -203,6 +203,8 @@ def supports_runtime(
     for challenge in topo.challenges:
         if challenge.type == "flag" and challenge.flag is not None:
             injection = challenge.flag.inject
+            if injection is None:
+                continue
             target = nodes.get(injection.node)
             artifact_path = rf"/home/student/\.?ctf-{challenge.key}\.[a-z0-9]{{1,8}}"
             if (

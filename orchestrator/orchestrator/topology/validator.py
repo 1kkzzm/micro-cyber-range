@@ -96,7 +96,7 @@ def _rule_node_refs(t: Topology) -> list[str]:
         elif t.node(atk.source).kind != NodeKind.ATTACKER:
             errs.append(f"attack {atk.key}: node '{atk.source}' phải có kind=attacker")
     for ch in t.challenges:
-        if ch.flag and ch.flag.inject.node not in names:
+        if ch.flag and ch.flag.inject and ch.flag.inject.node not in names:
             errs.append(f"challenge {ch.key}: node inject '{ch.flag.inject.node}' không tồn tại")
         for check in [ch.check, *ch.hidden_checks]:
             if check is None:
@@ -151,7 +151,7 @@ def _rule_vm_nodes(t: Topology) -> list[str]:
         if tr.source in vms:
             errs.append(f"traffic {tr.name}: node nguồn '{tr.source}' là VM (chưa hỗ trợ)")
     for ch in t.challenges:
-        refs = [ch.flag.inject.node] if ch.flag else []
+        refs = [ch.flag.inject.node] if ch.flag and ch.flag.inject else []
         for check in [ch.check, *ch.hidden_checks]:
             if check:
                 refs += [r for r in (check.source, check.node) if r]

@@ -371,7 +371,7 @@ class Orchestrator:
                     raise ProvisionError("Mode của file không hợp lệ")
                 write(node.name, mount.dst, source.read_bytes(), mode)
         for challenge in topo.challenges:
-            if challenge.type == "flag" and challenge.flag:
+            if challenge.type == "flag" and challenge.flag and challenge.flag.inject:
                 if challenge.key not in flags:
                     raise ProvisionError(f"Thiếu flag cho challenge {challenge.key}")
                 injection = challenge.flag.inject

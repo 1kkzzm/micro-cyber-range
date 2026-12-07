@@ -120,7 +120,10 @@ async def submit_flag(
     )
     if challenge is None:
         raise HTTPException(404, "Không tìm thấy challenge flag")
-    correct = flag_service.verify_flag(str(sandbox.id), challenge_key, flag)
+    static_digest = (challenge.spec.get("flag") or {}).get("sha256")
+    correct = flag_service.verify_flag(
+        str(sandbox.id), challenge_key, flag, static_digest=static_digest
+    )
     db.add(
         Submission(
             sandbox_id=sandbox.id,
@@ -130,7 +133,7 @@ async def submit_flag(
             is_correct=correct,
         )
     )
-    if not correct:
+    if not correct and static_digest is None:
         others = await db.scalars(
             select(Sandbox.id).where(
                 Sandbox.scenario_id == sandbox.scenario_id, Sandbox.owner_id != user.id

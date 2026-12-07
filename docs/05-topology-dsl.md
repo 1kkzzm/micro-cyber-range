@@ -170,6 +170,11 @@ Trên runtime managed dùng Linux bridge, mỗi sandbox dùng tối đa một pr
 `flag.inject.encoding` mặc định là `text`, có thể đặt thành `base64`, `hex`, `rot13` hoặc `gzip`.
 `flag.inject.content` có thể chứa mẫu nội dung tối đa 16.384 ký tự, với đúng một `{flag}`.
 Worker thay `{flag}` bằng flag của sandbox trước khi mã hóa toàn bộ nội dung.
+Với câu đố dùng đáp án cố định, khai báo `flag.sha256` là digest SHA-256 (64 ký tự hex thường)
+của flag sau khi bỏ khoảng trắng ở hai đầu. Instructor cung cấp đề hoặc artifact chứa manh mối.
+Mỗi challenge dùng đúng một nguồn flag. `sha256` chấm cùng một đáp án ở mọi sandbox và worker
+chỉ chèn file flag cho cấu hình `inject`. Phát hiện gửi nhầm flag từ sandbox khác áp dụng cho flag HMAC.
+
 Trong lab quản lý qua web, file flag phải có dạng `/home/student/ctf-<key>.<ext>` hoặc
 `/home/student/.ctf-<key>.<ext>` trên node `host` có shell dành cho sinh viên và không có interface mạng.
 Managed lab cho phép `port_open` và `port_closed` khi kiểm tra TCP 80 từ một node `host`

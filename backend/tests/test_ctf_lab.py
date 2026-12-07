@@ -112,3 +112,65 @@ def test_managed_flag_artifacts_require_a_challenge_specific_offline_path():
     assert routing_policy.supports_runtime(topology, network_driver="docker")
     topology.challenges[0].flag.inject.path = topology.challenges[-1].flag.inject.path
     assert not routing_policy.supports_runtime(topology, network_driver="linux-bridge")
+
+
+async def test_static_flag_is_scored_without_injection(
+    client, instructor_headers, student_headers, monkeypatch
+):
+    answer = "CR{static-test-answer}"
+    sha256 = flag_service.digest(answer)
+    topology = CTF.read_text(encoding="utf-8").split("challenges:", 1)[0]
+    topology += f"""challenges:
+  - key: review
+    title: Static worksheet
+    type: flag
+    points: 10
+    flag:
+      sha256: "{sha256}"
+"""
+
+    class Runtime:
+        def create_and_start(self, sid, node, resources, env):
+            return SimpleNamespace(id=node.name, name=node.name), 1
+
+    monkeypatch.setattr(sandbox_service, "dispatch", lambda job_id: None)
+    monkeypatch.setattr(event_bus.get_async_redis(), "eval", AsyncMock(return_value=1))
+    monkeypatch.setattr(
+        provision, "build_engine", lambda: Orchestrator(runtime=Runtime(), network=object())
+    )
+    created = await client.post(
+        f"{API}/scenarios",
+        headers=instructor_headers,
+        json={"topology_yaml": topology, "is_published": True},
+    )
+    assert created.status_code == 201, created.text
+    scenario = created.json()["id"]
+    student = (await client.get(f"{API}/auth/me", headers=student_headers)).json()["id"]
+    assigned = await client.post(
+        f"{API}/assignments",
+        headers=instructor_headers,
+        json={"scenario_id": scenario, "student_ids": [student]},
+    )
+    assert assigned.status_code == 201
+    public = await client.get(f"{API}/scenarios/{scenario}", headers=student_headers)
+    assert public.status_code == 200 and sha256 not in public.text
+    lab = await client.post(
+        f"{API}/sandboxes", headers=student_headers, json={"scenario_id": scenario}
+    )
+    assert lab.status_code == 202, lab.text
+    provision.execute_lab_job.run(lab.json()["job_id"])
+    sandbox = lab.json()["id"]
+    path = f"{API}/sandboxes/{sandbox}"
+    assert (await client.get(path, headers=student_headers)).json()["status"] == "running"
+    for flag, correct, points in (
+        (flag_service.generate_flag(sandbox, "review"), False, 0),
+        (f" {answer}\n", True, 10),
+        (answer, True, 0),
+    ):
+        result = await client.post(
+            f"{path}/submissions",
+            headers=student_headers,
+            json={"challenge_key": "review", "flag": flag},
+        )
+        assert result.status_code == 200, result.text
+        assert (result.json()["correct"], result.json()["points_awarded"]) == (correct, points)

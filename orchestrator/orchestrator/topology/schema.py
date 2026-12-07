@@ -17,7 +17,7 @@ import re
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # Tên node/network: chữ thường, số, gạch ngang; ngắn để ghép vào tên container.
 NAME_RE = r"^[a-z][a-z0-9-]{0,19}$"
@@ -231,7 +231,14 @@ class FlagInjection(StrictModel):
 
 
 class FlagChallenge(StrictModel):
-    inject: FlagInjection
+    inject: FlagInjection | None = None
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def require_one_flag_source(self) -> FlagChallenge:
+        if (self.inject is None) == (self.sha256 is None):
+            raise ValueError("flag cần đúng một trong 'inject' hoặc 'sha256'")
+        return self
 
 
 class CheckKind(StrEnum):
