@@ -265,9 +265,24 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 6. Console HTML5 | Đã mở shell, VNC, SSH và RDP qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms trong lượt đo đã ghi. | |
 | 7. Traffic và IDS | Kiểm tra lưu lượng nền HTTP/DNS/ICMP. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. | Điều phối tấn công tự động qua REST/giao diện và xác thực chữ ký IDS từ lưu lượng tấn công chưa có bằng chứng nghiệm thu trên bản demo. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. | |
-| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard từ máy độc lập. RAM toàn host cao nhất 1.155,2 MiB trong phép đo 5 node. Backend đạt 86,68% coverage trong phạm vi kiểm thử đã ghi. | Worker và image host/router vẫn dùng UID 0 ở các thành phần đã nêu. [Phạm vi non-root](08-security.md) |
+| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard từ máy độc lập. RAM toàn host cao nhất 1.155,2 MiB trong phép đo 5 node. Ba workstation CTF offline chạy UID 1000, `CapBnd=0`. Backend đạt 87,77% coverage ở lượt kiểm bản `500a41d`. | Docker daemon, worker, node mạng và launcher desktop vẫn có thành phần dùng UID 0. [Phạm vi non-root](08-security.md) |
 | 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có bảy bài và hướng dẫn triển khai. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
 
 Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Khi đối chiếu GitHub, tag `v0.5-alpha` chưa xuất hiện. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
 
 Kiểm lại mã của bản `4c81a68` trên Windows. Backend có **236 pass, 1 skip, 86,68% coverage** khi loại suite attack engine. Frontend có **66 pass** khi loại test AttackPanel, lint và build production đều đạt. Orchestrator có **120 pass, 1 skip, 7 deselected** với nhóm test không yêu cầu quyền đặc biệt.
+
+### 5.1 Kiểm tra sau triển khai `500a41d`
+
+- Edge qua HTTPS trên VPS: admin giao bài bằng giao diện, student bấm Refresh labs và start được bài.
+  Terminal qua WebSocket trả UID 1000 ở cả ba workstation. API chấm đạt **20/20 flag** với tổng điểm
+  từng bài lần lượt là 650, 450 và 525.
+- Instructor start bài ba node từ dashboard. Ping qua router thành công, panel terminal nằm dưới tiêu đề
+  và vừa khung hiển thị ở kích thước **1440 × 900** và **390 × 844**. VNC và RDP nhận được click và phím
+  từ Edge qua HTTPS.
+- Cảnh báo Suricata từ ping hợp lệ xuất hiện trong Edge sau 9,68 giây tính từ lúc cấu hình lại OSPF.
+  Sandbox đối chứng không nhận cảnh báo. API từ chối đọc chéo với HTTP 403.
+- Bài firewall: sau khi áp dụng rule, client được phép vẫn nhận HTTP 404 từ đường dẫn `/` của nginx,
+  client bị cấm không kết nối được cổng 80, bộ chấm tự động cộng 100 điểm.
+- Backend **245 pass, 1 skip**, coverage **87,77%**. Frontend **69 pass**. Orchestrator **121 pass,
+  1 skip** trên Windows và **7 pass** trong nhóm cần quyền đặc biệt trên VM Ubuntu.

@@ -88,14 +88,13 @@ rồi thử mount, `unshare -U`, `unshare(CLONE_NEWUSER)`, `nsenter`, modprobe/i
 Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` → profile node phải có
 `signal (receive) peer=runc` (thiếu thì `docker rm -f` chờ timeout, teardown 30 s).
 
-### 4.3 Non-root & `userns-remap` — trade-off
-- Trên VPS bản `4c81a68`, API chạy UID 10001, worker chạy UID 0. Image desktop mặc định dùng
-  `student`, còn image host và router mặc định khởi động với UID 0.
-- **Bên trong node vẫn là root** cho router/host/attacker/ids: entrypoint FRR cần root rồi tự hạ quyền
-  xuống `frr`; Suricata cần raw socket; sinh viên cần cấu hình `ip`/`iptables` trong node. Giảm rủi ro bằng
-  `cap_drop=ALL` + cap tối thiểu, `no-new-privileges`, seccomp, AppArmor, rootfs chỉ đọc cho ids/traffic.
-  Node không cần root chạy user thường (webapp: `USER web`); shell của sinh viên có thể dùng
-  `console.user` trong DSL.
+### 4.3 Non-root và `userns-remap`
+- API chạy UID 10001. Từ bản `500a41d`, workstation offline dùng image host có sẵn và shell `student`,
+  không có interface, route, file mount, lệnh khởi tạo hay biến môi trường riêng, chạy cả PID 1 lẫn shell
+  với UID 1000 và `CapBnd=0`. Đã xác nhận trên VM và VPS ở cả ba bài CTF offline.
+- Worker chạy UID 0 để cấu hình mạng. Host trong bài routing/firewall giữ quyền cấu hình `ip` và
+  `iptables`. FRR bootstrap với UID 0 rồi hạ quyền xuống `frr`. Suricata cần raw socket. Launcher desktop
+  dùng UID 0 để tách X11 (UID 1000) và VNC (UID 1001) và quản lý quyền đọc secret.
 - **`userns-remap` (chưa bật):** root trong container sẽ ánh xạ sang UID không đặc quyền trên host — lớp
   phòng thủ mạnh nếu thoát được container. Nhưng là cấu hình **toàn daemon**: worker (privileged,
   `pid: host`, `network_mode: host`) phải chạy `--userns=host`; image phải tải lại vào storage riêng; file
