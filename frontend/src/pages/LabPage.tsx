@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { useAlerts, useChallenges, useSubmitFlag, useTopology } from "../api/hooks";
+import { useAlerts, useChallenges, useSubmitChallenge, useTopology } from "../api/hooks";
 import { isGuacamoleConsole, type SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import { SkeletonRows } from "../components/ui/EmptyState";
@@ -248,7 +248,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             Select a device to open its console or view its interfaces.
           </div>
         )}
-        <ChallengesCard sandboxId={sandboxId} challenges={challenges} />
+        <ChallengesCard sandboxId={sandboxId} challenges={challenges} canGrade={isStaff} />
         {graph?.vpn_config_status && (
           <VpnDownload sandboxId={sandboxId}
             availability={consoleAvailable
@@ -301,11 +301,12 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   );
 }
 
-function ChallengesCard({ sandboxId, challenges }: {
+function ChallengesCard({ sandboxId, challenges, canGrade }: {
   sandboxId: string;
   challenges: ReturnType<typeof useChallenges>;
+  canGrade: boolean;
 }) {
-  const submit = useSubmitFlag(sandboxId);
+  const submit = useSubmitChallenge(sandboxId);
   const [flags, setFlags] = useState<Record<string, string>>({});
   const solved = challenges.data?.filter((challenge) => challenge.solved).length ?? 0;
 
@@ -352,6 +353,16 @@ function ChallengesCard({ sandboxId, challenges }: {
           {c.type === "check" && !c.solved && c.last_detail && (
             <div className="text-xs text-subtle">{c.last_detail}</div>
           )}
+          {canGrade && !c.solved && (
+            <button type="button" className="btn-ghost btn-sm" disabled={submit.isPending}
+              aria-label={`Award points for ${c.title}`} onClick={() => {
+                if (window.confirm(`Award ${c.points} points for “${c.title}” to this sandbox's owner?`)) {
+                  submit.mutate({ challenge_key: c.key });
+                }
+              }}>
+              Award points
+            </button>
+          )}
         </li>
       ))}
       </ul>
@@ -360,7 +371,9 @@ function ChallengesCard({ sandboxId, challenges }: {
         <div role="status" className={clsx("notice", submit.data.already_solved ? "notice-info" : submit.data.correct ? "notice-ok" : "notice-bad")}>
           {submit.data.already_solved
             ? "This challenge has already been scored."
-            : submit.data.correct ? `Correct. Lab score: ${submit.data.total_score} pts` : "Wrong flag"}
+            : submit.data.correct
+              ? `${submit.variables?.flag === undefined ? "Graded" : "Correct"}. Lab score: ${submit.data.total_score} pts`
+              : "Wrong flag"}
         </div>
       )}
       <ApiErrorBox error={submit.error} />

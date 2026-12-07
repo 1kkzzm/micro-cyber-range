@@ -182,11 +182,14 @@ export const useNodeAction = (id: string) =>
     api<SandboxOperationAccepted>(`/sandboxes/${id}/nodes/${encodeURIComponent(node)}/actions/${action}`, { method: "POST" }),
   );
 
-export function useSubmitFlag(id: string) {
+export function useSubmitChallenge(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (b: { challenge_key: string; flag: string }) =>
-      api<SubmitResult>(`/sandboxes/${id}/submissions`, { method: "POST", body: b }),
+    mutationFn: (body: { challenge_key: string; flag?: string }) =>
+      api<SubmitResult>(`/sandboxes/${id}/${body.flag === undefined ? "grade" : "submissions"}`, {
+        method: "POST",
+        body,
+      }),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: qk.challenges(id) }),

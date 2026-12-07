@@ -28,7 +28,7 @@ vi.mock("../api/hooks", () => ({
   }),
   useAlerts: () => ({ refetch: vi.fn() }),
   useChallenges: () => ({ data: [], isError: false, error: null, refetch: vi.fn() }),
-  useSubmitFlag: () => ({ mutate: vi.fn(), data: undefined, error: null }),
+  useSubmitChallenge: () => ({ mutate: vi.fn(), data: undefined, error: null }),
   useNodeAction: () => ({ mutate: vi.fn(), error: null }),
 }));
 
