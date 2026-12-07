@@ -22,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
-from app.core.security import create_token, decode_token, verify_password
+from app.core.security import create_token, decode_token, verify_password_async
 from app.models import User
 from app.schemas.auth import AccessToken, LoginRequest, WsTicket
 from app.schemas.user import UserOut
@@ -63,7 +63,13 @@ def _cookie_options(request: Request) -> dict:
 
 async def _authenticate(db: DbSession, request: Request, username: str, password: str) -> User:
     user = await db.scalar(select(User).where(User.username == username))
-    ok = user is not None and user.is_active and verify_password(password, user.password_hash)
+    ok = False
+    if user is not None and user.is_active:
+        password_hash = user.password_hash
+        await db.commit()  # Release the read connection while bcrypt runs.
+        if await verify_password_async(password, password_hash):
+            user = await db.get(User, user.id, populate_existing=True)
+            ok = user is not None and user.is_active and user.password_hash == password_hash
     detail = {"username": username[:50], "ip": _client_ip(request)}
     if not ok:
         audit.record(

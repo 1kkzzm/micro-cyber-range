@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 
 from app.api.deps import AdminUser, CurrentUser, DbSession
-from app.core.security import hash_password
+from app.core.security import hash_password_async
 from app.models import User, UserRole
 from app.schemas.common import Page
 from app.schemas.user import UserCreate, UserOut, UserUpdate
@@ -53,7 +53,7 @@ async def create_user(body: UserCreate, db: DbSession, _: AdminUser) -> User:
         username=body.username,
         email=body.email,
         full_name=body.full_name,
-        password_hash=hash_password(body.password),
+        password_hash=await hash_password_async(body.password),
         role=body.role,
     )
     db.add(user)
@@ -79,7 +79,7 @@ async def update_user(user_id: uuid.UUID, body: UserUpdate, db: DbSession, _: Ad
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy user")
     data = body.model_dump(exclude_unset=True)
     if "password" in data:
-        user.password_hash = hash_password(data.pop("password"))
+        user.password_hash = await hash_password_async(data.pop("password"))
     for k, v in data.items():
         setattr(user, k, v)
     await db.commit()

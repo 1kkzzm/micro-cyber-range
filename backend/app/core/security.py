@@ -8,11 +8,13 @@ from typing import Any, Literal
 
 import bcrypt
 import jwt
+from anyio import CapacityLimiter, to_thread
 
 from .config import settings
 
 TokenType = Literal["access", "refresh"]
 REFRESH_VERSION = 1
+_PASSWORD_WORK = CapacityLimiter(1)
 
 
 def hash_password(password: str) -> str:
@@ -24,6 +26,16 @@ def verify_password(password: str, password_hash: str) -> bool:
         return bcrypt.checkpw(password.encode(), password_hash.encode())
     except ValueError:
         return False
+
+
+async def hash_password_async(password: str) -> str:
+    return await to_thread.run_sync(hash_password, password, limiter=_PASSWORD_WORK)
+
+
+async def verify_password_async(password: str, password_hash: str) -> bool:
+    return await to_thread.run_sync(
+        verify_password, password, password_hash, limiter=_PASSWORD_WORK
+    )
 
 
 def create_token(subject: str, role: str, token_type: TokenType = "access") -> str:

@@ -1,4 +1,9 @@
+import asyncio
+from threading import Event
+
 from httpx import AsyncClient
+
+from app.core import security
 
 
 async def test_health(client: AsyncClient):
@@ -10,6 +15,31 @@ async def test_health(client: AsyncClient):
 async def test_login_wrong_password(client: AsyncClient, admin_headers):
     r = await client.post("/api/v1/auth/login", json={"username": "admin", "password": "nope"})
     assert r.status_code == 401
+
+
+async def test_admin_can_disable_an_account_during_password_verification(
+    client: AsyncClient, admin_headers, student_headers, monkeypatch
+):
+    user = await client.get("/api/v1/auth/me", headers=student_headers)
+    entered, release = Event(), Event()
+
+    def verify(*_):
+        entered.set()
+        return release.wait(5)
+
+    monkeypatch.setattr(security, "verify_password", verify)
+    login = asyncio.create_task(
+        client.post("/api/v1/auth/login", json={"username": "student1", "password": "Passw0rd!"})
+    )
+    try:
+        assert await asyncio.to_thread(entered.wait, 2)
+        response = await client.delete(f"/api/v1/users/{user.json()['id']}", headers=admin_headers)
+        assert response.status_code == 204
+        assert not login.done()
+    finally:
+        release.set()
+        response = await login
+    assert response.status_code == 401
 
 
 async def test_me(client: AsyncClient, student_headers):
