@@ -76,8 +76,10 @@ fi
 
 "${as_student[@]}" dbus-run-session -- xfce4-session &
 pids+=("$!")
+# ponytail: favor click response at 1024x768; remeasure drag and scroll optimizations for larger desktops.
 "${as_vnc[@]}" x11vnc "${vnc_options[@]}" -norc -display "$DISPLAY" -rfbport 5900 -localhost -listen 127.0.0.1 \
-  -passwdfile "$auth_file" -forever -shared -quiet &
+  -passwdfile "$auth_file" -forever -shared -quiet \
+  -pointer_mode 1 -input_skip 1 -noscrollcopyrect -nowireframe -wait 10 -defer 5 -sb 0 &
 pids+=("$!")
 
 if [[ $protocol == rdp ]]; then
