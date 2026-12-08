@@ -2,7 +2,10 @@ import { act, render } from "@testing-library/react";
 import ScoreboardPage from "../pages/ScoreboardPage";
 
 const refetch = vi.hoisted(() => vi.fn());
-vi.mock("../api/hooks", () => ({ useScoreboard: () => ({ refetch }) }));
+vi.mock("../api/hooks", () => ({
+  useScoreboard: () => ({ refetch }),
+  useScenarios: () => ({ data: undefined }),
+}));
 vi.mock("../api/client", () => ({ api: async () => ({ ticket: "fixture" }) }));
 
 it("refreshes the scoreboard after reconnecting without waiting for another award", async () => {

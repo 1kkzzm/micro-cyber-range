@@ -39,6 +39,8 @@ vi.mock("../api/hooks", () => ({
   useChallenges: () => ({ data: [], isError: false, error: null, refetch: vi.fn() }),
   useSubmitChallenge: () => ({ mutate: vi.fn(), data: undefined, error: null }),
   useNodeAction: () => ({ mutate: vi.fn(), error: null }),
+  useSandboxAction: () => ({ mutate: vi.fn(), isPending: false, tracking: false, error: null }),
+  useRunChecks: () => ({ mutate: vi.fn(), isPending: false, error: null, reset: vi.fn() }),
 }));
 
 vi.mock("../components/topology/TopologyGraph", () => ({
@@ -68,6 +70,8 @@ vi.mock("@xterm/xterm", () => ({
   Terminal: class MockTerminal {
     cols = 80;
     rows = 24;
+    options = { fontSize: 13 };
+    clear = vi.fn();
     focus = vi.fn();
     dispose = vi.fn();
     loadAddon = vi.fn();

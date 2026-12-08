@@ -1,5 +1,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
+import clsx from "clsx";
+import { Eraser, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   createReconnectingWs,
@@ -8,6 +10,32 @@ import {
   type WsConnState,
   type WsDisconnectInfo,
 } from "../../lib/ws";
+
+const FONT_SIZE_KEY = "cyberrange:terminal:fontSize";
+const MIN_FONT_SIZE = 11;
+const MAX_FONT_SIZE = 20;
+
+function readInitialFontSize(): number {
+  try {
+    const raw = Number(localStorage.getItem(FONT_SIZE_KEY));
+    if (Number.isInteger(raw) && raw >= MIN_FONT_SIZE && raw <= MAX_FONT_SIZE) return raw;
+  } catch {
+    /* Storage optional */
+  }
+  return 13;
+}
+
+const STATUS_DOT: Record<WsConnKind, string> = {
+  connecting: "bg-warn",
+  open: "bg-ok",
+  reconnecting: "bg-warn",
+  node_stopped: "bg-warn",
+  unauthenticated: "bg-bad",
+  unauthorized: "bg-bad",
+  forbidden: "bg-bad",
+  not_found: "bg-bad",
+  closed: "bg-subtle",
+};
 
 const STATUS_LABEL: Record<WsConnKind, string> = {
   connecting: "Connecting…",
@@ -89,8 +117,10 @@ export default function WebTerminal({
 }: WebTerminalProps) {
   const el = useRef<HTMLDivElement>(null);
   const [connState, setConnState] = useState<WsConnState>({ kind: "connecting" });
+  const [fontSize, setFontSize] = useState<number>(() => readInitialFontSize());
 
   const activeRef = useRef(active);
+  const fontSizeRef = useRef(fontSize);
   const prevActiveRef = useRef(active);
   const prevNodeStatusRef = useRef(nodeStatus);
   const prevReconnectSignalRef = useRef(reconnectSignal);
@@ -145,7 +175,7 @@ export default function WebTerminal({
     if (!el.current || !sandboxId || !node) return;
     const term = new Terminal({
       cursorBlink: true,
-      fontSize: 13,
+      fontSize: fontSizeRef.current,
       fontFamily: "var(--font-mono)",
       theme: {
         background: "#0b121f",
@@ -228,12 +258,67 @@ export default function WebTerminal({
     connRef.current?.reconnect();
   };
 
+  const changeFontSize = (delta: number) => {
+    const next = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, fontSizeRef.current + delta));
+    if (next === fontSizeRef.current) return;
+    fontSizeRef.current = next;
+    setFontSize(next);
+    try {
+      localStorage.setItem(FONT_SIZE_KEY, String(next));
+    } catch {
+      /* Storage optional */
+    }
+    if (termRef.current?.options) {
+      termRef.current.options.fontSize = next;
+    }
+    if (activeRef.current) {
+      fitRef.current?.fit();
+      sendResizeRef.current?.();
+    }
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-between gap-3 px-1 py-2 text-xs text-muted">
-        <span className="font-mono">{node}</span>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-1 py-2 text-xs text-muted">
         <div className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className={clsx("inline-block size-2 rounded-full", STATUS_DOT[connState.kind])}
+          />
+          <span className="font-mono text-fg">{node}</span>
           <span className={STATUS_CLASS[connState.kind]}>{STATUS_LABEL[connState.kind]}</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            aria-label={`Decrease terminal font size (${fontSize}px)`}
+            title="Smaller font"
+            disabled={fontSize <= MIN_FONT_SIZE}
+            onClick={() => changeFontSize(-1)}
+          >
+            <Minus size={12} aria-hidden="true" />
+          </button>
+          <span className="px-1 font-mono text-[11px] tabular text-subtle">{fontSize}px</span>
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            aria-label={`Increase terminal font size (${fontSize}px)`}
+            title="Larger font"
+            disabled={fontSize >= MAX_FONT_SIZE}
+            onClick={() => changeFontSize(1)}
+          >
+            <Plus size={12} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            aria-label={`Clear terminal ${node}`}
+            title="Clear output"
+            onClick={() => termRef.current?.clear?.()}
+          >
+            <Eraser size={12} aria-hidden="true" /> Clear
+          </button>
           {RECONNECTABLE_STATES.has(connState.kind) && (
             <button type="button" onClick={handleManualReconnect} className="btn-ghost btn-sm">
               Reconnect

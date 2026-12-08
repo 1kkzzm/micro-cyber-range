@@ -1,3 +1,4 @@
+import { Download, Shield } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiBlob } from "../../api/client";
 import type { TopologyGraph } from "../../api/types";
@@ -22,7 +23,7 @@ export default function VpnDownload({ sandboxId, availability }: {
       const file = await apiBlob(`/sandboxes/${sandboxId}/vpn-config`, controller.signal);
       if (controller.signal.aborted) return;
       if (file.type !== "application/octet-stream") {
-        throw new Error("File cấu hình WireGuard không hợp lệ");
+        throw new Error("Invalid WireGuard configuration file");
       }
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
@@ -39,14 +40,17 @@ export default function VpnDownload({ sandboxId, availability }: {
   }
 
   return (
-    <section className="card space-y-2">
-      <h3 className="font-semibold">WireGuard</h3>
+    <section className="card space-y-2.5">
+      <h3 className="panel-title">
+        <Shield size={16} aria-hidden="true" /> WireGuard
+      </h3>
       <button type="button" className="btn-primary" disabled={pending || availability !== "ready"}
         onClick={() => void download()}>
-        {pending ? "Đang tải…" : "Tải cấu hình .conf"}
+        <Download size={14} aria-hidden="true" />
+        {pending ? "Downloading…" : "Download .conf"}
       </button>
-      {availability !== "ready" && <p role="status" className="text-sm text-slate-400">
-        {availability === "pending" ? "Đang chuẩn bị WireGuard…" : "WireGuard chưa khả dụng"}
+      {availability !== "ready" && <p className="text-sm text-muted">
+        {availability === "pending" ? "Preparing WireGuard…" : "WireGuard unavailable"}
       </p>}
       <ApiErrorBox error={error} />
     </section>

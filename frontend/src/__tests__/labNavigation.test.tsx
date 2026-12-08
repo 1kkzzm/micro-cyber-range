@@ -14,6 +14,8 @@ vi.mock("../api/hooks", () => ({
   useTopology: () => ({ refetchSnapshot: vi.fn() }),
   useChallenges: () => ({ refetch: refreshChallenges, data: [{ key: "shared", title: "Lab flag", type: "flag", points: 50, solved: false, hints: ["Đọc hướng dẫn của lab"] }] }),
   useSubmitChallenge: () => ({ mutate }),
+  useSandboxAction: () => ({ mutate: vi.fn(), isPending: false, tracking: false, error: null }),
+  useRunChecks: () => ({ mutate: vi.fn(), isPending: false, error: null, reset: vi.fn() }),
 }));
 
 it("only offers staff manual grading and submits the challenge after confirmation", () => {
@@ -21,7 +23,6 @@ it("only offers staff manual grading and submits the challenge after confirmatio
     id: "account", username: "grader", email: "grader@example.test",
     full_name: "Grader", is_active: true, created_at: "2026-01-01T00:00:00Z",
   };
-  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   useAuth.getState().setUser({ ...user, role: "student" });
   try {
     render(
@@ -33,12 +34,13 @@ it("only offers staff manual grading and submits the challenge after confirmatio
     act(() => useAuth.getState().setUser({ ...user, role: "instructor" }));
     const award = screen.getByRole("button", { name: "Award points for Lab flag" });
     fireEvent.click(award);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(mutate).not.toHaveBeenCalled();
     fireEvent.click(award);
+    fireEvent.click(screen.getByRole("dialog").querySelector("button.btn-primary")!);
     expect(mutate).toHaveBeenCalledExactlyOnceWith({ challenge_key: "shared" });
   } finally {
     act(() => useAuth.getState().clear());
-    confirm.mockRestore();
   }
 });
 

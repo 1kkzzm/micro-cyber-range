@@ -6,9 +6,11 @@ import type { Sandbox } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 import TablePagination from "../../components/TablePagination";
 import LabOperationStatus from "../../components/topology/LabOperationStatus";
+import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
 import StatusBadge from "../../components/ui/StatusBadge";
+import TtlBadge from "../../components/ui/TtlBadge";
 
 export default function SandboxesPage() {
   const [scenario, setScenario] = useState("");
@@ -24,6 +26,7 @@ export default function SandboxesPage() {
   const filterKey = filters.toString();
   const scenarios = useScenarios();
   const students = useAssignmentStudents(search);
+  const scenarioTitles = new Map(scenarios.data?.items.map((item) => [item.id, item.title]));
   const create = useCreateSandbox();
   const names = new Map(students.data?.items.map((student) => [student.id, student.username]));
 
@@ -64,7 +67,13 @@ export default function SandboxesPage() {
           onChange={(event) => setShowDestroyed(event.target.checked)} />
           Show destroyed</label>
       </div>
-      <SandboxList key={filterKey} filters={filterKey} showDestroyed={showDestroyed} names={names} />
+      <SandboxList
+        key={filterKey}
+        filters={filterKey}
+        showDestroyed={showDestroyed}
+        names={names}
+        scenarioTitles={scenarioTitles}
+      />
     </div>
   );
 }
@@ -73,10 +82,12 @@ function SandboxList({
   filters,
   showDestroyed,
   names,
+  scenarioTitles,
 }: {
   filters: string;
   showDestroyed: boolean;
   names: Map<string, string>;
+  scenarioTitles: Map<string, string>;
 }) {
   const [offset, setOffset] = useState(0);
   const sandboxes = useSandboxes(filters, offset);
@@ -96,10 +107,23 @@ function SandboxList({
             <table className="data-table">
               <caption className="sr-only">Sandboxes</caption>
               <thead>
-                <tr><th scope="col">ID</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Provision</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">Scenario</th>
+                  <th scope="col">Owner</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Expires</th>
+                  <th scope="col">Provision</th>
+                  <th scope="col"><span className="sr-only">Actions</span></th>
+                </tr>
               </thead>
               <tbody>{visible.map((s) => (
-                <Row key={s.id} s={s} owner={names.get(s.owner_id) ?? s.owner_id.slice(0, 8)} />
+                <Row
+                  key={s.id}
+                  s={s}
+                  scenario={s.scenario_id ? (scenarioTitles.get(s.scenario_id) ?? s.scenario_id.slice(0, 8)) : "—"}
+                  owner={names.get(s.owner_id) ?? s.owner_id.slice(0, 8)}
+                />
               ))}</tbody>
             </table>
           )}
@@ -116,27 +140,48 @@ function SandboxList({
   );
 }
 
-function Row({ s, owner }: { s: Sandbox; owner: string }) {
+function Row({ s, scenario, owner }: { s: Sandbox; scenario: string; owner: string }) {
   const act = useSandboxAction(s.id);
+  const [confirmOp, setConfirmOp] = useState<"reset" | "destroy" | null>(null);
   const busy = act.isPending || act.tracking || ["provisioning", "stopping", "resetting", "destroying"].includes(s.status);
   return (
     <tr>
       <td className="font-mono"><Link className="link" to={`/labs/${s.id}`}>{s.id.slice(0, 8)}</Link></td>
+      <td className="max-w-xs truncate text-sm text-fg" title={scenario}>{scenario}</td>
       <td>{owner}</td>
       <td>
         <StatusBadge status={s.status} />
         {s.cleanup_blocked && <p className="mt-1 text-xs text-warn">Needs cleanup</p>}
       </td>
-      <td className="text-muted">{s.provision_seconds != null ? `${s.provision_seconds}s` : "—"}</td>
+      <td>{s.expires_at && s.status !== "destroyed" ? <TtlBadge expiresAt={s.expires_at} /> : <span className="text-muted">—</span>}</td>
+      <td className="font-mono tabular text-muted">{s.provision_seconds != null ? `${s.provision_seconds}s` : "—"}</td>
       <td className="space-x-1 whitespace-nowrap text-right">
         <button className="btn-ghost btn-sm" disabled={busy || s.status !== "stopped"} onClick={() => act.mutate("start")}>Start</button>
         <button className="btn-ghost btn-sm" disabled={busy || s.status !== "running"} onClick={() => act.mutate("stop")}>Stop</button>
         <button className="btn-ghost btn-sm" disabled={busy || !["running", "stopped", "error"].includes(s.status)}
-          onClick={() => { if (window.confirm("Rebuild the sandbox from its initial configuration?")) act.mutate("reset"); }}>Reset</button>
+          onClick={() => setConfirmOp("reset")}>Reset</button>
         <button className="btn-danger-quiet btn-sm" disabled={busy || s.status === "destroyed"}
-          onClick={() => { if (window.confirm("Close the sandbox?")) act.mutate("destroy"); }}>Destroy</button>
+          onClick={() => setConfirmOp("destroy")}>Destroy</button>
         <div className="space-y-1 text-left"><ApiErrorBox error={act.error} />
         <LabOperationStatus operation={act.operation} tracking={act.tracking} error={act.trackingError} /></div>
+        <ConfirmDialog
+          open={confirmOp !== null}
+          title={confirmOp === "reset" ? "Rebuild sandbox?" : "Close sandbox?"}
+          description={
+            confirmOp === "reset"
+              ? "Rebuild the sandbox from its initial configuration?"
+              : "Close the sandbox and discard its current runtime state?"
+          }
+          confirmLabel={confirmOp === "reset" ? "Reset" : "Destroy"}
+          tone="danger"
+          pending={act.isPending}
+          onCancel={() => setConfirmOp(null)}
+          onConfirm={() => {
+            const op = confirmOp;
+            setConfirmOp(null);
+            if (op) act.mutate(op);
+          }}
+        />
       </td>
     </tr>
   );

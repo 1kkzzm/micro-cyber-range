@@ -1,19 +1,22 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Route, Routes } from "react-router";
 import AppLayout from "./components/layout/AppLayout";
 import RequireRole from "./components/layout/RequireRole";
 import Loading from "./components/ui/Loading";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
+import NotFoundPage from "./pages/NotFoundPage";
 import ScoreboardPage from "./pages/ScoreboardPage";
 
 // Trang nặng (Cytoscape, xterm, CodeMirror) tách chunk riêng -> tải lần đầu nhanh hơn
 const LabPage = lazy(() => import("./pages/LabPage"));
 const ScenariosPage = lazy(() => import("./pages/instructor/ScenariosPage"));
 const ScenarioEditorPage = lazy(() => import("./pages/instructor/ScenarioEditorPage"));
+const ScenarioProgressPage = lazy(() => import("./pages/instructor/ScenarioProgressPage"));
 const SandboxesPage = lazy(() => import("./pages/instructor/SandboxesPage"));
 const UsersPage = lazy(() => import("./pages/admin/UsersPage"));
 const SystemPage = lazy(() => import("./pages/admin/SystemPage"));
+const AuditLogPage = lazy(() => import("./pages/admin/AuditLogPage"));
 const ChallengeCatalogPage = lazy(() => import("./pages/ChallengeCatalogPage"));
 const LearningPathPage = lazy(() => import("./pages/LearningPathPage"));
 const LearningLabPage = lazy(() => import("./pages/LearningLabPage"));
@@ -48,15 +51,20 @@ export default function App() {
               <Route path="instructor/scenarios" element={<ScenariosPage />} />
               <Route path="instructor/scenarios/new" element={<ScenarioEditorPage />} />
               <Route path="instructor/scenarios/:scenarioId" element={<ScenarioEditorPage />} />
+              <Route
+                path="instructor/scenarios/:scenarioId/progress"
+                element={<ScenarioProgressPage />}
+              />
               <Route path="instructor/sandboxes" element={<SandboxesPage />} />
             </Route>
             <Route element={<RequireRole roles={["admin"]} />}>
               <Route path="admin/users" element={<UsersPage />} />
               <Route path="admin/system" element={<SystemPage />} />
+              <Route path="admin/audit" element={<AuditLogPage />} />
             </Route>
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
   );

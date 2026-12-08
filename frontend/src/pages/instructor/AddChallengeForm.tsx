@@ -62,12 +62,12 @@ export default function AddChallengeForm({ text, add, close, disabled }: {
 
   return (
     <form className="card space-y-4" aria-label="Add challenge" onSubmit={submit}>
-      <h2 className="font-semibold">Add challenge</h2>
+      <h2 className="panel-title">Add challenge</h2>
       <p className="text-sm text-muted">Add the challenge to the draft or cancel to unlock scenario saving.</p>
       <ApiErrorBox error={error} />
       <fieldset className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" disabled={disabled}>
         <label className="field"><span className="field-label">Key</span>
-          <input name="key" className="input" required maxLength={20} />
+          <input name="key" className="input font-mono" required maxLength={20} placeholder="e.g. sqli-flag" />
         </label>
         <label className="field"><span className="field-label">Title</span>
           <input name="title" className="input" required maxLength={200} />
