@@ -732,12 +732,13 @@ topology khai báo `attacks` tại `backend/app/services/routing_policy.py`, nê
 - `scripts/e2e_managed_adversary.py` là UAT qua API: import/publish, giao bài, tạo sandbox, chạy
   campaign, đọc SID 9000001/9000002/9000003 rồi teardown và ghi JSON.
 
-Kiểm thử tự động trên Windows (Python 3.12, không có Docker/linux-bridge): backend **292 pass,
-1 skip, 78% coverage**; `routing_policy.py` đạt **87%** và 27 ca mới trong
-`backend/tests/test_managed_adversary.py`. Sáu lỗi còn lại đều thuộc fixture `tmp_path` vì sandbox của
-máy kiểm chặn thư mục tạm, không liên quan mã. Frontend **91 pass/14 file**, `tsc`, ESLint và build
-production đạt. Nhóm test topology của orchestrator **17 pass**, gồm 9 topology mẫu (hai mẫu mới được
-thêm vào danh sách).
+Kiểm thử tự động trên Windows (Python 3.12, không có Docker/linux-bridge): backend **293 pass,
+1 skip, 78% coverage**; `routing_policy.py` đạt **87%**; 27 ca trong
+`backend/tests/test_managed_adversary.py` và hai nhánh dispatch-failure (tạo sandbox, action) trong
+`test_lab_lifecycle.py`. Sáu lỗi còn
+lại đều thuộc fixture `tmp_path` vì sandbox của máy kiểm chặn thư mục tạm, không liên quan mã.
+Frontend **91 pass/14 file**, `tsc`, ESLint và build production đạt. Nhóm test topology của
+orchestrator **17 pass**, gồm 9 topology mẫu (hai mẫu mới được thêm vào danh sách).
 
 **Còn mở.** Chưa có lượt đo runtime sau thay đổi vì máy soạn thay đổi không chạy được Docker và
 linux-bridge. Trên host Ubuntu có IDS mirror, chạy:
@@ -750,3 +751,30 @@ uv run python scripts/e2e_managed_adversary.py \
 
 Kết quả cần ghi vào `docs/report/data/managed-adversary-uat.json` gồm thời gian provision, tổng thời
 gian campaign, ba chữ ký IDS và teardown. Khi có file này, cập nhật lại cột 7 của bảng đối chiếu.
+
+### 5.30 Worker/Beat chết và lỗi dispatch (08/12/2026)
+
+Trên stack localhost, sandbox `SOC Incident Triage` kẹt ở `pending`, UI hiện `Provisioning …`, và lần
+tạo lab kế tiếp nhận `429 Đã hết quota sandbox`. Nguyên nhân: container `cyberrange-worker-1` đã
+`Exited (127)` từ 8 ngày trước (lỗi mount `/var/run/docker.sock` lúc tạo container trên Docker
+Desktop). Không có Celery worker **và Beat** nên job `execute_lab_job` không được nhận, không có event
+`provision.step`; `/admin/system` không có snapshot (`snapshot_age_s: null`). Sandbox `pending` vẫn
+chiếm slot vì `reserves_runtime()`, nên lần tạo sau bị quota chặn.
+
+Đã sửa trên máy: `docker compose up -d --no-deps --force-recreate worker`. Worker lên, nhận 4 job tồn
+đọng, sandbox chuyển `running` sau ~1 giây và snapshot có `snapshot_age_s` ≈ 3 giây.
+
+Phần mã bổ sung:
+
+- [setup.sh](../setup.sh) kiểm tra container `worker` ở trạng thái `running` sau khi API healthy; nếu
+  không, in log và dừng với hướng dẫn tạo lại worker.
+- Khi broker không nhận job (`apply_async` lỗi), API trả **503** thay vì 202 rồi treo `pending`:
+  tạo sandbox thất bại thì xoá sandbox/operation (không chiếm quota); thao tác trên sandbox đang chạy
+  thì giữ nguyên trạng thái trước yêu cầu và ghi operation `failed` kèm thông báo
+  ([sandbox_service.py](../backend/app/services/sandbox_service.py)).
+- Test: `test_lab_lifecycle.py` kiểm cả hai nhánh (tạo sandbox và action), cùng với
+  `docs/07-api.md` §3.2 và mục xử lý sự cố trong [11-deployment](11-deployment.md).
+
+Lượt kiểm cuối: backend **293 pass, 1 skip**, coverage **78%**. Theo yêu cầu, chưa thêm cảnh báo
+worker trên trang System; worker chết sau khi cài vẫn cần kiểm tra `docker compose ps -a` hoặc log
+worker.

@@ -79,6 +79,7 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 ### 3.2 Theo dõi tác vụ sandbox
 
 - Provision, start, stop, reset, destroy và thao tác node trả 202, `job_id` và `status_url`. `Location` trỏ tới cùng URL. Tạo sandbox vẫn trả thông tin sandbox trong body.
+- Nếu broker không nhận job (`apply_async` lỗi), endpoint trả **503** kèm thông báo kiểm tra worker. Tạo sandbox thất bại không để lại sandbox hay operation `pending` (không chiếm quota); thao tác trên sandbox đang chạy giữ nguyên trạng thái trước yêu cầu và operation ghi `failed`.
 - `GET /sandboxes/{id}/operations/{job_id}` trả trạng thái theo job (`queued`, `running`, `succeeded`, `failed`, `cancelled`). Chỉ chủ sandbox và staff được đọc. Kết quả là snapshot từ PostgreSQL, không cần Redis Pub/Sub.
 - Danh sách, chi tiết và topology của sandbox trả `lifecycle_revision` và `runtime_generation`. Revision tăng theo thao tác B8 của từng sandbox. Generation đổi sau mỗi lần provision hoặc reset thành công; sandbox cũ có thể trả null. Topology đọc trạng thái node và revision trong cùng một truy vấn.
 - `GET /sandboxes?cleanup_blocked=true` liệt kê lab đã hết retry dọn. Admin xem số slot đang giữ và số lab cần dọn trên trang System; dùng Destroy để thử lại. Dọn thất bại không giải phóng quota.

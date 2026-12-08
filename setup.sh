@@ -270,6 +270,21 @@ LOGIN=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/jso
   -d "{\"username\":\"admin\",\"password\":\"${ADMIN_PW}\"}" "http://localhost:${HTTP_PORT}/api/v1/auth/login")
 [[ "$LOGIN" == 200 ]] && c_ok "Đăng nhập admin OK" \
   || c_warn "Đăng nhập admin trả HTTP $LOGIN (DB đã có user từ trước? mật khẩu admin chỉ tạo lần đầu)"
+# Worker nhúng Beat; nếu container này chết thì job provision nằm pending mãi và UI treo
+# "Provisioning …". Kiểm tra sau khi API sẵn sàng (worker depends_on api healthy).
+WORKER_STATE=""
+for _ in $(seq 1 20); do
+  WORKER_STATE=$("${COMPOSE[@]}" ps --format '{{.Service}} {{.State}}' 2>/dev/null \
+    | awk '$1=="worker"{print $2; exit}' || true)
+  [[ "$WORKER_STATE" == "running" ]] && break
+  sleep 2
+done
+if [[ "$WORKER_STATE" != "running" ]]; then
+  "${COMPOSE[@]}" ps
+  "${COMPOSE[@]}" logs --tail 40 worker || true
+  c_err "Container worker không chạy (state=${WORKER_STATE:-không tìm thấy}) — job provision sẽ treo ở pending. Thử: docker compose up -d --no-deps --force-recreate worker"
+fi
+c_ok "Worker/Beat đang chạy"
 "${COMPOSE[@]}" ps --format '{{.Service}}: {{.State}}' | sed 's/^/   /'
 
 echo "== 7/7 Seed dữ liệu mẫu =="

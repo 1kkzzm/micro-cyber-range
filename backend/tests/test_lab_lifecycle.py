@@ -1,8 +1,10 @@
 from pathlib import Path
 from uuid import UUID
 
+from sqlalchemy import func, select
+
 from app.db.session import sync_session
-from app.models import Sandbox
+from app.models import LabOperation, Sandbox, SandboxStatus
 from app.services import sandbox_service
 from app.workers.tasks import provision
 from orchestrator.exceptions import AppArmorUnavailable
@@ -44,6 +46,17 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
         raise OSError("broker down")
 
     monkeypatch.setattr(sandbox_service, "dispatch", enqueue, raising=False)
+    response = await client.post(f"{API}/sandboxes", json=request, headers=student)
+    assert response.status_code == 503, response.text
+    assert "worker" in response.json()["detail"]
+    # A rejected dispatch must not leave a pending lab that blocks the quota.
+    assert (await client.get(f"{API}/sandboxes", headers=student)).json()["total"] == 0
+    with sync_session() as db:
+        assert db.scalar(select(func.count()).select_from(Sandbox)) == 0
+        assert db.scalar(select(func.count()).select_from(LabOperation)) == 0
+
+    sent.clear()
+    monkeypatch.setattr(sandbox_service, "dispatch", sent.append, raising=False)
     response = await client.post(f"{API}/sandboxes", json=request, headers=student)
     assert response.status_code == 202, response.text
     lab = response.json()
@@ -150,6 +163,61 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
     assert (
         await client.delete(scenario_url, headers={**teacher, "If-Match": etag})
     ).status_code == 409
+
+
+async def test_action_dispatch_failure_restores_previous_status(
+    client, instructor_headers, student_headers, monkeypatch
+):
+    created = await client.post(
+        f"{API}/scenarios",
+        json={"is_published": True, "topology_yaml": TOPOLOGY},
+        headers=instructor_headers,
+    )
+    scenario_id = created.json()["id"]
+    owner = (await client.get(f"{API}/auth/me", headers=student_headers)).json()["id"]
+    assigned = await client.post(
+        f"{API}/assignments",
+        headers=instructor_headers,
+        json={"scenario_id": scenario_id, "student_ids": [owner]},
+    )
+    assert assigned.status_code == 201, assigned.text
+    sent = []
+    monkeypatch.setattr(sandbox_service, "dispatch", sent.append, raising=False)
+    lab = (
+        await client.post(
+            f"{API}/sandboxes", json={"scenario_id": scenario_id}, headers=student_headers
+        )
+    ).json()
+    with sync_session() as db:
+        sandbox = db.get(Sandbox, UUID(lab["id"]))
+        sandbox.status = SandboxStatus.RUNNING
+        # Finish the provision request without a worker so the next action is admitted.
+        provision_op = db.scalar(
+            select(LabOperation).where(
+                LabOperation.sandbox_id == sandbox.id, LabOperation.action == "provision"
+            )
+        )
+        provision_op.status = "succeeded"
+
+    def broken(job_id):
+        raise OSError("broker down")
+
+    monkeypatch.setattr(sandbox_service, "dispatch", broken)
+    response = await client.post(
+        f"{API}/sandboxes/{lab['id']}/actions/stop", headers=student_headers
+    )
+    assert response.status_code == 503, response.text
+    assert "worker" in response.json()["detail"]
+    with sync_session() as db:
+        sandbox = db.get(Sandbox, UUID(lab["id"]))
+        assert sandbox.status == SandboxStatus.RUNNING
+        operation = db.scalar(
+            select(LabOperation).where(
+                LabOperation.sandbox_id == sandbox.id, LabOperation.action == "stop"
+            )
+        )
+        assert operation.status == "failed"
+        assert "worker" in (operation.error_message or "")
 
 
 async def test_expiry_queues_one_destroy_for_a_stopped_lab(monkeypatch):

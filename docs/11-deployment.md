@@ -273,7 +273,7 @@ Hạn chế (vì vậy **không dùng cho demo chấm điểm**):
 | Ping trong cùng segment không thông | thiếu chain `CR-FORWARD` / rule ACCEPT của bridge | `sudo iptables -S CR-FORWARD`; chạy lại `host-isolation.sh` |
 | Ping chỉ thông sau ~30 s | STP bật trên bridge | kiểm tra `ip -d link show cb...` → `stp_state 0` |
 | OSPF không lên neighbor | multicast snooping / thiếu `ip ospf network point-to-point` | `mcast_snooping 0`; xem `vtysh -c 'show ip ospf interface'` |
-| Sandbox kẹt `provisioning` | worker chết / lỗi quyền | `docker compose logs worker`; `make cleanup`; reset sandbox |
+| Sandbox kẹt `provisioning` | container `worker` đã chết nên không có Celery/Beat nhận job (UI hiện `Provisioning …`, `/admin/system` không có snapshot) | `docker compose ps -a`; `docker compose logs --tail 100 worker`; tạo lại worker: `docker compose up -d --no-deps --force-recreate worker`. `setup.sh` đã kiểm tra worker ở trạng thái `running` sau khi cài |
 | `permission denied` netlink | worker không chạy root/thiếu cap | kiểm tra `user: root`, `cap_add`, `network_mode: host` trong compose |
 | Suricata không có alert | module `act_mirred` thiếu / IDS chưa thấy `eth1` | `lsmod \| grep mirred`; `docker logs cr-...-ids` |
 | Terminal không kết nối | WS bị proxy buffer / ticket hết hạn | kiểm tra `deploy/nginx/nginx.conf` mục `/ws/`; lấy ticket mới |

@@ -21,7 +21,15 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.db.base import utcnow
-from app.models import Assignment, Sandbox, SandboxNode, SandboxStatus, User, UserRole
+from app.models import (
+    Assignment,
+    LabOperation,
+    Sandbox,
+    SandboxNode,
+    SandboxStatus,
+    User,
+    UserRole,
+)
 from app.services import audit, lab_operations, routing_policy, scenario_bundle, scenario_service
 from orchestrator.naming import short_id
 
@@ -57,11 +65,23 @@ def dispatch(job_id: str) -> None:
     execute_lab_job.apply_async(args=[job_id], task_id=job_id, retry=False)
 
 
-async def request_dispatch(job_id: str) -> None:
+DISPATCH_ERROR = (
+    "Không gửi được yêu cầu tới worker (Celery/Redis). Kiểm tra container worker rồi thử lại."
+)
+
+
+async def request_dispatch(job_id: str) -> bool:
+    """Publish a lifecycle job; False means the worker queue did not accept it.
+
+    Callers must not leave a durable request behind when this returns False,
+    otherwise the UI shows an endless pending operation instead of an error.
+    """
     try:
         await run_in_threadpool(dispatch, job_id)
     except Exception:
-        log.warning("Broker unavailable for lab operation %s; will redispatch", job_id)
+        log.exception("Cannot publish lab operation %s to the worker queue", job_id)
+        return False
+    return True
 
 
 async def lock_admission(db: AsyncSession) -> None:
@@ -83,6 +103,30 @@ async def ensure_slot(db: AsyncSession, owner_id: uuid.UUID) -> list[uuid.UUID]:
     ):
         raise HTTPException(429, "Đã hết quota sandbox")
     return [sandbox_id for sandbox_id, _ in owners]
+
+
+async def _discard_undispatched(
+    db: AsyncSession, sb: Sandbox, op: LabOperation, user_id: uuid.UUID
+) -> None:
+    """Remove a sandbox whose provision job never reached the worker queue.
+
+    The request is reported as failed, so keeping a pending sandbox would only
+    block the owner's quota and show an endless provisioning banner.
+    """
+    op.status = "failed"
+    op.error_message = DISPATCH_ERROR
+    op.updated_at = utcnow()
+    audit.record(
+        db,
+        action="sandbox.dispatch_failed",
+        user_id=user_id,
+        target_type="sandbox",
+        target_id=str(sb.id),
+        detail={"action": op.action},
+    )
+    await db.delete(op)
+    await db.delete(sb)
+    await db.commit()
 
 
 async def create_sandbox(
@@ -134,7 +178,9 @@ async def create_sandbox(
         target_id=str(sb.id),
     )
     await db.commit()
-    await request_dispatch(str(op.id))
+    if not await request_dispatch(str(op.id)):
+        await _discard_undispatched(db, sb, op, requested_by.id)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, DISPATCH_ERROR)
     return sb
 
 
@@ -205,6 +251,7 @@ async def enqueue_action(db, sandbox_id, user, action, *, node=None):
             raise HTTPException(409, "Sandbox đang xử lý một thao tác")
     if action != "destroy" and lab_operations.is_expired(sb.expires_at):
         raise HTTPException(409, "Sandbox đã hết hạn")
+    previous_status = sb.status
     if node is None:
         allowed, target = lab_operations.OPERATION_TRANSITIONS[action]
         if sb.status not in allowed:
@@ -233,5 +280,24 @@ async def enqueue_action(db, sandbox_id, user, action, *, node=None):
         detail={"node": node} if node else {},
     )
     await db.commit()
-    await request_dispatch(str(op.id))
+    if not await request_dispatch(str(op.id)):
+        op.status = "failed"
+        op.error_message = DISPATCH_ERROR
+        op.updated_at = utcnow()
+        sb.celery_task_id = None
+        if node is None:
+            # Nothing ran, so put the sandbox back into its previous state. The
+            # transition table only models forward transitions, hence the direct
+            # assignment: the request was never accepted by a worker.
+            sb.status = previous_status
+        audit.record(
+            db,
+            action="sandbox.dispatch_failed",
+            user_id=user.id,
+            target_type="sandbox",
+            target_id=str(sb.id),
+            detail={"action": action, "node": node} if node else {"action": action},
+        )
+        await db.commit()
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, DISPATCH_ERROR)
     return op
