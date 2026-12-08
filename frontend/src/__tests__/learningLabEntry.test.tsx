@@ -57,6 +57,23 @@ it("opens the current sandbox and keeps the targeted challenge when the old ID c
   expect(screen.queryByText("/labs/closed-id#challenge-worksheet")).not.toBeInTheDocument();
 });
 
+it("shows cleanup after polling until the expired lab's node operation finishes", async () => {
+  let action = "waiting";
+  const fetch = vi.fn(async () => Response.json({ scenario, action, sandbox_id: "expired-id" }));
+  vi.stubGlobal("fetch", fetch);
+  renderCachedEntry();
+
+  const waiting = await screen.findByText(/^Waiting for the previous lab/);
+  expect(waiting).toHaveAttribute("role", "status");
+  expect(screen.queryByRole("button", { name: "Close previous lab" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Start lab" })).not.toBeInTheDocument();
+
+  action = "cleanup";
+  expect(await screen.findByRole("button", { name: "Close previous lab" }, { timeout: 4500 })).toBeEnabled();
+  expect(waiting).not.toBeInTheDocument();
+  expect(screen.getByText("Worksheet")).toBeVisible();
+});
+
 it("does not open a cached sandbox when the fresh request is paused offline", async () => {
   onlineManager.setOnline(false);
   const fetch = vi.fn().mockResolvedValue(Response.json({ scenario, action: "start", sandbox_id: null }));

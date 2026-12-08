@@ -8,7 +8,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import utcnow
-from app.models import Award, Challenge, Sandbox, Scenario, User
+from app.models import Award, Challenge, LabOperation, Sandbox, Scenario, User
 from app.models.enums import ACTIVE_SANDBOX_STATUSES
 from app.schemas.learning import (
     ChallengeCatalog,
@@ -87,9 +87,21 @@ def _resumable_sandbox():
 async def lab_entry(db: AsyncSession, user: User, scenario_id: uuid.UUID) -> LearningLabEntry:
     scenario = ScenarioPublic.model_validate(await load_scenario(db, scenario_id, user))
     resumable = _resumable_sandbox()
+    pending_status = (
+        lab_operations.pending_for(Sandbox.id)
+        .with_only_columns(LabOperation.status)
+        .correlate(Sandbox)
+        .limit(1)
+        .scalar_subquery()
+    )
     current = (
         await db.execute(
-            select(Sandbox.id, Sandbox.status, resumable.label("resumable"))
+            select(
+                Sandbox.id,
+                Sandbox.status,
+                resumable.label("resumable"),
+                pending_status.label("pending_status"),
+            )
             .where(
                 Sandbox.scenario_id == scenario_id,
                 Sandbox.owner_id == user.id,
@@ -103,7 +115,10 @@ async def lab_entry(db: AsyncSession, user: User, scenario_id: uuid.UUID) -> Lea
         return LearningLabEntry(scenario=scenario, action="start")
     if current.resumable:
         return LearningLabEntry(scenario=scenario, action="resume", sandbox_id=current.id)
-    if current.status in lab_operations.OPERATION_TRANSITIONS["destroy"][0]:
+    if current.status in lab_operations.OPERATION_TRANSITIONS["destroy"][0] and (
+        current.pending_status is None
+        or lab_operations.can_cancel_for_destroy(current.status, current.pending_status)
+    ):
         return LearningLabEntry(scenario=scenario, action="cleanup", sandbox_id=current.id)
     return LearningLabEntry(scenario=scenario, action="waiting", sandbox_id=current.id)
 

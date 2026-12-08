@@ -22,6 +22,70 @@ FIXTURE = Path(__file__).resolve().parents[2] / "topologies/examples/3-node-ping
 ANSWER = "CR{worksheet-test-data}"
 
 
+async def test_expired_lab_waits_for_a_pending_node_operation(
+    client, instructor_headers, student_headers, monkeypatch
+):
+    monkeypatch.setattr(sandbox_service, "dispatch", lambda _job_id: None)
+    created = await client.post(
+        f"{API}/scenarios",
+        headers=instructor_headers,
+        json={"topology_yaml": FIXTURE.read_text(encoding="utf-8"), "is_published": True},
+    )
+    assert created.status_code == 201, created.text
+    scenario_id = created.json()["id"]
+    learner = (await client.get(f"{API}/auth/me", headers=student_headers)).json()["id"]
+    assigned = await client.post(
+        f"{API}/assignments",
+        headers=instructor_headers,
+        json={"scenario_id": scenario_id, "student_ids": [learner]},
+    )
+    assert assigned.status_code == 201, assigned.text
+    started = await client.post(
+        f"{API}/sandboxes", headers=student_headers, json={"scenario_id": scenario_id}
+    )
+    assert started.status_code == 202, started.text
+    sandbox_id = UUID(started.json()["id"])
+    provision_id = UUID(started.json()["job_id"])
+    sandbox_url = f"{API}/sandboxes/{sandbox_id}"
+    entry_url = f"{API}/learning/labs/{scenario_id}"
+
+    async def assert_entry(expected_action):
+        response = await client.get(entry_url, headers=student_headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["action"] == expected_action
+        assert response.json()["sandbox_id"] == str(sandbox_id)
+
+    expired_at = datetime(2000, 1, 1, tzinfo=UTC)
+    with sync_session() as db:
+        db.get(Sandbox, sandbox_id).expires_at = expired_at
+    # An expired pending lab can still cancel its queued provision job.
+    await assert_entry("cleanup")
+
+    with sync_session() as db:
+        sandbox = db.get(Sandbox, sandbox_id)
+        sandbox.status = SandboxStatus.RUNNING
+        sandbox.expires_at = None
+        db.get(LabOperation, provision_id).status = "succeeded"
+    stopped = await client.post(f"{sandbox_url}/nodes/h1/actions/stop", headers=student_headers)
+    assert stopped.status_code == 202, stopped.text
+    node_operation_id = UUID(stopped.json()["job_id"])
+    await assert_entry("resume")
+
+    with sync_session() as db:
+        db.get(Sandbox, sandbox_id).expires_at = expired_at
+    await assert_entry("waiting")
+    with sync_session() as db:
+        db.get(LabOperation, node_operation_id).status = "running"
+    await assert_entry("waiting")
+
+    with sync_session() as db:
+        db.get(LabOperation, node_operation_id).status = "succeeded"
+    await assert_entry("cleanup")
+    closed = await client.delete(sandbox_url, headers=student_headers)
+    assert closed.status_code == 202, closed.text
+    await assert_entry("waiting")
+
+
 async def test_learning_progress_from_published_challenge_to_new_attempt(
     client, instructor_headers, student_headers, monkeypatch
 ):

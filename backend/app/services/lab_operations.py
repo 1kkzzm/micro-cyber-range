@@ -35,6 +35,10 @@ def pending_for(sandbox_id: uuid.UUID | ColumnElement[uuid.UUID]):
     )
 
 
+def can_cancel_for_destroy(sandbox_status: SandboxStatus, operation_status: str) -> bool:
+    return sandbox_status == S.PENDING and operation_status == "queued"
+
+
 def new_operation(sb: Sandbox, action: str, node: str | None = None) -> LabOperation:
     op = LabOperation(id=uuid.uuid4(), sandbox_id=sb.id, action=action, node=node)
     sb.celery_task_id = str(op.id)

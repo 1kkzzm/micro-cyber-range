@@ -198,7 +198,7 @@ async def enqueue_action(db, sandbox_id, user, action, *, node=None):
     if pending is not None:
         if pending.action == action and pending.node == node:
             return pending
-        if action == "destroy" and sb.status == S.PENDING and pending.status == "queued":
+        if action == "destroy" and lab_operations.can_cancel_for_destroy(sb.status, pending.status):
             pending.status = "cancelled"
             pending.updated_at = utcnow()
         else:
