@@ -265,7 +265,7 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 6. Console HTML5 | Đã mở shell, VNC, SSH, RDP và serial console QEMU qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. Trong 420 mẫu VNC/RDP, input đến guest X11 tối đa 55,5 ms. Với image desktop đã tối ưu, 540 mẫu và hai click sau khi idle đều nhận phản hồi trên canvas dưới 150 ms, ở độ phân giải 1024 × 768. SSH qua Guacamole và serial console QEMU chạy lệnh bằng UID guest 1000 trong các lượt thử tương ứng. | Nếu đo ngưỡng 100 ms đến lúc canvas vẽ lại thì mẫu phím VNC chậm nhất là 126,9 ms. |
 | 7. Traffic và IDS | Đã kiểm Start/Stop qua REST, giao diện instructor và bắt gói lưu lượng nền trên VPS. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Bài `traffic-monitoring` có bài thực hành firewall chấm tự động. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. Bài VM phục hồi route chấm tự động 0, 100 và 200 điểm theo trạng thái kết nối. | |
-| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Bản `08a2b40` đạt 88,36% coverage và RAM toàn VM tối đa 1.393,9 MiB trong lượt đo idle với năm node. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
+| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Worker đọc RAM daemon chính qua proxy Unix giới hạn endpoint từ bản `c09d055`. Bản `08a2b40` đạt 88,36% coverage và RAM toàn VM tối đa 1.393,9 MiB trong lượt đo idle với năm node. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
 | 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có mười bài trên VPS khi bật VM. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
 
 Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Tag `v0.5-alpha` được tạo cục bộ ở `c1fd933`, bản đã kiểm qua CLI và clone từ Git bundle. Release GitHub vẫn chưa có. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
@@ -568,3 +568,17 @@ mở lại đọc được biến môi trường đã đặt trong phiên Shell 
 - Cả năm phần tử của topology nằm trong canvas khi panel chuyển giữa chiều cao **280 px và 400 px**.
 - Frontend ngoài suite AttackPanel đạt **68 pass**. Lint và build production đạt. Đã dọn hai sandbox,
   container, bridge, veth và tài khoản thử. Readiness qua HTTPS trả `ready`.
+
+### 5.22 Quyền đọc RAM daemon chính của worker
+
+Đã kiểm bản worker `c09d055` trên Ubuntu riêng và VPS. Trong cấu hình tách daemon, worker mount trực
+tiếp socket daemon lab và mount thư mục chứa socket `platform-metrics` ở chế độ chỉ đọc. Proxy nghe
+qua Unix socket, chạy với `network_mode: none` và `CapDrop=ALL`. Trên VPS, proxy dùng **1,8 MiB**
+theo `docker stats` trong một mẫu.
+
+- Bài thử đọc thống kê RAM của **8 service**. Docker inspect, liệt kê image, thông tin daemon
+  và yêu cầu tạo container đều nhận **403** qua socket metrics.
+- Qua Edge desktop, hai môi trường đều dựng lab ba node. Shell ping qua router nhận **2/2** gói.
+  Snapshot trên Ubuntu ghi **539 MiB** nền tảng và **27 MiB** cho lab. Snapshot trên VPS ghi
+  **515 MiB** nền tảng và **28 MiB** cho lab. Đã dọn container, bridge, veth và tài khoản thử.
+- Backend ngoài suite attack engine đạt **246 pass, 1 skip, 87,56% coverage**. Readiness VPS trả `ready`.
