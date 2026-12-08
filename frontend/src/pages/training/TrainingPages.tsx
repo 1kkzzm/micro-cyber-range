@@ -34,7 +34,7 @@ export function TrainingsPage({ staff = false }: { staff?: boolean }) {
             : <Link className="btn mt-2" to="/challenges">Browse challenges <ArrowRight size={16} /></Link>}
         </div>
       </header>
-      <LabCategories base={staff ? "/instructor/scenarios" : "/"} />
+      {staff && <LabCategories base="/instructor/scenarios" />}
       <section aria-labelledby="training-list" className="space-y-4">
         <h2 id="training-list" className="text-xl font-semibold">{staff ? "Trainings" : "Assigned training"}</h2>
         <ApiErrorBox error={query.error} />
@@ -122,14 +122,14 @@ export function TrainingDetailPage({ staff = false }: { staff?: boolean }) {
             {training.labs.length === 0 && <p className="card text-muted">Add your first lab in the training editor.</p>}
             <ol className="space-y-3">
               {training.labs.map((lab, index) => {
-                const mode = MODES[lab.mode];
+                const mode = staff ? MODES[lab.mode] : undefined;
                 const complete = lab.total > 0 && lab.solved >= lab.total;
                 return (
-                  <li className="academy-step" key={lab.scenario_id} data-mode={lab.mode}>
+                  <li className="academy-step" key={lab.scenario_id} data-mode={staff ? lab.mode : undefined}>
                     <span className="academy-step-index" aria-label={`Step ${index + 1}`}>{index + 1}</span>
-                    <mode.icon size={22} className="academy-mode-icon" aria-hidden="true" />
+                    {mode && <mode.icon size={22} className="academy-mode-icon" aria-hidden="true" />}
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs text-muted">{mode.label} · {lab.difficulty}</p>
+                      <p className="text-xs text-muted">{mode ? `${mode.label} · ${lab.difficulty}` : lab.difficulty}</p>
                       <h3 className="break-words font-semibold">{lab.title}</h3>
                     </div>
                     {!staff && <span className="text-sm text-muted">{lab.solved}/{lab.total} solved</span>}
