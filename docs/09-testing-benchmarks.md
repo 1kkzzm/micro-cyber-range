@@ -262,7 +262,7 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 3. IaC và vòng đời sandbox | Import YAML, JSON và ZIP. Năm lượt VPS cấp 5 node trong 0,66–0,88 giây. Đã kiểm cgroup, dọn container/bridge/veth và phục hồi job sau khi Redis gián đoạn. | |
 | 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm quản lý tài khoản qua Edge, giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms trong lượt đo đọc dữ liệu. Bản `08a2b40` có p95 đăng nhập Argon2id **148,7 ms** trong lượt thử bốn student đăng nhập đồng thời. | Mẫu đăng nhập chuyển đổi lần đầu từ bcrypt sang Argon2id mất 334,1 ms. VPS còn 7 tài khoản bcrypt đang hoạt động trong lượt đối chiếu khi triển khai `2b66d83`. |
 | 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Node đổi màu sau 6,4–35,0 ms từ lúc nhận WebSocket trong bốn lượt. Trên VPS bản `74803ca`, chín thao tác Start/Stop/Restart qua Edge có xác nhận trên giao diện trong tối đa 562,8 ms. | |
-| 6. Console HTML5 | Đã mở shell, VNC, SSH, RDP và serial console QEMU qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms. SSH qua Guacamole và serial console QEMU chạy lệnh bằng UID guest 1000 trong các lượt thử tương ứng. | |
+| 6. Console HTML5 | Đã mở shell, VNC, SSH, RDP và serial console QEMU qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. Trong 420 mẫu VNC/RDP, input đến guest X11 tối đa 55,5 ms. Với image desktop đã tối ưu, 540 mẫu và hai click sau khi idle đều nhận phản hồi trên canvas dưới 150 ms, ở độ phân giải 1024 × 768. SSH qua Guacamole và serial console QEMU chạy lệnh bằng UID guest 1000 trong các lượt thử tương ứng. | Nếu đo ngưỡng 100 ms đến lúc canvas vẽ lại thì mẫu phím VNC chậm nhất là 126,9 ms. |
 | 7. Traffic và IDS | Đã kiểm Start/Stop qua REST, giao diện instructor và bắt gói lưu lượng nền trên VPS. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Bài `traffic-monitoring` có bài thực hành firewall chấm tự động. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. Bài VM phục hồi route chấm tự động 0, 100 và 200 điểm theo trạng thái kết nối. | |
 | 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Bản `08a2b40` đạt 88,36% coverage và RAM toàn VM tối đa 1.393,9 MiB trong lượt đo idle với năm node. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
@@ -510,3 +510,33 @@ Qua Edge trên VM, trang lab và tab Scoreboard cập nhật tự động ở c�
 **254 pass, 1 skip, 88,37% coverage**. Nhóm kiểm fixture và parser topology đạt **16 pass**.
 Trên VPS bản `99d8341`, Edge cho cùng kết quả ở cả ba trạng thái và Scoreboard cập nhật trong tab
 riêng. Seed giao bài cho `sv01`–`sv04`. Đã dọn sandbox và tài khoản thử.
+
+### 5.18 Hồi quy giao bài và Shell trên VPS ở bản `99d8341`
+
+- Edge xác nhận VPS có **10 bài đã xuất bản**. Dashboard của student mới hiển thị trạng thái chưa có bài.
+  Admin giao bài từ Scenarios. Student đang đăng nhập bấm **Refresh labs**, thấy bài được giao và khởi động được sandbox.
+- Instructor mới khởi động bài từ Dashboard rồi mở Shell ở h1. Panel nằm dưới tiêu đề lab, kích thước
+  **752 × 432 px** ở viewport **1440 × 900** và **358 × 405 px** ở **390 × 844**. Trên viewport 390 px,
+  Shell chạy lệnh thử và nút đóng ẩn panel.
+- Sau khi hủy hai sandbox thử, không còn container, bridge hay veth của chúng. Hai tài khoản thử đã được
+  xóa và readiness qua HTTPS trả `ready`.
+- Kiểm thử cục bộ ngoài suite attack engine và AttackPanel: backend **245 pass, 1 skip, 87,30% coverage**,
+  frontend **68 pass**, lint và build production đạt. Orchestrator chạy nhóm không cần quyền đặc biệt
+  với **122 pass, 1 skip, 7 deselected**.
+
+### 5.19 Mở Shell trước khi QEMU tạo socket serial
+
+Trên VPS bản `99d8341`, Edge mở Shell sau **1,08 giây** kể từ lúc bấm Start lab. Lab đã ở trạng thái
+`running` nhưng socket serial chưa có. Terminal báo lỗi và WebSocket đóng với mã **1000**.
+
+Image VM ở bản `ace4283` chờ socket tối đa **10 giây** khi socket còn vắng. Kiểm thử
+`sh images/vm/test-console.sh` đạt trên x86_64 và ARM64, gồm nhận dữ liệu khi socket xuất hiện muộn
+và báo hết thời gian nếu socket luôn vắng.
+
+| Môi trường | Mở Shell từ lúc bấm Start lab | Prompt đăng nhập CirrOS | Kết quả |
+|---|---:|---:|---|
+| Ubuntu x86_64, TCG | 0,49 giây | 13,05 giây | Cùng phiên WebSocket chạy lệnh với UID 1000. Ping 2/2 gói mỗi chiều. Sau Restart, mở Shell trong lúc guest boot rồi đọc lại file đã ghi. |
+| VPS ARM64, TCG | 1,17 giây | 35,52 giây | Cùng phiên WebSocket chạy lệnh với UID 1000. Ping 2/2 gói mỗi chiều. Container bài thử dùng đúng image mang revision `ace4283`. |
+
+Cả hai lượt Edge đều thấy thông báo chờ socket. Đã dọn lab, container, bridge, veth và tài khoản thử.
+Readiness qua HTTPS trên VPS trả `ready`.
