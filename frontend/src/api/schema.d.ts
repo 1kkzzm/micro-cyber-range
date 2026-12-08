@@ -487,6 +487,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{sandbox_id}/defense": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trạng thái defense theo lượt của sandbox
+         * @description Round history and points for a scenario with a `defense:` block.
+         */
+        get: operations["defense_status_api_v1_sandboxes__sandbox_id__defense_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sandboxes/{sandbox_id}/attacks": {
         parameters: {
             query?: never;
@@ -1116,6 +1136,63 @@ export interface components {
              * @default false
              */
             prune_storage: boolean;
+        };
+        /** DefenseRoundOut */
+        DefenseRoundOut: {
+            /** Round No */
+            round_no: number;
+            /** Status */
+            status: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Sla Passed */
+            sla_passed: boolean | null;
+            /** Defense Passed */
+            defense_passed: boolean | null;
+            /** Points */
+            points: number;
+            /** Detail */
+            detail: string;
+        };
+        /** DefenseStatus */
+        DefenseStatus: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Rounds
+             * @default 0
+             */
+            rounds: number;
+            /**
+             * Round Seconds
+             * @default 0
+             */
+            round_seconds: number;
+            /**
+             * Points Sla
+             * @default 0
+             */
+            points_sla: number;
+            /**
+             * Points Defense
+             * @default 0
+             */
+            points_defense: number;
+            /**
+             * Total Points
+             * @default 0
+             */
+            total_points: number;
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["DefenseRoundOut"][];
         };
         /** FlagSubmit */
         FlagSubmit: {
@@ -3330,6 +3407,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SandboxOperationAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    defense_status_api_v1_sandboxes__sandbox_id__defense_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandbox_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenseStatus"];
                 };
             };
             /** @description Validation Error */

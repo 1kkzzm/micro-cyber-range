@@ -750,3 +750,26 @@ uv run python scripts/e2e_managed_adversary.py \
 
 Kết quả cần ghi vào `docs/report/data/managed-adversary-uat.json` gồm thời gian provision, tổng thời
 gian campaign, ba chữ ký IDS và teardown. Khi có file này, cập nhật lại cột 7 của bảng đối chiếu.
+
+### 5.30 Defense theo lượt tự động (training academy, 08/12/2026)
+
+Phần defense của nhánh `feat/training-academy` chạy theo lượt thay vì chỉ campaign thủ công:
+
+- Topology có khối `defense` (`rounds`, `round_seconds`, `attack_keys`, `sla`, `defense`,
+  `points`); scenario 10 khai báo ba lượt × 90 giây, 10 điểm SLA + 10 điểm Defense.
+- `backend/app/workers/tasks/defense.py`: Beat `schedule_defense_rounds` (10 giây) mở lượt kế tiếp;
+  `start_defense_round` ghi lượt và chạy lại các attack tự động qua chain hiện có;
+  `evaluate_defense_round` chấm SLA (máy hợp lệ vẫn vào được) và Defense (máy bị hạn chế bị chặn),
+  lưu điểm từng lượt vào bảng `defense_rounds` để không mất điểm các lượt trước.
+- `GET /sandboxes/{id}/defense` trả cấu hình và lịch sử; panel **Blue Team rounds** trong LabPage
+  hiển thị trạng thái, điểm SLA/Defense và tổng điểm. WebSocket phát `defense.round_started` và
+  `defense.round_finished`.
+- Policy managed kiểm cả hai check của khối `defense`, nên không thể lách bằng check ẩn trong cấu
+  hình lượt.
+
+Kiểm thử: backend **301 pass, 1 skip** trên Windows; 7 ca mới trong
+`backend/tests/test_defense_rounds.py` (schema/policy, start/evaluate với runtime giả, lịch lượt kế
+tiếp và API). Sáu lỗi còn lại vẫn chỉ do fixture `tmp_path` bị sandbox chặn. **Chưa có lượt đo
+runtime**: cần stack có Celery worker + Beat và image attacker/target để xác nhận thời gian ba lượt,
+điểm SLA/Defense và panel trên trình duyệt.
+

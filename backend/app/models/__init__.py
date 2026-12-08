@@ -1,6 +1,6 @@
 """Import tất cả model để Alembic autogenerate thấy đầy đủ metadata."""
 
-from .activity import AttackRun, AuditLog, IdsAlert
+from .activity import AttackRun, AuditLog, DefenseRound, IdsAlert
 from .enums import AwardSource, ChallengeType, JobStatus, SandboxStatus, UserRole
 from .refresh_token import UsedRefreshToken
 from .sandbox import LabOperation, Sandbox, SandboxNode
@@ -18,6 +18,7 @@ __all__ = [
     "Challenge",
     "ChallengeType",
     "CheckResult",
+    "DefenseRound",
     "IdsAlert",
     "JobStatus",
     "LabOperation",

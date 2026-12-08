@@ -40,6 +40,28 @@ export type JobAccepted = S["JobAccepted"];
 export type TrafficProfile = S["TrafficProfile"];
 export type IdsAlert = S["IdsAlertOut"];
 
+/** Round-based blue-team state (defense labs); mirrored from schemas/activity.py. */
+export interface DefenseRound {
+  round_no: number;
+  status: "running" | "finished" | "failed";
+  started_at: string;
+  finished_at: string | null;
+  sla_passed: boolean | null;
+  defense_passed: boolean | null;
+  points: number;
+  detail: string;
+}
+
+export interface DefenseStatus {
+  enabled: boolean;
+  rounds: number;
+  round_seconds: number;
+  points_sla: number;
+  points_defense: number;
+  total_points: number;
+  history: DefenseRound[];
+}
+
 /** Event đẩy qua WS /ws/sandboxes/{id}/events (xem docs/07-api.md mục WebSocket). */
 export type SandboxEvent = (
   | { type: "node.status"; node: string; status: string; ts: string }
@@ -49,6 +71,8 @@ export type SandboxEvent = (
   | { type: "attack.output"; run_id: string; line: string; ts: string }
   | { type: "attack.finished"; run_id: string; exit_code: number; ts: string }
   | { type: "campaign.started"; attacks: string[]; ts: string }
+  | { type: "defense.round_started"; round: number; rounds: number; seconds: number; attacks: string[]; ts: string }
+  | { type: "defense.round_finished"; round: number; sla: boolean; defense: boolean; points: number; ts: string }
   | { type: "check.result"; challenge: string; passed: boolean; ts: string }
   | { type: "challenge.solved"; challenge: string; ts: string }
   | { type: "ids.alert"; signature: string; src_ip: string; dest_ip: string; ts: string }

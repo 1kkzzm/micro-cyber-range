@@ -289,6 +289,22 @@ class Challenge(StrictModel):
     rating: int | None = Field(default=None, ge=1, le=5)
 
 
+class DefensePoints(StrictModel):
+    sla: int = Field(default=10, ge=0, le=100)
+    defense: int = Field(default=10, ge=0, le=100)
+
+
+class DefenseConfig(StrictModel):
+    """Turn-based blue-team exercise: automated attacks, then SLA + defense checks."""
+
+    rounds: int = Field(default=3, ge=1, le=10)
+    round_seconds: int = Field(default=120, ge=30, le=1800)
+    attack_keys: Annotated[list[Name], Field(min_length=1, max_length=10)]
+    sla: CheckSpec  # valid client still receives the service
+    defense: CheckSpec  # restricted client is blocked
+    points: DefensePoints = DefensePoints()
+
+
 # --------------------------------------------------------------------------- #
 # Root
 # --------------------------------------------------------------------------- #
@@ -302,6 +318,7 @@ class Topology(StrictModel):
     monitoring: Monitoring = Monitoring()
     traffic: list[TrafficProfile] = []
     attacks: list[AttackDef] = []
+    defense: DefenseConfig | None = None
     challenges: list[Challenge] = []
 
     # ---- helpers dùng chung --------------------------------------------- #

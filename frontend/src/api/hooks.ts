@@ -11,6 +11,7 @@ import type {
   AssignmentStudent,
   ChallengeStatus,
   ChallengeCatalog,
+  DefenseStatus,
   IdsAlert,
   JobAccepted,
   Leaderboard,
@@ -64,6 +65,14 @@ export const useChallengeCatalog = (search: string) =>
     queryKey: [...qk.learning, "catalog", search],
     queryFn: ({ signal }) => api<ChallengeCatalog>(`/challenges?${search}`, { signal }),
     refetchOnWindowFocus: true,
+  });
+
+export const useDefenseStatus = (id: string) =>
+  useQuery({
+    queryKey: ["defense", id],
+    queryFn: () => api<DefenseStatus>(`/sandboxes/${id}/defense`),
+    enabled: Boolean(id),
+    refetchInterval: 5000,
   });
 
 export const useLearningPath = () =>

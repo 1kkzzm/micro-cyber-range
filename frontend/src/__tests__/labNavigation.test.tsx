@@ -14,6 +14,7 @@ vi.mock("../api/hooks", () => ({
   useTopology: () => ({ refetchSnapshot: vi.fn() }),
   useChallenges: () => ({ refetch: refreshChallenges, data: [{ key: "shared", title: "Lab flag", type: "flag", points: 50, solved: false, hints: ["Đọc hướng dẫn của lab"] }] }),
   useSubmitChallenge: () => ({ mutate }),
+  useDefenseStatus: () => ({ data: undefined, error: null, isPending: false, refetch: vi.fn() }),
 }));
 
 it("only offers staff manual grading and submits the challenge after confirmation", () => {

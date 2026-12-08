@@ -39,6 +39,7 @@ vi.mock("../api/hooks", () => ({
   useChallenges: () => ({ data: [], isError: false, error: null, refetch: vi.fn() }),
   useSubmitChallenge: () => ({ mutate: vi.fn(), data: undefined, error: null }),
   useNodeAction: () => ({ mutate: vi.fn(), error: null }),
+  useDefenseStatus: () => ({ data: undefined, error: null, isPending: false, refetch: vi.fn() }),
 }));
 
 vi.mock("../components/topology/TopologyGraph", () => ({

@@ -47,6 +47,27 @@ class IdsAlertOut(ORMModel):
     proto: str
 
 
+class DefenseRoundOut(ORMModel):
+    round_no: int
+    status: str
+    started_at: datetime
+    finished_at: datetime | None
+    sla_passed: bool | None
+    defense_passed: bool | None
+    points: int
+    detail: str
+
+
+class DefenseStatus(BaseModel):
+    enabled: bool
+    rounds: int = 0
+    round_seconds: int = 0
+    points_sla: int = 0
+    points_defense: int = 0
+    total_points: int = 0
+    history: list[DefenseRoundOut] = []
+
+
 class SystemStats(BaseModel):
     """Admin › System. CPU/load và mem_* đọc từ /proc (cả host); container/bridge/veth và app_mem_*
     (RAM riêng của Cyber Range) từ snapshot của worker (None khi chưa có hoặc snapshot quá hạn)."""

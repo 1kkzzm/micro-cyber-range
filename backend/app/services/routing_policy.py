@@ -11,6 +11,7 @@ from orchestrator.topology.schema import (
     CheckKind,
     CheckSpec,
     ConsoleType,
+    DefenseConfig,
     Node,
     NodeKind,
     Topology,
@@ -163,6 +164,16 @@ def _supports_attack(attack: AttackDef, nodes: dict[str, Node], subnets: list[IP
         if key in ATTACK_DESTINATION_KEYS and not _destination_inside_sandbox(value, subnets):
             return False
     return True
+
+
+def _supports_defense(
+    defense: DefenseConfig | None, nodes: dict[str, Node], attacker_images: frozenset[str]
+) -> bool:
+    if defense is None:
+        return True
+    return _supports_check(defense.sla, nodes, attacker_images) and _supports_check(
+        defense.defense, nodes, attacker_images
+    )
 
 
 def _supports_check(
@@ -335,6 +346,8 @@ def supports_runtime(
         return False
     subnets = _sandbox_subnets(topo)
     if any(not _supports_attack(attack, nodes, subnets) for attack in topo.attacks):
+        return False
+    if not _supports_defense(topo.defense, nodes, attacker_images):
         return False
     for challenge in topo.challenges:
         if challenge.type == "flag" and challenge.flag is not None:

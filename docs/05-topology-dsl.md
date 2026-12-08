@@ -156,6 +156,30 @@ bắt được chữ ký tương ứng.
 Khi bật `CR_MSF_ENABLED=1`, setup build thêm image Metasploit (~3.6 GB). Seed demo thêm scenario 11
 chỉ khi bật biến này; nếu tắt, publish topology dùng image msf trả HTTP 422.
 
+### 8.1 `defense` — Blue Team theo lượt
+
+Topology có thể khai báo thêm khối `defense` để worker tự chạy tấn công theo lượt và chấm phòng thủ:
+
+```yaml
+defense:
+  rounds: 3
+  round_seconds: 90
+  attack_keys: [recon-nmap, ssh-bruteforce, syn-flood]
+  sla: { kind: port_open, from: canary, target: 10.250.30.10, port: 22 }
+  defense: { kind: port_closed, from: attacker, target: 10.250.30.10, port: 22 }
+  points: { sla: 10, defense: 10 }
+```
+
+- `rounds` 1–10, `round_seconds` 30–1800. Mỗi lượt worker chạy tuần tự các `attack_keys` đã khai báo
+  trong `attacks`, rồi sau `round_seconds` chấm hai check.
+- `sla` là check `ping` hoặc `port_open` từ máy người dùng hợp lệ; `defense` là `ping_blocked`,
+  `port_closed` hoặc `attack_blocked` từ máy bị hạn chế. Hai check phải dùng hai node khác nhau.
+- Điểm từng lượt lưu ở bảng `defense_rounds` và không bị thu hồi khi sang lượt sau. Học viên xem
+  lịch sử qua `GET /sandboxes/{id}/defense`; UI có panel **Blue Team rounds**.
+- Managed: policy kiểm cả hai check như check thường (nguồn probe ẩn, TCP 22/80, đích trong segment).
+  Scenario 10 là ví dụ; worker và Beat phải chạy để lịch lượt hoạt động.
+
+
 ## 9. `challenges[]`
 
 Mỗi challenge có thể khai báo `category` (tối đa 80 ký tự), `difficulty` (`easy`, `medium`, `hard`) và `rating` (số nguyên 1–5 do giảng viên đặt). Danh mục và lộ trình dùng các trường này. Khi bỏ trống category hoặc difficulty, giao diện lấy chủ đề hoặc độ khó của scenario. Rating độc lập với `points`.

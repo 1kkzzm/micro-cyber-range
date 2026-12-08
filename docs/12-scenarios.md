@@ -120,6 +120,12 @@ Sinh viên mở alert trên trang Lab, xác định nguồn tấn công rồi ch
 trong khi check ẩn từ `canary` vẫn mở — chứng minh chặn có chọn lọc. Bài được seed tự động trên
 linux-bridge; không có flag tĩnh vì địa chỉ nguồn đã hiện trên graph.
 
+Ngoài campaign thủ công, scenario khai báo khối `defense`: ba lượt, mỗi lượt 90 giây. Worker tự chạy
+lại ba attack ở đầu mỗi lượt, sau 90 giây chấm `sla` (canary vẫn vào được SSH: 10 điểm) và `defense`
+(attacker bị chặn: 10 điểm). Panel **Blue Team rounds** hiển thị từng lượt; điểm các lượt trước được
+giữ nguyên, nên tắt dịch vụ để chặn tấn công sẽ mất điểm SLA của lượt đó. Nếu muốn chỉ demo campaign,
+giảng viên vẫn có thể bấm **Run campaign** như trước.
+
 ## Scenario 11 — Metasploit SSH Login Scanner (D16)
 
 [Topology](../topologies/scenario-11-msf-payload/topology.yaml) dùng image `cyberrange/attacker-msf`

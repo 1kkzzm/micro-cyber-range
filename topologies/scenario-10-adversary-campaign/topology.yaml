@@ -97,6 +97,17 @@ attacks:
     mitre: T1498
     timeout_seconds: 60
 
+# Blue-team rounds: the worker runs the attacks automatically at the start of
+# each round, then after round_seconds checks that the valid client still gets
+# SSH (SLA) while the Red Team source is blocked (Defense).
+defense:
+  rounds: 3
+  round_seconds: 90
+  attack_keys: [recon-nmap, ssh-bruteforce, syn-flood]
+  sla: { kind: port_open, from: canary, target: 10.250.30.10, port: 22 }
+  defense: { kind: port_closed, from: attacker, target: 10.250.30.10, port: 22 }
+  points: { sla: 10, defense: 10 }
+
 challenges:
   - key: block-red-team
     title: "Chặn Red Team nhưng giữ SSH cho canary"

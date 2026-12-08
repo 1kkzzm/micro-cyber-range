@@ -22,6 +22,7 @@ celery_app = Celery(
     include=[
         "app.workers.tasks.provision",
         "app.workers.tasks.attacks",
+        "app.workers.tasks.defense",
         "app.workers.tasks.scoring",
         "app.workers.tasks.maintenance",
     ],
@@ -39,6 +40,7 @@ celery_app.conf.update(
     task_routes={
         "app.workers.tasks.provision.*": {"queue": "provision"},
         "app.workers.tasks.attacks.*": {"queue": "attacks"},
+        "app.workers.tasks.defense.*": {"queue": "attacks"},
         "app.workers.tasks.scoring.*": {"queue": "scoring"},
         "app.workers.tasks.maintenance.*": {"queue": "scoring"},
     },
@@ -51,6 +53,11 @@ celery_app.conf.update(
         "run-campaigns": {
             "task": "app.workers.tasks.attacks.run_campaign_all",
             "schedule": float(settings.campaign_interval_seconds),
+        },
+        "defense-rounds": {
+            "task": "app.workers.tasks.defense.schedule_defense_rounds",
+            "schedule": 10.0,
+            "options": {"queue": "attacks", "expires": 9.0},
         },
         "ingest-ids-alerts": {
             "task": "app.workers.tasks.maintenance.ingest_ids_alerts",

@@ -1335,6 +1335,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sandboxes/{sandbox_id}/defense:
+    get:
+      tags:
+      - attacks & traffic
+      summary: Trạng thái defense theo lượt của sandbox
+      description: Round history and points for a scenario with a `defense:` block.
+      operationId: defense_status_api_v1_sandboxes__sandbox_id__defense_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: sandbox_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Sandbox Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefenseStatus'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/sandboxes/{sandbox_id}/attacks:
     get:
       tags:
@@ -2578,6 +2608,95 @@ components:
           default: false
       type: object
       title: CleanupRequest
+    DefenseRoundOut:
+      properties:
+        round_no:
+          type: integer
+          title: Round No
+        status:
+          type: string
+          title: Status
+        started_at:
+          type: string
+          format: date-time
+          title: Started At
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Finished At
+        sla_passed:
+          anyOf:
+          - type: boolean
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Sla Passed
+        defense_passed:
+          anyOf:
+          - type: boolean
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Defense Passed
+        points:
+          type: integer
+          title: Points
+        detail:
+          type: string
+          title: Detail
+      type: object
+      required:
+      - round_no
+      - status
+      - started_at
+      - finished_at
+      - sla_passed
+      - defense_passed
+      - points
+      - detail
+      title: DefenseRoundOut
+    DefenseStatus:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        rounds:
+          type: integer
+          title: Rounds
+          default: 0
+        round_seconds:
+          type: integer
+          title: Round Seconds
+          default: 0
+        points_sla:
+          type: integer
+          title: Points Sla
+          default: 0
+        points_defense:
+          type: integer
+          title: Points Defense
+          default: 0
+        total_points:
+          type: integer
+          title: Total Points
+          default: 0
+        history:
+          items:
+            $ref: '#/components/schemas/DefenseRoundOut'
+          type: array
+          title: History
+          default: []
+      type: object
+      required:
+      - enabled
+      title: DefenseStatus
     FlagSubmit:
       properties:
         challenge_key:

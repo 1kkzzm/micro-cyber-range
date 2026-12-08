@@ -58,6 +58,7 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | GET | `/sandboxes/{id}/attacks` | staff | catalog | 🔧 SEC |
 | POST | `/sandboxes/{id}/attacks/{key}/run` | staff | 202 AttackRun | 🔧 SEC |
 | POST | `/sandboxes/{id}/campaign/run` | staff | 202 `job_id`; chạy toàn bộ attack của topology theo thứ tự YAML (D15) | 🔧 SEC |
+| GET | `/sandboxes/{id}/defense` | owner, staff | cấu hình defense + lịch sử điểm từng lượt | 🔧 SEC |
 | GET | `/sandboxes/{id}/attack-runs` | staff | lịch sử | 🔧 SEC |
 | POST | `/sandboxes/{id}/traffic/{profile}/{start\|stop}` | staff | | 🔧 SEC |
 | GET | `/sandboxes/{id}/alerts` | owner, staff | alert Suricata | 🔧 SEC |
@@ -97,6 +98,8 @@ Server → client, mỗi message 1 JSON có `type` và `ts` (ISO-8601):
 | `attack.output` | `run_id`, `line` | run_attack |
 | `attack.finished` | `run_id`, `exit_code` | run_attack |
 | `campaign.started` | `attacks` (danh sách key theo thứ tự chạy) | run_campaign |
+| `defense.round_started` | `round`, `rounds`, `seconds`, `attacks` | start_defense_round |
+| `defense.round_finished` | `round`, `sla`, `defense`, `points` | evaluate_defense_round |
 | `check.result` | `challenge`, `passed` | run_checks |
 | `challenge.solved` | `challenge` | Chấm tay hoặc chấm flag thành công |
 | `ids.alert` | `signature`, `src_ip`, `dest_ip`, … | ingest_ids_alerts |

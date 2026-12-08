@@ -15,6 +15,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { useAlerts, useChallenges, useSubmitChallenge, useTopology } from "../api/hooks";
 import { isGuacamoleConsole, type SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
+import DefensePanel from "../components/DefensePanel";
 import { SkeletonRows } from "../components/ui/EmptyState";
 import PageHeader from "../components/ui/PageHeader";
 import StatusBadge from "../components/ui/StatusBadge";
@@ -292,6 +293,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             Select a device to open its console or view its interfaces.
           </div>
         )}
+        <DefensePanel sandboxId={sandboxId} events={sync.log} />
         <ChallengesCard sandboxId={sandboxId} challenges={challenges} canGrade={isStaff} />
         {graph?.vpn_config_status && (
           <VpnDownload sandboxId={sandboxId}

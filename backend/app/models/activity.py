@@ -3,7 +3,18 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, UUIDPk, utcnow
@@ -33,6 +44,28 @@ class AttackRun(UUIDPk, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DefenseRound(UUIDPk, Base):
+    """One automatic blue-team round: attacks, then SLA and Defense checks."""
+
+    __tablename__ = "defense_rounds"
+    __table_args__ = (UniqueConstraint("sandbox_id", "round_no"),)
+
+    sandbox_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sandboxes.id", ondelete="CASCADE"), index=True
+    )
+    round_no: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(
+        String(12), default="running"
+    )  # running | finished | failed
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sla_passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    defense_passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[str] = mapped_column(Text, default="")
+    attack_keys: Mapped[list[str]] = mapped_column(JSON, default=list)
 
 
 class IdsAlert(UUIDPk, Base):

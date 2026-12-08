@@ -11,8 +11,24 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, StaffUser
 from app.db.base import utcnow
-from app.models import AttackRun, IdsAlert, JobStatus, Sandbox, SandboxStatus, Scenario, UserRole
-from app.schemas.activity import AttackCatalogItem, AttackRunCreate, AttackRunOut, IdsAlertOut
+from app.models import (
+    AttackRun,
+    DefenseRound,
+    IdsAlert,
+    JobStatus,
+    Sandbox,
+    SandboxStatus,
+    Scenario,
+    UserRole,
+)
+from app.schemas.activity import (
+    AttackCatalogItem,
+    AttackRunCreate,
+    AttackRunOut,
+    DefenseRoundOut,
+    DefenseStatus,
+    IdsAlertOut,
+)
 from app.schemas.common import JobAccepted, Page
 from app.services import audit
 from app.services.routing_policy import supports_configured_runtime
@@ -33,6 +49,46 @@ async def _load_running_sandbox(db: DbSession, sandbox_id: uuid.UUID) -> Sandbox
     if sandbox.status != SandboxStatus.RUNNING:
         raise HTTPException(409, "Sandbox chưa chạy")
     return sandbox
+
+
+@router.get(
+    "/defense",
+    response_model=DefenseStatus,
+    summary="Trạng thái defense theo lượt của sandbox",
+)
+async def defense_status(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    """Round history and points for a scenario with a `defense:` block."""
+    sandbox = await db.get(Sandbox, sandbox_id)
+    if sandbox is None:
+        raise HTTPException(404, "Không tìm thấy sandbox")
+    if user.role == UserRole.STUDENT and sandbox.owner_id != user.id:
+        raise HTTPException(403, "Sandbox thuộc người dùng khác")
+    scenario = await db.get(Scenario, sandbox.scenario_id)
+    try:
+        config = parse_topology(scenario.topology_yaml).defense
+    except Exception:  # noqa: BLE001 - an old/broken scenario simply has no defense
+        config = None
+    rows = (
+        await db.scalars(
+            select(DefenseRound)
+            .where(DefenseRound.sandbox_id == sandbox.id)
+            .order_by(DefenseRound.round_no)
+        )
+    ).all()
+    history = [DefenseRoundOut.model_validate(row) for row in rows]
+    if config is None:
+        return DefenseStatus(
+            enabled=False, total_points=sum(row.points for row in rows), history=history
+        )
+    return DefenseStatus(
+        enabled=True,
+        rounds=config.rounds,
+        round_seconds=config.round_seconds,
+        points_sla=config.points.sla,
+        points_defense=config.points.defense,
+        total_points=sum(row.points for row in rows),
+        history=history,
+    )
 
 
 @router.get(

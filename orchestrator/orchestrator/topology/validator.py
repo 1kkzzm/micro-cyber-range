@@ -12,7 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .resources import effective_memory
-from .schema import NodeKind, Topology
+from .schema import CheckKind, NodeKind, Topology
 
 Rule = Callable[[Topology], list[str]]
 
@@ -203,6 +203,37 @@ def _rule_router_interfaces(topo: Topology) -> list[str]:
     ]
 
 
+def _rule_defense(t: Topology) -> list[str]:
+    """Round-based blue-team config must reference declared attacks and probes."""
+    defense = t.defense
+    if defense is None:
+        return []
+    errors: list[str] = []
+    names = {node.name for node in t.nodes}
+    attack_keys = [attack.key for attack in t.attacks]
+    for key in defense.attack_keys:
+        if key not in attack_keys:
+            errors.append(f"defense.attack_keys: attack '{key}' không tồn tại")
+    if len(set(defense.attack_keys)) != len(defense.attack_keys):
+        errors.append("defense.attack_keys: không được trùng attack")
+    for label, check in (("sla", defense.sla), ("defense", defense.defense)):
+        if check.source and check.source not in names:
+            errors.append(f"defense.{label}: node '{check.source}' không tồn tại")
+    if defense.sla.source and defense.sla.source == defense.defense.source:
+        errors.append("defense.sla và defense.defense phải dùng hai máy khác nhau")
+    if defense.sla.kind not in {CheckKind.PING, CheckKind.PORT_OPEN}:
+        errors.append(f"defense.sla: kind '{defense.sla.kind}' không dùng để kiểm SLA")
+    if defense.defense.kind not in {
+        CheckKind.PING_BLOCKED,
+        CheckKind.PORT_CLOSED,
+        CheckKind.ATTACK_BLOCKED,
+    }:
+        errors.append(
+            f"defense.defense: kind '{defense.defense.kind}' không dùng để kiểm phòng thủ"
+        )
+    return errors
+
+
 def validate_assets(topo: Topology, base_dir: Path) -> list[str]:
     errors: list[str] = []
     root = base_dir.resolve()
@@ -231,6 +262,7 @@ RULES: list[Rule] = [
     _rule_routes_reachable,
     _rule_router_interfaces,
     _rule_resource_budget,
+    _rule_defense,
 ]
 
 
