@@ -137,12 +137,18 @@ challenges:
   - key: ospf-converged
     title: "h1 tới được srv1 qua OSPF"
     points: 200
+    category: Network
+    difficulty: medium
+    rating: 3
     type: check
     check: { kind: ping, from: h1, target: 10.20.2.10 }
 
   - key: ospf-r3-neighbors
     title: "r3 có đủ 2 OSPF neighbor Full"
     points: 100
+    category: Network
+    difficulty: medium
+    rating: 4
     type: check
     check:
       kind: command
@@ -153,6 +159,9 @@ challenges:
   - key: block-attacker-ssh
     title: "Chặn attacker SSH tới srv1"
     points: 200
+    category: Defense
+    difficulty: hard
+    rating: 4
     type: check
     check: { kind: port_closed, from: attacker, target: 10.20.2.10, port: 22 }
 
@@ -162,6 +171,9 @@ challenges:
   - key: srv1-flag
     title: "Flag trên srv1"
     points: 150
+    category: Network
+    difficulty: medium
+    rating: 3
     type: flag
     flag:
       inject: { node: srv1, path: /home/ops/flag.txt }

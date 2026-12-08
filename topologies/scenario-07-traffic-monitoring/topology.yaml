@@ -48,6 +48,9 @@ challenges:
     title: Preserve HTTP while filtering ICMP
     description: Block echo requests from the checker (10.250.14.21) on web while keeping TCP port 80 available to that client.
     points: 100
+    category: Defense
+    difficulty: medium
+    rating: 3
     type: check
     hints: [Filter the source and protocol in the input chain on web.]
     check: {kind: ping_blocked, from: checker, target: 10.250.14.10}

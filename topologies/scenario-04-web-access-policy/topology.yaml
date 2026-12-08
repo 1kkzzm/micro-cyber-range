@@ -35,6 +35,9 @@ challenges:
     description: Configure the firewall in web so that 10.43.40.21 can reach TCP port 80 and 10.43.40.22 cannot. Keep nginx running.
     type: check
     points: 100
+    category: Defense
+    difficulty: easy
+    rating: 2
     hints:
       - Inspect the current listening sockets and input firewall rules from the web node.
       - Keep HTTP available to the approved client. The grader checks both clients.

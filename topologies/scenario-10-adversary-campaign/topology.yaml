@@ -104,6 +104,9 @@ challenges:
       Chặn địa chỉ của attacker tới TCP/22 trên target, đồng thời giữ canary
       kết nối được để chứng minh dịch vụ vẫn hoạt động.
     points: 250
+    category: Defense
+    difficulty: medium
+    rating: 4
     type: check
     check: { kind: port_closed, from: attacker, target: 10.250.30.10, port: 22 }
     hidden_checks:

@@ -1,32 +1,51 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Calendar, Play, RefreshCw, Server, SquareArrowOutUpRight } from "lucide-react";
-import { useCallback, useEffect } from "react";
+import {
+  BookOpen, Calendar, Flame, Play, RefreshCw, Server, SquareArrowOutUpRight, Target, TrendingUp, Trophy,
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { qk, useAssignments, useCreateSandbox, useLearningProgress, useLearningUpdates, useSandboxAction, useSandboxes, useScenarios } from "../api/hooks";
+import {
+  qk, useAssignments, useCreateSandbox, useLearningPath, useLearningProgress, useLearningUpdates,
+  useSandboxAction, useSandboxes, useScenarios, useScoreboard,
+} from "../api/hooks";
 import type { Sandbox, SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
-import LabCategories from "../components/layout/LabCategories";
 import TablePagination from "../components/TablePagination";
 import LabOperationStatus from "../components/topology/LabOperationStatus";
 import EmptyState, { SkeletonRows } from "../components/ui/EmptyState";
-import PageHeader from "../components/ui/PageHeader";
 import StatusBadge from "../components/ui/StatusBadge";
 import ProvisionBanner from "../components/topology/ProvisionBanner";
-import { LAB_CATEGORIES, useLabCategoryFilter } from "../lib/labCategories";
 import { useSandboxSync } from "../lib/sandboxSync";
 import { useSandboxEvents } from "../lib/ws";
 import { useAuth } from "../store/auth";
 
+const TIERS = [
+  { min: 300, name: "Expert" },
+  { min: 150, name: "Advanced" },
+  { min: 50, name: "Intermediate" },
+  { min: 0, name: "Beginner" },
+] as const;
+
+function tierFor(points: number) {
+  return TIERS.find((tier) => points >= tier.min)?.name ?? "Beginner";
+}
+
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
+}
+
 export default function DashboardPage() {
   const user = useAuth((s) => s.user);
   const isStudent = user?.role === "student";
-  const { category, offset, setOffset } = useLabCategoryFilter();
-  const progress = useLearningProgress(isStudent);
-  useLearningUpdates(isStudent);
+  const [offset, setOffset] = useState(0);
+  const progress = useLearningProgress(Boolean(user));
+  const path = useLearningPath();
+  const scoreboard = useScoreboard();
+  useLearningUpdates(Boolean(user));
   const labProgress = new Map(progress.data?.labs.map((lab) => [lab.scenario_id, lab]));
   const qc = useQueryClient();
   const filters = user ? `owner_id=${user.id}` : "";
-  const scenarios = useScenarios(isStudent, isStudent ? offset : 0, isStudent ? category : undefined);
+  const scenarios = useScenarios(isStudent, isStudent ? offset : 0);
   const sandboxes = useSandboxes(filters);
   // Destroyed sandboxes are history only: hide them from the student dashboard.
   const liveSandboxes = sandboxes.data?.items.filter((s) => s.status !== "destroyed");
@@ -39,52 +58,105 @@ export default function DashboardPage() {
     await refetch();
   }, [filters, qc, refetch]);
 
+  const solved = progress.data?.solved ?? 0;
+  const points = progress.data?.points ?? 0;
+  const streak = progress.data?.streak_days ?? 0;
+  const rank = scoreboard.data?.entries.find((entry) => entry.user_id === user?.id)?.rank;
+  const stats = [
+    { label: "Challenges solved", value: solved, icon: Target },
+    { label: "Points", value: points, icon: Trophy },
+    { label: "Streak", value: `${streak} ${streak === 1 ? "day" : "days"}`, icon: Flame },
+    { label: "Global rank", value: rank ? `#${rank}` : "—", icon: TrendingUp },
+  ];
+  const topics = (path.data ?? []).map((topic) => {
+    const challenges = topic.labs.flatMap((lab) => lab.challenges);
+    return {
+      title: topic.title,
+      labs: topic.labs.length,
+      total: challenges.length,
+      solved: challenges.filter((challenge) => challenge.solved).length,
+    };
+  });
+
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8">
-      <PageHeader
-        title={<>Hello, {user?.full_name || user?.username}</>}
-        description={isStudent && user ? `@${user.username} · Student` : "Pick up a running lab or start a new one."}
-        actions={isStudent ? (
-          <button type="button" className="btn-ghost" disabled={scenarios.isFetching}
-            onClick={() => { void scenarios.refetch(); void assignments.refetch(); void progress.refetch(); }}>
-            <RefreshCw size={14} aria-hidden="true" /> Refresh labs
-          </button>
-        ) : (
-          <Link className="btn-primary" to="/instructor/trainings">Open training studio</Link>
-        )}
-      />
+      <section className="academy-hero">
+        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-4">
+            <div
+              aria-hidden="true"
+              className="grid size-16 flex-none place-items-center rounded-full border border-accent/40 bg-accent/10 text-2xl font-bold text-accent"
+            >
+              {initials(user?.full_name || user?.username || "")}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold tracking-tight">{user?.full_name || user?.username}</h1>
+                <span className="badge badge-info">{tierFor(points)}</span>
+                <span className="badge">{isStudent ? "Student" : user?.role === "admin" ? "Admin" : "Instructor"}</span>
+              </div>
+              <p className="text-sm text-muted">@{user?.username}</p>
+              <p className="mt-1 text-xs text-subtle">Level {Math.max(1, Math.floor(points / 50) + 1)} · {points} XP earned</p>
+            </div>
+          </div>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {stats.map(({ label, value, icon: Icon }) => (
+              <div key={label} className="rounded-panel border border-line bg-surface/80 px-4 py-3">
+                <dt className="flex items-center gap-1.5 text-xs text-muted">
+                  <Icon size={13} aria-hidden="true" /> {label}
+                </dt>
+                <dd className="mt-1 text-xl font-semibold tabular">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
 
-      <LabCategories base={isStudent ? "/" : "/instructor/scenarios"} active={isStudent ? category ?? "all" : undefined} />
       {isStudent && (
-        <section className="space-y-3" aria-label="Learning progress">
-          <ApiErrorBox error={progress.error} />
-          {progress.isPending && <SkeletonRows rows={1} className="h-20" />}
-          {progress.data && (
-            <dl className="grid gap-3 sm:grid-cols-3">
-              {[
-                { label: "Challenges solved", value: progress.data.solved },
-                { label: "Total points", value: progress.data.points },
-                { label: "Current streak", value: `${progress.data.streak_days} ${progress.data.streak_days === 1 ? "day" : "days"}` },
-              ].map(({ label, value }) => (
-                <div key={label} className="card">
-                  <dt className="text-sm text-muted">{label}</dt>
-                  <dd className="mt-1 text-2xl font-semibold tabular">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </section>
+        <div className="flex flex-wrap gap-2">
+          <Link className="btn-primary" to="/trainings"><BookOpen size={15} /> Continue learning</Link>
+          <Link className="btn-ghost" to="/challenges">Browse challenges</Link>
+          <Link className="btn-ghost" to="/learning-path">Learning path</Link>
+          <button type="button" className="btn-ghost ml-auto" disabled={scenarios.isFetching}
+            onClick={() => { void scenarios.refetch(); void assignments.refetch(); void progress.refetch(); void path.refetch(); }}>
+            <RefreshCw size={14} aria-hidden="true" /> Refresh
+          </button>
+        </div>
+      )}
+      {!isStudent && user && (
+        <div className="flex flex-wrap gap-2">
+          <Link className="btn-primary" to="/instructor/trainings">Open training studio</Link>
+          <Link className="btn-ghost" to="/instructor/scenarios">Manage scenarios</Link>
+          <Link className="btn-ghost" to="/instructor/sandboxes">All sandboxes</Link>
+        </div>
       )}
 
-      {isStudent && (
-        <section className="academy-hero">
-          <div className="relative z-10 max-w-lg space-y-2">
-            <h2 className="text-2xl font-semibold">Continue your training</h2>
-            <p className="text-muted">Open a training assigned by your instructor and see what comes next.</p>
-            <Link className="btn-primary mt-2" to="/trainings"><BookOpen size={16} /> My training</Link>
+      <ApiErrorBox error={progress.error ?? path.error ?? scoreboard.error} />
+
+      {!!topics.length && (
+        <section className="space-y-3" aria-labelledby="learning-path">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="learning-path" className="panel-title">
+              <BookOpen size={16} aria-hidden="true" /> {isStudent ? "Continue where you left off" : "Learning path"}
+            </h2>
+            {isStudent && <Link className="text-sm text-accent" to="/learning-path">View path</Link>}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {topics.slice(0, 6).map((topic) => (
+              <Link key={topic.title} className="academy-card" to={isStudent ? "/learning-path" : "/instructor/scenarios"}>
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="font-semibold">{topic.title}</h3>
+                  <span className="text-xs tabular text-muted">{topic.solved}/{topic.total}</span>
+                </div>
+                <progress className="academy-progress" aria-label={`${topic.title} progress`}
+                  value={topic.solved} max={Math.max(1, topic.total)} />
+                <p className="text-xs text-muted">{topic.labs} {topic.labs === 1 ? "lab" : "labs"} · {topic.total} challenges</p>
+              </Link>
+            ))}
           </div>
         </section>
       )}
+
       <section className="space-y-3" aria-labelledby="my-sandboxes">
         <h2 id="my-sandboxes" className="panel-title">
           <Server size={16} aria-hidden="true" /> My sandboxes
@@ -107,13 +179,13 @@ export default function DashboardPage() {
 
       <section className="space-y-3" aria-labelledby="labs">
         <h2 id="labs" className="panel-title">
-          <BookOpen size={16} aria-hidden="true" /> {isStudent && category ? LAB_CATEGORIES[category].label : isStudent ? "Assigned labs" : "Labs"}
+          <BookOpen size={16} aria-hidden="true" /> {isStudent ? "Assigned labs" : "Labs"}
         </h2>
         <ApiErrorBox error={scenarios.error ?? assignments.error ?? create.error} />
         {scenarios.isPending && <SkeletonRows rows={2} className="h-32" />}
         {scenarios.data?.items.length === 0 && (
           <div className="card">
-            <EmptyState icon={BookOpen} title={category ? "No assigned labs in this category" : "No labs available"}>
+            <EmptyState icon={BookOpen} title="No labs available">
               {isStudent ? "Labs appear here when your instructor publishes them and assigns them to you." : "Import a scenario to begin building a training."}
             </EmptyState>
           </div>
@@ -121,7 +193,6 @@ export default function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {scenarios.data?.items.map((sc) => {
             const completion = labProgress.get(sc.id);
-            const workspaceMode = sc.lab_category && sc.lab_category !== "general" ? `?mode=${sc.lab_category}` : "";
             const due = assignments.data?.find((assignment) => assignment.scenario_id === sc.id)?.due_at;
             const active = sandboxes.data?.items.find((sandbox) =>
               sandbox.scenario_id === sc.id && !["error", "destroyed"].includes(sandbox.status));
@@ -157,13 +228,13 @@ export default function DashboardPage() {
               </div>
               <div className="mt-auto pt-1">
                 {active ? (
-                  <Link className="btn-primary" to={`/labs/${active.id}${workspaceMode}`}>
+                  <Link className="btn-primary" to={`/labs/${active.id}`}>
                     <SquareArrowOutUpRight size={14} aria-hidden="true" /> Open lab
                   </Link>
                 ) : (
                   <button className="btn-primary" disabled={create.isPending}
                     onClick={() => create.mutate(sc.id, {
-                      onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}${workspaceMode}`); },
+                      onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}`); },
                     })}>
                     <Play size={14} aria-hidden="true" /> Start lab
                   </button>

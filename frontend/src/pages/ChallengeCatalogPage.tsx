@@ -1,10 +1,11 @@
-import { Flag } from "lucide-react";
+import { CheckCircle2, Flag } from "lucide-react";
 import { useSearchParams, Link } from "react-router";
-import { useChallengeCatalog, useLearningUpdates } from "../api/hooks";
+import { useChallengeCatalog, useLearningProgress, useLearningUpdates } from "../api/hooks";
 import ApiErrorBox from "../components/ApiErrorBox";
 import TablePagination from "../components/TablePagination";
 import EmptyState, { SkeletonRows } from "../components/ui/EmptyState";
 import PageHeader from "../components/ui/PageHeader";
+import { categoryTone, difficultyTone, ratingStars } from "../lib/challengeMeta";
 import { learningLabLink } from "../lib/learningLinks";
 
 export default function ChallengeCatalogPage() {
@@ -18,6 +19,7 @@ export default function ChallengeCatalogPage() {
   }
   if (offset) search.set("offset", String(offset));
   const catalog = useChallengeCatalog(search.toString());
+  const progress = useLearningProgress(true);
   useLearningUpdates();
 
   const changeFilter = (key: string, value: string) => {
@@ -30,7 +32,16 @@ export default function ChallengeCatalogPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5">
-      <PageHeader title="Challenges" description="Browse challenges in your assigned labs." />
+      <PageHeader
+        title="Challenges"
+        description="Browse every challenge from the labs assigned to you, filter by topic and track what you already cleared."
+      />
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+        <span className="badge badge-ok">{progress.data?.solved ?? 0} solved</span>
+        <span className="badge badge-info">{catalog.data?.total ?? 0} challenges</span>
+        <span className="badge">{catalog.data?.categories.length ?? 0} categories</span>
+        <Link className="text-accent" to="/learning-path">Open the learning path</Link>
+      </div>
       <div className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="field"><span className="field-label">Search</span>
           <input className="input" type="search" maxLength={100} value={filters.get("q") ?? ""}
@@ -62,19 +73,21 @@ export default function ChallengeCatalogPage() {
         {catalog.data?.items.length ? (
           <table className="data-table">
             <caption className="sr-only">Assigned challenges</caption>
-            <thead><tr>{["Challenge", "Category", "Difficulty", "Rating", "Solves", "Release date", "Status"].map((heading) => (
+            <thead><tr>{["Challenge", "Category", "Difficulty", "Rating", "Solves", "Released", "Status"].map((heading) => (
               <th key={heading} scope="col">{heading}</th>
             ))}</tr></thead>
             <tbody>{catalog.data.items.map((challenge) => (
-              <tr key={challenge.id}>
+              <tr key={challenge.id} className="challenge-row">
                 <td><Link className="link font-medium" to={learningLabLink(challenge.scenario_id, challenge.key)}>
                   {challenge.title}</Link><div className="text-xs text-muted">{challenge.scenario_title}</div></td>
-                <td>{challenge.category}</td><td className="capitalize">{challenge.difficulty}</td>
-                <td>{challenge.rating == null ? "—" : `${challenge.rating}/5`}</td>
-                <td>{challenge.solves}</td>
+                <td><span className={`badge ${categoryTone(challenge.category)}`}>{challenge.category}</span></td>
+                <td><span className={`badge ${difficultyTone(challenge.difficulty)} capitalize`}>{challenge.difficulty}</span></td>
+                <td><span className="rating" title={challenge.rating ? `${challenge.rating} out of 5` : "Not rated"}>{ratingStars(challenge.rating)}</span></td>
+                <td className="tabular">{challenge.solves}</td>
                 <td>{challenge.release_date ? <time dateTime={challenge.release_date}>{challenge.release_date}</time> : "—"}</td>
-                <td><span className={`badge ${challenge.solved ? "badge-ok" : "badge-info"}`}>
-                  {challenge.solved ? "Solved" : "Unsolved"}</span></td>
+                <td>{challenge.solved
+                  ? <span className="badge badge-ok"><CheckCircle2 size={12} aria-hidden="true" /> Solved</span>
+                  : <span className="badge badge-info">Unsolved</span>}</td>
               </tr>
             ))}</tbody>
           </table>

@@ -31,7 +31,18 @@ async def sandbox_challenges(sandbox_id: uuid.UUID, db: DbSession, user: Current
         .where(Challenge.scenario_id == sandbox.scenario_id)
         .order_by(Challenge.order, Challenge.key)
     )
-    solved = set(await db.scalars(select(Award.challenge_id).where(Award.sandbox_id == sandbox_id)))
+    # Solved state belongs to the learner, not to one sandbox: a new attempt
+    # (after destroy/reset) must still show the challenges solved earlier.
+    solved = set(
+        await db.scalars(
+            select(Award.challenge_id)
+            .join(Challenge, Challenge.id == Award.challenge_id)
+            .where(
+                Award.user_id == sandbox.owner_id,
+                Challenge.scenario_id == sandbox.scenario_id,
+            )
+        )
+    )
     ranked = (
         select(
             CheckResult.challenge_id,

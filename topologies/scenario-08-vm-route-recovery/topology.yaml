@@ -54,6 +54,9 @@ challenges:
     title: Restore management reachability
     description: Configure the guest so ops (10.250.21.10) receives replies from vm1 (10.250.23.20).
     points: 100
+    category: Network
+    difficulty: medium
+    rating: 3
     type: check
     hints:
       - Open Shell on vm1 and sign in as cirros with the demo password gocubsgo.
@@ -63,6 +66,9 @@ challenges:
     title: Preserve tenant separation
     description: Keep the VM reachable from the management subnet while blocking ping replies to the tenant client.
     points: 100
+    category: Network
+    difficulty: hard
+    rating: 4
     type: check
     hints:
       - Add a return route for the management subnet only. A default route also permits tenant replies.

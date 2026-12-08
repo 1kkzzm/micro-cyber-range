@@ -154,7 +154,9 @@ async def test_manual_grade(client, instructor_headers, student_headers):
         next_score = await client.post(next_route, json=body, headers=instructor_headers)
         assert next_score.json() == {
             "correct": True,
-            "already_solved": False,
+            # The learner was already credited in another attempt, so the UI must
+            # say so instead of reporting a fresh award worth zero points.
+            "already_solved": True,
             "points_awarded": 0,
             "total_score": 30,
         }

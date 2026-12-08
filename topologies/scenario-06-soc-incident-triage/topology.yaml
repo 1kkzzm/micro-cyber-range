@@ -20,6 +20,9 @@ challenges:
     title: Account Abuse Triage
     description: In /home/student/ctf-account-activity.jsonl, find the successful sign-in correlated with the same source behind failures on several accounts.
     points: 50
+    category: Defense
+    difficulty: medium
+    rating: 3
     type: flag
     hints: [Group by source and compare failed usernames with the successful sign-in.]
     flag:
@@ -37,6 +40,9 @@ challenges:
     title: Confirm a WAF Verdict
     description: In /home/student/ctf-gateway-verdict.log, find the request the gateway denied for a policy match and confirm the application had no corresponding request.
     points: 75
+    category: Defense
+    difficulty: medium
+    rating: 4
     type: flag
     hints: [Correlate request IDs across gateway and application records.]
     flag:
@@ -54,6 +60,9 @@ challenges:
     title: Investigate an Outbound Flow
     description: In /home/student/ctf-outbound-flow.csv, identify the large completed transfer from production that lacks an approved destination or change ticket.
     points: 75
+    category: Defense
+    difficulty: medium
+    rating: 3
     type: flag
     hints: [Ignore authorized backups and connections denied by the gateway.]
     flag:
@@ -71,6 +80,9 @@ challenges:
     title: Investigate an Unapproved File Change
     description: Read /home/student/ctf-integrity-alert.gz and find the production file change that matches neither the approved digest nor the change record.
     points: 100
+    category: Defense
+    difficulty: hard
+    rating: 4
     type: flag
     hints: [Compare each observed digest with its approved digest and ticket.]
     flag:
@@ -88,6 +100,9 @@ challenges:
     title: Reconstruct a Privilege Change
     description: Use /home/student/ctf-permissions.jsonl to identify the privileged grant made after its approval was withdrawn. Return that grant's review reference.
     points: 100
+    category: Defense
+    difficulty: medium
+    rating: 3
     type: flag
     hints: [Put events in timestamp order and join them by ticket ID.]
     flag:
@@ -105,6 +120,9 @@ challenges:
     title: Validate Containment and Recovery
     description: Decode /home/student/ctf-restore.b64 and select the release where the web service recovered and the quarantined client remained denied.
     points: 125
+    category: Defense
+    difficulty: hard
+    rating: 4
     type: flag
     hints: [Decode the report, then require both service_healthy and quarantined_client_denied.]
     flag:

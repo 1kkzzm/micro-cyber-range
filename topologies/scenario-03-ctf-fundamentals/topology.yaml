@@ -3,7 +3,7 @@ kind: Lab
 metadata:
   name: ctf-fundamentals
   title: CTF Fundamentals
-  description: Recover eight flags from files and synthetic records on an offline workstation.
+  description: Recover nine flags from files, synthetic records and an obfuscated token on an offline workstation.
   difficulty: easy
   estimatedMinutes: 35
   tags: [ctf, linux, encoding, forensics]
@@ -20,6 +20,9 @@ challenges:
     title: Hidden in Plain Sight
     description: Find the hidden note in /home/student and submit the flag it contains.
     points: 25
+    category: Forensics
+    difficulty: easy
+    rating: 2
     type: flag
     hints: [Use ls -a to include filenames that start with a dot.]
     flag:
@@ -29,6 +32,9 @@ challenges:
     title: Encoded Dispatch
     description: Decode /home/student/ctf-dispatch.b64 to recover the dispatch reference.
     points: 50
+    category: Crypto
+    difficulty: easy
+    rating: 2
     type: flag
     hints: [Base64 is an encoding. Try base64 -d.]
     flag:
@@ -38,6 +44,9 @@ challenges:
     title: Two Digits per Byte
     description: Convert the hexadecimal bytes in /home/student/ctf-hex-note.hex back to text.
     points: 75
+    category: Crypto
+    difficulty: easy
+    rating: 3
     type: flag
     hints: [Python has a bytes.fromhex method.]
     flag:
@@ -47,6 +56,9 @@ challenges:
     title: Thirteen Places
     description: The letters in /home/student/ctf-shifted.txt were shifted by 13 positions. Recover the original message.
     points: 75
+    category: Crypto
+    difficulty: medium
+    rating: 3
     type: flag
     hints: [ROT13 only changes letters. Apply the same shift a second time.]
     flag:
@@ -56,6 +68,9 @@ challenges:
     title: Backup Manifest
     description: Open the compressed manifest at /home/student/ctf-backup.gz and find the verification reference.
     points: 75
+    category: Forensics
+    difficulty: easy
+    rating: 2
     type: flag
     hints: [zcat prints gzip content to the terminal.]
     flag:
@@ -72,6 +87,9 @@ challenges:
     title: Correlate the Audit Events
     description: In /home/student/ctf-audit.jsonl, find the reference for the completed review by Linh. Match the case ID across records.
     points: 100
+    category: Forensics
+    difficulty: medium
+    rating: 4
     type: flag
     hints: [Find the case opened by Linh and use that ID to locate its completion record.]
     flag:
@@ -89,6 +107,9 @@ challenges:
     title: Inventory Reconciliation
     description: In /home/student/ctf-inventory.csv, locate the east site workstation with retired status and recover its record reference.
     points: 100
+    category: Forensics
+    difficulty: medium
+    rating: 3
     type: flag
     hints: ["Filter rows on the site, category and status columns."]
     flag:
@@ -106,6 +127,9 @@ challenges:
     title: Out of Order
     description: Decode the hex-encoded log at /home/student/ctf-timeline.log, then find the reference for the latest successful east-site restore. The lines are out of order.
     points: 150
+    category: Forensics
+    difficulty: hard
+    rating: 4
     type: flag
     hints: ["Decode the file, filter by site and result, then sort the matching lines by timestamp."]
     flag:
@@ -118,3 +142,17 @@ challenges:
           15:08 site=west event=restore result=ok ref=demo-240
           15:07 site=east event=restore result=ok ref={flag}
           15:10 site=east event=restore result=failed ref=demo-245
+
+  - key: reversed
+    title: Reverse the Token
+    description: >
+      A build token was rotated thirteen letters and then written backwards.
+      Recover the original flag from this artefact: }101_rferire{EP
+    points: 125
+    category: Reverse
+    difficulty: medium
+    rating: 4
+    type: flag
+    hints: ["Undo the reversal first, then apply ROT13."]
+    flag:
+      sha256: 43d8f1ed646c3d0d47a50717ec1bee39624bdf1e1a1a5be5e7d663defd439947

@@ -27,6 +27,23 @@ DESKTOP_FIXTURE = ("managed-desktop-protocols", "examples/managed-desktop-protoc
 VM_FIXTURE = ("example-vm-node", "examples/vm-node.yaml")
 VM_ROUTE_FIXTURE = ("vm-route-recovery", "scenario-08-vm-route-recovery/topology.yaml")
 
+# Demo learning path: one topic per stage, ordered from fundamentals to defense.
+LEARNING_TOPICS = {
+    "example-3-node-ping": ("Fundamentals", 10),
+    "ctf-fundamentals": ("Fundamentals", 20),
+    "web-access-policy": ("Web Security", 30),
+    "web-security-review": ("Web Security", 40),
+    "ospf-routing-monitor": ("Network", 50),
+    "ospf-routing": ("Network", 50),
+    "vm-route-recovery": ("Network", 60),
+    "soc-incident-triage": ("Defense", 70),
+    "traffic-monitoring": ("Defense", 80),
+    "adversary-campaign": ("Defense", 90),
+    "msf-ssh-payload": ("Defense", 95),
+    "managed-desktop-protocols": ("Platform", 100),
+    "example-vm-node": ("Platform", 110),
+}
+
 
 async def seed() -> None:
     credentials: list[tuple[str, str]] = []
@@ -76,6 +93,7 @@ async def seed() -> None:
         for slug, relative_path in fixtures:
             source = settings.topologies_dir / relative_path
             topology_yaml = source.read_text(encoding="utf-8")
+            topic, order = LEARNING_TOPICS.get(slug, ("General", 0))
             scenario = await db.scalar(select(Scenario).where(Scenario.slug == slug))
             if scenario is None:
                 scenario = await create_scenario(
@@ -86,9 +104,14 @@ async def seed() -> None:
                     assets_dir=str(source.parent.relative_to(settings.topologies_dir)),
                     base_dir=source.parent,
                     commit=False,
+                    learning_topic=topic,
+                    learning_order=order,
                 )
             elif scenario.topology_yaml != topology_yaml or scenario.author_id != teacher.id:
                 raise RuntimeError(f"Existing scenario {slug} does not match the demo fixture")
+            else:
+                scenario.learning_topic = topic
+                scenario.learning_order = order
             for student in accounts.values():
                 assigned = await db.scalar(
                     select(Assignment.id).where(

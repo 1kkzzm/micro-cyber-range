@@ -20,6 +20,9 @@ challenges:
     title: Trace a Denied Request
     description: In /home/student/ctf-access-log.jsonl, find the request denied for an authenticated reader and match its request ID to the authorization record.
     points: 50
+    category: Forensics
+    difficulty: easy
+    rating: 2
     type: flag
     hints: [HTTP 403 is the denial to investigate. Match the request ID across the records.]
     flag:
@@ -37,6 +40,9 @@ challenges:
     title: Review Session Cookie Settings
     description: In /home/student/ctf-session-cookie.csv, find the release where the session cookie can be sent over plain HTTP. Submit that release's review reference.
     points: 50
+    category: Web
+    difficulty: easy
+    rating: 3
     type: flag
     hints: [Look at the Secure column for rows whose purpose is session.]
     flag:
@@ -54,6 +60,9 @@ challenges:
     title: Inspect Response Headers
     description: In /home/student/ctf-headers.log, identify which production response can be framed by another site. Submit its review reference.
     points: 75
+    category: Web
+    difficulty: easy
+    rating: 2
     type: flag
     hints: [Inspect both Content-Security-Policy frame-ancestors and X-Frame-Options.]
     flag:
@@ -70,6 +79,9 @@ challenges:
     title: Detect Role Drift
     description: Correlate the approved role and the actual grants in /home/student/ctf-role-review.jsonl. Find the review reference for the grant that exceeds its approval.
     points: 75
+    category: Defense
+    difficulty: medium
+    rating: 3
     type: flag
     hints: [Join the grant records to the approvals by ticket ID.]
     flag:
@@ -86,6 +98,9 @@ challenges:
     title: Check Release Provenance
     description: Extract /home/student/ctf-provenance.gz. Find the published release whose digest disagrees with its approved build manifest.
     points: 100
+    category: Forensics
+    difficulty: medium
+    rating: 3
     type: flag
     hints: [Open the gzip file and compare expected and observed digests on published releases.]
     flag:
@@ -103,6 +118,9 @@ challenges:
     title: Confirm Service Recovery
     description: In /home/student/ctf-recovery.log, trace the latest rollback where the service became healthy and authorization checks also passed. Find its incident reference.
     points: 100
+    category: Defense
+    difficulty: medium
+    rating: 3
     type: flag
     hints: [Match the rollback ID across the service and authorization checks before comparing timestamps.]
     flag:

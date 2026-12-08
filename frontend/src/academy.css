@@ -56,4 +56,20 @@
   .academy-progress::-webkit-progress-bar { background: var(--color-raised); }
   .academy-progress::-webkit-progress-value { background: var(--color-accent); }
   .academy-progress::-moz-progress-bar { background: var(--color-accent); }
+
+  .challenge-row:hover {
+    background: color-mix(in srgb, var(--color-raised) 65%, transparent);
+  }
+
+  .rating {
+    color: #ffc782;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+
+  .badge > svg {
+    display: inline;
+    vertical-align: -2px;
+    margin-right: 0.15rem;
+  }
 }

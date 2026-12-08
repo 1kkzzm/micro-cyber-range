@@ -66,10 +66,11 @@ Bản chạy trong managed lab: [OSPF và IDS thụ động](../topologies/scena
 
 ## Scenario 3 — CTF Fundamentals
 
-[Topology](../topologies/scenario-03-ctf-fundamentals/topology.yaml) có tám bài với tổng 650 điểm.
+[Topology](../topologies/scenario-03-ctf-fundamentals/topology.yaml) có chín bài với tổng 775 điểm.
 Sinh viên mở shell của `workstation`, tìm flag trong file ẩn, chuỗi mã hóa, bản sao lưu nén,
-nhật ký JSONL, bảng CSV và nhật ký theo thời gian, rồi nộp flag trong mục Challenges.
-Mỗi sandbox nhận một bộ flag riêng.
+nhật ký JSONL, bảng CSV và nhật ký theo thời gian, đảo ngược một token bị xoay/viết ngược, rồi nộp
+flag trong mục Challenges. Mỗi sandbox nhận một bộ flag riêng (trừ bài reverse dùng đáp án tĩnh).
+Các bài được gắn category `Crypto`, `Forensics` và `Reverse` để lọc trong danh mục challenge.
 
 Để cài cùng dữ liệu demo, chạy `CR_SEED_DEMO=1 ./setup.sh`. Với stack đã cập nhật, chạy
 `docker compose exec -T api python /srv/scripts/seed.py`. Giảng viên cũng có thể import YAML,

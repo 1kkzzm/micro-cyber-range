@@ -84,6 +84,9 @@ challenges:
       Chặn địa chỉ attacker-msf tới TCP/22 trên target, đồng thời giữ canary
       kết nối được để chứng minh sshd vẫn hoạt động.
     points: 250
+    category: Defense
+    difficulty: hard
+    rating: 5
     type: check
     check: { kind: port_closed, from: attacker-msf, target: 10.250.31.10, port: 22 }
     hidden_checks:

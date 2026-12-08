@@ -118,6 +118,9 @@ challenges:
     title: "Lấy flag bằng SQL injection"
     description: "Bảng `secrets` chứa flag. Tìm tham số dễ tổn thương trên /products."
     points: 200
+    category: Web
+    difficulty: medium
+    rating: 4
     type: flag
     flag:
       inject: { node: webapp, path: /app/data/flag.txt }
@@ -128,6 +131,9 @@ challenges:
   - key: waf-blocks-sqli
     title: "WAF chặn được SQLi (HTTP 403)"
     points: 300
+    category: Web
+    difficulty: medium
+    rating: 3
     type: check
     check:
       kind: command
@@ -140,6 +146,9 @@ challenges:
   - key: legit-traffic-ok
     title: "Người dùng hợp lệ vẫn truy cập được"
     points: 100
+    category: Web
+    difficulty: easy
+    rating: 2
     type: check
     check:
       kind: command

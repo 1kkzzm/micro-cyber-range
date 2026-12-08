@@ -198,6 +198,14 @@ async def test_learning_progress_from_published_challenge_to_new_attempt(
     assert (await entry())["action"] == "start"
 
     new_id, _ = await start_lab()
+    new_attempt = (
+        await client.get(f"{API}/sandboxes/{new_id}/challenges", headers=student_headers)
+    ).json()
+    # Solved state follows the learner across sandboxes, not the sandbox id.
+    assert {row["key"]: row["solved"] for row in new_attempt} == {
+        "h1-reach-h2": False,
+        "worksheet": True,
+    }
     before_repeat = (await client.get(f"{API}/learning/progress", headers=student_headers)).json()
     assert before_repeat == {
         "points": 25,
@@ -205,7 +213,8 @@ async def test_learning_progress_from_published_challenge_to_new_attempt(
         "streak_days": 1,
         "labs": [{"scenario_id": scenario_id, "solved": 1, "total": 2}],
     }
-    assert (await submit(new_id))["points_awarded"] == 0
+    repeat = await submit(new_id)
+    assert repeat["points_awarded"] == 0 and repeat["already_solved"] is True
     with sync_session() as db:
         db.execute(
             update(Award)

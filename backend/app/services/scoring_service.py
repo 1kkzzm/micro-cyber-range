@@ -170,12 +170,12 @@ async def submit_flag(
     credited = await _award(db, sandbox, challenge, AwardSource.FLAG) if correct else None
     await db.commit()
     total = await db.scalar(score_query(sandbox))
-    if credited is not None:
+    if credited:
         await _notify(sandbox, challenge.key, total)
     return SubmitResult(
         correct=correct,
         points_awarded=credited or 0,
-        already_solved=correct and credited is None,
+        already_solved=correct and not credited,
         total_score=total,
     )
 
@@ -206,11 +206,11 @@ async def manual_grade(
         )
     await db.commit()
     total = await db.scalar(score_query(sandbox))
-    if credited is not None:
+    if credited:
         await _notify(sandbox, challenge.key, total)
     return SubmitResult(
         correct=True,
-        already_solved=credited is None,
+        already_solved=not credited,
         total_score=total,
         points_awarded=credited or 0,
     )

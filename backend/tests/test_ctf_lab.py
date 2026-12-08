@@ -16,10 +16,11 @@ CTF = Path(__file__).resolve().parents[2] / "topologies/scenario-03-ctf-fundamen
 WEB = CTF.parent.parent / "scenario-05-web-security-evidence/topology.yaml"
 SOC = CTF.parent.parent / "scenario-06-soc-incident-triage/topology.yaml"
 API = "/api/v1"
+STATIC_REVERSE_ANSWER = "CR{reverse_101}"
 
 
 @pytest.mark.parametrize(
-    ("fixture", "count", "points"), [(CTF, 8, 650), (WEB, 6, 450), (SOC, 6, 525)]
+    ("fixture", "count", "points"), [(CTF, 9, 775), (WEB, 6, 450), (SOC, 6, 525)]
 )
 async def test_ctf_lab_provisions_and_scores_all_artifacts(
     client, instructor_headers, student_headers, monkeypatch, fixture, count, points
@@ -82,7 +83,9 @@ async def test_ctf_lab_provisions_and_scores_all_artifacts(
         "gzip": lambda data: gzip.decompress(data).decode(),
     }
     challenges = load_topology(fixture).challenges
-    assert len(challenges) == len(artifacts) == count
+    injected = [challenge for challenge in challenges if challenge.flag.inject]
+    assert len(challenges) == count
+    assert len(artifacts) == len(injected)
     key = challenges[0].key
     wrong = await client.post(
         f"{sandbox_url}/submissions",
@@ -93,11 +96,14 @@ async def test_ctf_lab_provisions_and_scores_all_artifacts(
     total = 0
     for challenge in challenges:
         injection = challenge.flag.inject
-        flag = flag_service.generate_flag(sandbox["id"], challenge.key)
-        artifact = artifacts[injection.path]
-        assert decoders[injection.encoding](artifact) == (injection.content or "{flag}").replace(
-            "{flag}", flag
-        )
+        if injection is None:
+            flag = STATIC_REVERSE_ANSWER
+        else:
+            flag = flag_service.generate_flag(sandbox["id"], challenge.key)
+            artifact = artifacts[injection.path]
+            assert decoders[injection.encoding](artifact) == (
+                injection.content or "{flag}"
+            ).replace("{flag}", flag)
         total += challenge.points
         submission = await client.post(
             f"{sandbox_url}/submissions",
@@ -113,7 +119,8 @@ async def test_ctf_lab_provisions_and_scores_all_artifacts(
 def test_managed_flag_artifacts_require_a_challenge_specific_offline_path():
     topology = load_topology(CTF)
     assert routing_policy.supports_runtime(topology, network_driver="docker")
-    topology.challenges[0].flag.inject.path = topology.challenges[-1].flag.inject.path
+    injected = [challenge for challenge in topology.challenges if challenge.flag.inject]
+    injected[0].flag.inject.path = injected[-1].flag.inject.path
     assert not routing_policy.supports_runtime(topology, network_driver="linux-bridge")
 
 
