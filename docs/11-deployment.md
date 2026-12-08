@@ -96,7 +96,8 @@ docker save cyberrange/{host,router,server,traffic,ids}:latest \
 ```
 
 Nạp thêm `cyberrange/desktop:latest` hoặc `cyberrange/vpn:latest` khi dùng các tính năng tương ứng.
-Đặt `CR_LAB_DOCKER_SOCKET=/run/cyberrange-labs.sock` trong `.env` và chạy
+Đặt `CR_LAB_DOCKER_SOCKET=/run/cyberrange-labs.sock` trong `.env`, chạy
+`docker compose build platform-metrics`, rồi chạy
 `docker compose up -d --no-deps platform-metrics docker-proxy worker`. Kiểm tra `/api/v1/health/ready`
 rồi tạo lab mới. Trang System nhận số RAM của nền tảng qua proxy socket Unix `platform-metrics`.
 `setup.sh` kiểm tra daemon được chọn qua `CR_LAB_DOCKER_SOCKET` trước khi build hoặc khởi động

@@ -73,7 +73,8 @@ services:
     mem_limit: 32m
 
   platform-metrics:
-    image: tecnativa/docker-socket-proxy:0.3
+    build: { context: ./deploy/docker-proxy, dockerfile: platform-metrics.Dockerfile }
+    image: cyberrange/platform-metrics:latest
     restart: unless-stopped
     entrypoint: [haproxy, -db, -f, /etc/platform-metrics.cfg]
     command: []
@@ -87,7 +88,6 @@ services:
         target: /var/run/docker.sock
         read_only: true
         bind: { create_host_path: false }
-      - ./deploy/docker-proxy/platform-metrics.cfg:/etc/platform-metrics.cfg:ro
       - platform-metrics:/run/platform-metrics
     mem_limit: 32m
 
