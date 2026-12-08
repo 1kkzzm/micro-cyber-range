@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
-from app.models.enums import ChallengeType
+from app.models.enums import ChallengeType, SandboxStatus
 
 from .common import ORMModel
 
@@ -85,3 +85,31 @@ class AssignmentStudent(ORMModel):
     id: uuid.UUID
     username: str
     full_name: str
+
+
+class ScenarioProgressChallenge(BaseModel):
+    key: str
+    title: str
+    points: int
+    type: ChallengeType
+
+
+class StudentScenarioProgress(BaseModel):
+    student_id: uuid.UUID
+    username: str
+    full_name: str
+    due_at: datetime | None = None
+    sandbox_id: uuid.UUID | None = None
+    sandbox_status: SandboxStatus | None = None
+    score: int
+    solved_keys: list[str]
+    solved_count: int
+    last_award_at: datetime | None = None
+
+
+class ScenarioProgressOut(BaseModel):
+    scenario_id: uuid.UUID
+    title: str
+    total_points: int
+    challenges: list[ScenarioProgressChallenge]
+    students: list[StudentScenarioProgress]

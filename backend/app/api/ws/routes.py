@@ -122,11 +122,20 @@ async def _watch_account(user: User) -> None:
         try:
             async with asyncio.timeout(3), AsyncSessionLocal() as db:
                 account = (
-                    await db.execute(select(User.role, User.is_active).where(User.id == user.id))
+                    await db.execute(
+                        select(User.role, User.is_active, User.token_version).where(
+                            User.id == user.id
+                        )
+                    )
                 ).one_or_none()
         except (SQLAlchemyError, TimeoutError) as exc:
             raise WebSocketException(code=WS_INTERNAL_ERROR) from exc
-        if account is None or not account.is_active or account.role != user.role:
+        if (
+            account is None
+            or not account.is_active
+            or account.role != user.role
+            or account.token_version != user.token_version
+        ):
             raise WebSocketException(code=WS_UNAUTHORIZED)
 
 

@@ -15,7 +15,7 @@
 | Phân trang | `?limit=&offset=` → `{items, total, limit, offset}` |
 | Tác vụ dài | trả **202** + `{job_id}` hoặc resource ở trạng thái trung gian; tiến độ qua WS |
 | Lỗi | `{"detail": "..."}` hoặc `{"detail": [...]}`; 401 chưa đăng nhập, 403 sai role, 404, 409 xung đột trạng thái/trùng, 422 validate, 429 quota/rate-limit, **501 = endpoint còn TODO** |
-| Phiên bản OpenAPI | FastAPI sinh **3.1.0**. Bản [3.0.3 dùng cho hồ sơ nộp](api/openapi-3.0.yaml) đã qua validator và có cùng 40 đường dẫn REST. |
+| Phiên bản OpenAPI | FastAPI sinh **3.1.0**. Bản [3.0.3 dùng cho hồ sơ nộp](api/openapi-3.0.yaml) đã qua validator và luôn đồng bộ qua `make openapi`. |
 
 ## 2. RBAC
 
@@ -38,37 +38,46 @@ Trạng thái: ✅ đã hiện thực trong skeleton · 🔧 TODO (trả 501) �
 | POST | `/auth/logout` | cookie | thu hồi refresh token trong cookie và xóa cookie; luôn 204 | ✅ |
 | GET | `/auth/me` | any | user hiện tại | ✅ |
 | POST | `/auth/ws-ticket` | any | vé mở WS (Redis `SET NX EX`, dùng 1 lần bằng `GETDEL`) | ✅ |
+| POST | `/auth/change-password` | any | đổi mật khẩu tài khoản hiện tại, tăng `token_version` và xoay phiên mới | ✅ |
 | GET/POST | `/users` | admin | list (lọc role, q) / tạo | ✅ |
 | GET/PATCH/DELETE | `/users/{id}` | admin (GET: chính mình) | chi tiết / sửa / vô hiệu hóa | ✅ |
-| POST | `/scenarios/validate` | staff | validate YAML → lỗi chi tiết | ✅ |
-| POST | `/scenarios/preview` | staff | YAML → graph (chưa lưu) | ✅ |
+| POST | `/scenarios/validate` | staff | validate YAML (tối đa 5 MiB) → lỗi chi tiết | ✅ |
+| POST | `/scenarios/preview` | staff | YAML → graph (chưa lưu, tối đa 5 MiB) | ✅ |
 | GET/POST | `/scenarios` | any / staff | list theo quyền / tạo từ YAML | ✅ LAB |
 | POST | `/scenarios/import` | staff | upload `.yaml`/`.zip` | ✅ LAB |
 | GET/PATCH/DELETE | `/scenarios/{id}` | any / staff | Staff dùng ETag khi sửa/xóa | ✅ LAB |
+| POST | `/scenarios/{id}/draft-copy` | staff | nhân bản scenario làm bản nháp mới | ✅ LAB |
 | GET | `/scenarios/{id}/graph` | any | graph tĩnh | ✅ LAB |
+| GET | `/scenarios/{id}/progress` | staff | ma trận tiến độ làm bài và điểm theo sinh viên | ✅ LAB |
+| GET | `/learning/progress` | any | thống kê tổng hợp giải bài & streak của user | ✅ LAB |
+| GET | `/learning/path` | any | lộ trình bài học gom theo chủ đề và thứ tự | ✅ LAB |
+| GET | `/learning/labs/{scenario_id}` | any | điểm vào lab học tập (`start` / `resume` / `cleanup` / `waiting`) | ✅ LAB |
+| GET | `/challenges` | any | danh mục challenge có tìm kiếm/lọc/phân trang | ✅ LAB |
 | GET/POST | `/assignments` | any / staff | | ✅ LAB |
 | GET | `/assignments/students` | staff | Roster sinh viên đang hoạt động (có tìm kiếm, phân trang) | ✅ LAB |
 | DELETE | `/assignments/{id}` | staff | | ✅ LAB |
 | GET/POST | `/sandboxes` | any | list / tạo (202) | ✅ LAB |
 | GET/DELETE | `/sandboxes/{id}` | owner, staff | chi tiết / destroy (202) | ✅ LAB |
-| GET | `/sandboxes/{id}/topology` | owner, staff | graph + trạng thái node | ✅ LAB |
+| GET | `/sandboxes/{id}/operations/{job_id}` | owner, staff | trạng thái job lifecycle của sandbox | ✅ LAB |
+| GET | `/sandboxes/{id}/topology` | owner, staff | graph + trạng thái node + `scenario_title` + `expires_at` | ✅ LAB |
 | GET | `/sandboxes/{id}/vpn-config` | owner | file WireGuard `.conf` với `Cache-Control: no-store`, 403 sai quyền hoặc 409 chưa sẵn sàng | ✅ LAB |
 | POST | `/sandboxes/{id}/actions/{start\|stop\|reset}` | owner, staff | 202 | ✅ LAB |
 | POST | `/sandboxes/{id}/nodes/{node}/actions/{start\|stop\|restart}` | owner, staff | 202 | ✅ LAB |
-| GET | `/sandboxes/{id}/attacks` | staff | catalog | 🔧 SEC |
-| POST | `/sandboxes/{id}/attacks/{key}/run` | staff | 202 AttackRun | 🔧 SEC |
-| POST | `/sandboxes/{id}/campaign/run` | staff | 202 `job_id`; chạy toàn bộ attack của topology theo thứ tự YAML (D15) | 🔧 SEC |
-| GET | `/sandboxes/{id}/attack-runs` | staff | lịch sử | 🔧 SEC |
-| POST | `/sandboxes/{id}/traffic/{profile}/{start\|stop}` | staff | | 🔧 SEC |
-| GET | `/sandboxes/{id}/alerts` | owner, staff | alert Suricata | 🔧 SEC |
-| GET | `/sandboxes/{id}/challenges` | owner, staff | trạng thái challenge | 🔧 SEC |
-| POST | `/sandboxes/{id}/submissions` | owner | nộp flag | 🔧 SEC |
-| POST | `/sandboxes/{id}/checks/run` | owner, staff | chạy check ngay | 🔧 SEC |
-| POST | `/sandboxes/{id}/grade` | staff | chấm tay | 🔧 SEC |
-| GET | `/scoreboard?scenario_id=` | any | leaderboard | 🔧 SEC |
+| GET | `/sandboxes/{id}/attacks` | staff | catalog | ✅ SEC |
+| POST | `/sandboxes/{id}/attacks/{key}/run` | staff | 202 AttackRun | ✅ SEC |
+| POST | `/sandboxes/{id}/campaign/run` | staff | 202 `job_id`; chạy toàn bộ attack của topology theo thứ tự YAML (D15) | ✅ SEC |
+| GET | `/sandboxes/{id}/attack-runs` | staff | lịch sử | ✅ SEC |
+| POST | `/sandboxes/{id}/traffic/{profile}/{start\|stop}` | staff | điều khiển luồng traffic nền | ✅ SEC |
+| GET | `/sandboxes/{id}/alerts` | owner, staff | alert Suricata | ✅ SEC |
+| GET | `/sandboxes/{id}/challenges` | owner, staff | trạng thái challenge | ✅ SEC |
+| POST | `/sandboxes/{id}/submissions` | owner | nộp flag | ✅ SEC |
+| POST | `/sandboxes/{id}/checks/run` | owner, staff | chạy check ngay | ✅ SEC |
+| POST | `/sandboxes/{id}/grade` | staff | chấm tay | ✅ SEC |
+| GET | `/scoreboard?scenario_id=` | any | leaderboard | ✅ SEC |
 | GET | `/admin/system` | admin | CPU/load của host (`/proc`) + RAM riêng của Cyber Range (`app_mem_platform_mb`/`app_mem_sandboxes_mb`: tổng Docker stats của container compose + node sandbox, không tính process khác trên host) + số sandbox active + container/bridge/veth (snapshot worker mỗi 10 s, Redis `system:snapshot`) | ✅ |
 | POST | `/admin/cleanup` | admin | 202 + `job_id`: Celery `cleanup_orphans` (container/veth/bridge/rule); body `{"prune_storage": true}` dọn thêm image `<none>` + build cache | ✅ |
 | GET | `/admin/audit?limit=` | admin | audit log, mới nhất trước (`limit` 1–500) | ✅ |
+| GET | `/admin/audit/page` | admin | audit log phân trang, lọc theo `action_prefix`, `target_type`, `q` | ✅ |
 
 ### 3.1 Điều kiện cập nhật scenario
 

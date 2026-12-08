@@ -16,6 +16,7 @@ from app.core.security import hash_password_async
 from app.models import User, UserRole
 from app.schemas.common import Page
 from app.schemas.user import UserCreate, UserOut, UserUpdate
+from app.services import audit
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -67,13 +68,14 @@ async def list_users(
     status_code=status.HTTP_201_CREATED,
     responses={409: {"description": "Username hoặc email đã tồn tại"}},
 )
-async def create_user(body: UserCreate, db: DbSession, _: AdminUser) -> User:
+async def create_user(body: UserCreate, db: DbSession, admin: AdminUser) -> User:
     exists = await db.scalar(
         select(User.id).where(or_(User.username == body.username, User.email == body.email))
     )
     if exists:
         raise HTTPException(status.HTTP_409_CONFLICT, "Username hoặc email đã tồn tại")
     user = User(
+        id=uuid.uuid4(),
         username=body.username,
         email=body.email,
         full_name=body.full_name,
@@ -81,6 +83,14 @@ async def create_user(body: UserCreate, db: DbSession, _: AdminUser) -> User:
         role=body.role,
     )
     db.add(user)
+    audit.record(
+        db,
+        action="user.create",
+        user_id=admin.id,
+        target_type="user",
+        target_id=str(user.id),
+        detail={"username": user.username, "role": user.role.value},
+    )
     await _commit_user(db)
     await db.refresh(user)
     return user
@@ -107,16 +117,36 @@ async def get_user(user_id: uuid.UUID, db: DbSession, current: CurrentUser) -> U
 async def update_user(
     user_id: uuid.UUID, body: UserUpdate, db: DbSession, admin: AdminUser
 ) -> User:
-    user = await db.get(User, user_id)
+    data = body.model_dump(exclude_unset=True, exclude_none=True)
+    new_hash = await hash_password_async(data.pop("password")) if "password" in data else None
+    user = await db.get(User, user_id, with_for_update=True)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy user")
     if user.id == admin.id and (body.is_active is False or body.role not in (None, UserRole.ADMIN)):
         raise HTTPException(400, "Không thể tự đổi vai trò hoặc vô hiệu hóa chính mình")
-    data = body.model_dump(exclude_unset=True, exclude_none=True)
-    if "password" in data:
-        user.password_hash = await hash_password_async(data.pop("password"))
+    changed_fields: list[str] = []
+    invalidate_sessions = False
+    if new_hash is not None:
+        user.password_hash = new_hash
+        changed_fields.append("password")
+        invalidate_sessions = True
     for k, v in data.items():
+        if getattr(user, k) != v:
+            changed_fields.append(k)
+            if (k == "role") or (k == "is_active" and v is False):
+                invalidate_sessions = True
         setattr(user, k, v)
+    if invalidate_sessions:
+        user.token_version += 1
+    if changed_fields:
+        audit.record(
+            db,
+            action="user.update",
+            user_id=admin.id,
+            target_type="user",
+            target_id=str(user.id),
+            detail={"username": user.username, "fields": sorted(changed_fields)},
+        )
     await _commit_user(db)
     await db.refresh(user)
     return user
@@ -127,8 +157,17 @@ async def deactivate_user(user_id: uuid.UUID, db: DbSession, admin: AdminUser) -
     """Soft delete (is_active=False) để giữ lịch sử điểm/audit."""
     if admin.id == user_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Không thể tự vô hiệu hóa chính mình")
-    user = await db.get(User, user_id)
+    user = await db.get(User, user_id, with_for_update=True)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy user")
     user.is_active = False
+    user.token_version += 1
+    audit.record(
+        db,
+        action="user.deactivate",
+        user_id=admin.id,
+        target_type="user",
+        target_id=str(user.id),
+        detail={"username": user.username},
+    )
     await db.commit()

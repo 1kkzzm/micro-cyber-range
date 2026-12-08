@@ -9,7 +9,7 @@ from app.api.deps import CurrentUser, DbSession, StaffUser
 from app.models import Assignment, User, UserRole
 from app.schemas.common import Page
 from app.schemas.scenario import AssignmentCreate, AssignmentOut, AssignmentStudent
-from app.services import scenario_service
+from app.services import audit, scenario_service
 
 router = APIRouter(prefix="/assignments", tags=["assignments"])
 
@@ -39,6 +39,7 @@ async def assign(body: AssignmentCreate, db: DbSession, user: StaffUser):
         ).all()
     }
     rows = []
+    created_ids: list[str] = []
     for student_id in student_ids:
         row = existing.get(student_id)
         if row is None:
@@ -49,7 +50,17 @@ async def assign(body: AssignmentCreate, db: DbSession, user: StaffUser):
                 due_at=body.due_at,
             )
             db.add(row)
+            created_ids.append(str(student_id))
         rows.append(row)
+    if created_ids:
+        audit.record(
+            db,
+            action="assignment.create",
+            user_id=user.id,
+            target_type="scenario",
+            target_id=str(body.scenario_id),
+            detail={"student_count": len(created_ids)},
+        )
     await db.commit()
     return rows
 
@@ -89,6 +100,16 @@ async def unassign(assignment_id: uuid.UUID, db: DbSession, user: StaffUser):
     row = await db.get(Assignment, assignment_id, populate_existing=True)
     if row is None:
         raise HTTPException(404, "Không tìm thấy assignment")
+    scenario_id = row.scenario_id
+    student_id = row.student_id
     await db.delete(row)
+    audit.record(
+        db,
+        action="assignment.delete",
+        user_id=user.id,
+        target_type="scenario",
+        target_id=str(scenario_id),
+        detail={"student_id": str(student_id)},
+    )
     await db.commit()
     return Response(status_code=204)

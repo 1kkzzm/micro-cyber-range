@@ -25,6 +25,7 @@ from app.schemas.sandbox import TopologyGraph
 from app.schemas.scenario import (
     ScenarioCreate,
     ScenarioOut,
+    ScenarioProgressOut,
     ScenarioPublic,
     ScenarioSummary,
     ScenarioUpdate,
@@ -67,9 +68,9 @@ def _created(response: Response, request: Request, scenario):
 )
 async def validate_topology(
     _: StaffUser,
-    topology_yaml: str = Body(..., media_type="text/plain"),
+    topology_yaml: str = Body(..., media_type="text/plain", max_length=scenario_bundle.MAX_UPLOAD),
 ) -> ValidationResult:
-    return scenario_service.validate_yaml(topology_yaml)
+    return await run_in_threadpool(scenario_service.validate_yaml, topology_yaml)
 
 
 @router.post(
@@ -80,10 +81,10 @@ async def validate_topology(
 )
 async def preview_topology(
     _: StaffUser,
-    topology_yaml: str = Body(..., media_type="text/plain"),
+    topology_yaml: str = Body(..., media_type="text/plain", max_length=scenario_bundle.MAX_UPLOAD),
 ) -> TopologyGraph:
     try:
-        topo = parse_topology(topology_yaml)
+        topo = await run_in_threadpool(parse_topology, topology_yaml)
     except TopologyValidationError as exc:
         raise HTTPException(422, detail=exc.errors) from exc
     return graph_service.topology_to_graph(topo)
@@ -160,6 +161,15 @@ async def scenario_graph(scenario_id: uuid.UUID, db: DbSession, user: CurrentUse
         parse_topology(scenario.topology_yaml),
         hide_restricted=user.role == UserRole.STUDENT,
     )
+
+
+@router.get(
+    "/{scenario_id}/progress",
+    response_model=ScenarioProgressOut,
+    summary="Tiến độ làm bài của sinh viên trong scenario (Staff)",
+)
+async def scenario_progress(scenario_id: uuid.UUID, db: DbSession, user: StaffUser):
+    return await scenario_service.scenario_progress(db, scenario_id, user)
 
 
 @router.patch(

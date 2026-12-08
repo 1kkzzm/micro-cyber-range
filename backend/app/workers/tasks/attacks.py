@@ -33,6 +33,7 @@ from app.db.base import utcnow
 from app.db.session import sync_session
 from app.models import AttackRun, JobStatus, Sandbox, SandboxStatus, Scenario
 from app.services import event_bus
+from app.services.routing_policy import ATTACK_ARG_VALUE_RE, ATTACK_DESTINATION_KEYS
 from app.services.traffic_service import control_traffic
 from app.workers.celery_app import celery_app
 from orchestrator.naming import LABEL_MANAGED, LABEL_SANDBOX
@@ -60,9 +61,23 @@ def resolve_attack_args(defaults: dict, overrides: dict) -> dict:
     """Keep network destination and command shape tied to the imported scenario."""
     if set(overrides) - set(defaults):
         raise ValueError("Tham số không thuộc attack đã khai báo")
-    for key in ("target", "url"):
+    for key in ATTACK_DESTINATION_KEYS:
         if key in overrides and overrides[key] != defaults.get(key):
             raise ValueError("Không được thay đổi đích của attack")
+    for key, value in overrides.items():
+        if isinstance(value, bool) or not isinstance(value, str | int):
+            raise ValueError(f"Giá trị tham số '{key}' không hợp lệ")
+        default_val = defaults.get(key)
+        if (
+            isinstance(default_val, int)
+            and not isinstance(default_val, bool)
+            and not isinstance(value, int)
+        ):
+            raise ValueError(f"Tham số '{key}' phải là số nguyên")
+        if isinstance(value, int) and not 0 <= value <= 86_400:
+            raise ValueError(f"Giá trị tham số '{key}' vượt giới hạn cho phép")
+        if ATTACK_ARG_VALUE_RE.fullmatch(str(value)) is None:
+            raise ValueError(f"Giá trị tham số '{key}' chứa ký tự không hợp lệ")
     return {**defaults, **overrides}
 
 

@@ -191,10 +191,12 @@ async def sandbox_topology(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUs
             if node.console in DESKTOP_PORTS:
                 node.accessible = False
     graph.sandbox_id = sandbox.id
+    graph.scenario_title = scenario.title
     graph.sandbox_status = sandbox.status
     graph.lifecycle_revision = sandbox.lifecycle_revision
     graph.runtime_generation = sandbox.runtime_generation
     graph.provision_seconds = sandbox.provision_seconds
+    graph.expires_at = sandbox.expires_at
     graph.layout_key = f"{scenario.id}:{sandbox.scenario_version}"
     return graph
 
