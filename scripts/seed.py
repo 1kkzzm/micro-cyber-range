@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import secrets
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.security import hash_password
+from app.db.base import utcnow
 from app.db.session import AsyncSessionLocal
 from app.models import Assignment, Scenario, User, UserRole
-from app.services.scenario_service import create_scenario
+from app.services.scenario_service import challenges_from_topology, create_scenario
+from orchestrator.topology import parse_topology
+
+REFRESH = os.environ.get("CR_SEED_REFRESH") == "1"
 
 STATIC_FIXTURE = ("example-3-node-ping", "examples/3-node-ping.yaml")
 LINUX_FIXTURE = ("ospf-routing-monitor", "scenario-02-routing-monitor/topology.yaml")
@@ -43,6 +49,41 @@ LEARNING_TOPICS = {
     "managed-desktop-protocols": ("Platform", 100),
     "example-vm-node": ("Platform", 110),
 }
+
+
+def _refresh_scenario(scenario: Scenario, topology_yaml: str, topic: str, order: int) -> None:
+    """CR_SEED_REFRESH=1: update an existing demo scenario in place.
+
+    Used when the demo fixtures gained challenge metadata or a defense block;
+    awards stay attached because challenge rows are matched by key.
+    """
+    topo = parse_topology(topology_yaml)
+    scenario.topology_yaml = topology_yaml
+    scenario.title = topo.metadata.title
+    scenario.description = topo.metadata.description
+    scenario.difficulty = topo.metadata.difficulty
+    scenario.learning_topic = topic
+    scenario.learning_order = order
+    scenario.version += 1
+    existing = {challenge.key: challenge for challenge in scenario.challenges}
+    for incoming in challenges_from_topology(topo):
+        keep = existing.get(incoming.key)
+        if keep is None:
+            incoming.first_published_at = utcnow() if scenario.is_published else None
+            scenario.challenges.append(incoming)
+            continue
+        for attr in (
+            "title",
+            "description",
+            "points",
+            "type",
+            "spec",
+            "order",
+            "category",
+            "difficulty",
+            "rating",
+        ):
+            setattr(keep, attr, getattr(incoming, attr))
 
 
 async def seed() -> None:
@@ -94,7 +135,11 @@ async def seed() -> None:
             source = settings.topologies_dir / relative_path
             topology_yaml = source.read_text(encoding="utf-8")
             topic, order = LEARNING_TOPICS.get(slug, ("General", 0))
-            scenario = await db.scalar(select(Scenario).where(Scenario.slug == slug))
+            scenario = await db.scalar(
+                select(Scenario)
+                .options(selectinload(Scenario.challenges))
+                .where(Scenario.slug == slug)
+            )
             if scenario is None:
                 scenario = await create_scenario(
                     db,
@@ -108,7 +153,9 @@ async def seed() -> None:
                     learning_order=order,
                 )
             elif scenario.topology_yaml != topology_yaml or scenario.author_id != teacher.id:
-                raise RuntimeError(f"Existing scenario {slug} does not match the demo fixture")
+                if not REFRESH:
+                    raise RuntimeError(f"Existing scenario {slug} does not match the demo fixture")
+                _refresh_scenario(scenario, topology_yaml, topic, order)
             else:
                 scenario.learning_topic = topic
                 scenario.learning_order = order
