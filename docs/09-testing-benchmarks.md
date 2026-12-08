@@ -479,3 +479,18 @@ Backend đạt **252 pass, 1 skip, 88,36% coverage**.
 - Trên VPS ARM64 bản `2b66d83`, API dựng lab trong **0,40 giây**. Edge mở serial console của guest
   x86_64 sau **35,9 giây** với TCG, ping **2/2** gói mỗi chiều và đọc lại file đã ghi trước Restart.
   Teardown dọn container, bridge và veth. Đã bật VM trên cấu hình VPS và giao bài cho bốn student demo.
+
+### 5.16 Cô lập hai sandbox QEMU trùng subnet trên VPS
+
+Hai tài khoản student chạy cùng bài `example-vm-node`, cùng địa chỉ `10.0.1.10` và `10.0.2.20`.
+Mỗi host gửi năm ICMP echo đến guest của mình qua router, dùng ID ICMP khác nhau để phân biệt.
+Đã bắt gói trên cả bốn cổng veth của mỗi sandbox trong cửa sổ 7 giây.
+
+| Sandbox | Cổng veth | Khung ICMP nội bộ | Lượt quan sát ARP broadcast nội bộ | ICMP từ lab khác | ARP từ lab khác |
+|---|---:|---:|---:|---:|---:|
+| A | 4 | 40 | 2 | 0 | 0 |
+| B | 4 | 40 | 2 | 0 | 0 |
+
+Mỗi cổng đều bắt đủ năm echo request và năm echo reply của lab mình. Cả hai student truy cập
+chéo qua REST nhận **403** và mở serial WebSocket chéo nhận **4403**. Sau khi hủy A, B vẫn ping được
+guest. Đã kiểm các container, bridge và veth của cả hai lab được dọn và xóa hai tài khoản thử.
