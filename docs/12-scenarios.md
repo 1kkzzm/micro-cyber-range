@@ -98,6 +98,14 @@ Sinh viên mở `analyst` để đối chiếu log giả lập về lạm dụng
 ra ngoài, thay đổi file, cấp quyền và khôi phục dịch vụ. Để demo ngắn, chọn **Confirm a WAF Verdict**
 hoặc **Account Abuse Triage**, trình bày bằng chứng rồi nộp flag để xem điểm cập nhật.
 
+## Scenario 8 — Khôi phục truy cập quản trị VM
+
+[Topology](../topologies/scenario-08-vm-route-recovery/topology.yaml) có hai bài chấm tự động, tổng
+200 điểm. Guest CirrOS thiếu đường về subnet quản trị. Student mở serial console của `vm1` để thêm
+route cho riêng `10.250.21.0/24` qua gateway `10.250.23.1`. Điểm phân vùng chỉ được ghi khi `ops`
+ping được guest và guest vẫn không trả lời ping của `tenant-client`. Bài demo được giao khi bật
+`CR_VM_ENABLED=1` trên Linux bridge và chạy seed.
+
 ## Ý tưởng scenario bổ sung (điểm cộng)
 - **BGP hijack** giữa 2 AS (FRR bgpd) — phát hiện & lọc prefix.
 - **DNS tunneling** — traffic generator + rule Suricata DNS.

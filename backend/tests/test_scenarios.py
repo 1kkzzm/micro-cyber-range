@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from httpx import AsyncClient
 
 from app.core.config import settings
@@ -53,10 +54,17 @@ async def test_student_cannot_validate(client: AsyncClient, student_headers):
     assert r.status_code == 403
 
 
+@pytest.mark.parametrize(
+    ("source", "slug"),
+    [
+        ("examples/vm-node.yaml", "example-vm-node"),
+        ("scenario-08-vm-route-recovery/topology.yaml", "vm-route-recovery"),
+    ],
+)
 async def test_publish_vm_requires_enabled_linux_bridge_and_guest_console(
-    client: AsyncClient, instructor_headers, monkeypatch
+    client: AsyncClient, instructor_headers, monkeypatch, source, slug
 ):
-    vm_yaml = (ROOT / "topologies/examples/vm-node.yaml").read_text(encoding="utf-8")
+    vm_yaml = (ROOT / "topologies" / source).read_text(encoding="utf-8")
     body = {"topology_yaml": vm_yaml, "is_published": True}
     monkeypatch.setattr(settings, "vm_enabled", False)
     monkeypatch.setattr(settings, "network_driver", "linux-bridge")
@@ -75,4 +83,4 @@ async def test_publish_vm_requires_enabled_linux_bridge_and_guest_console(
 
     response = await client.post(path, json=body, headers=instructor_headers)
     assert response.status_code == 201
-    assert response.json()["slug"] == "example-vm-node"
+    assert response.json()["slug"] == slug

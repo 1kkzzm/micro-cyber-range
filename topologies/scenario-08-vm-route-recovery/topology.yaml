@@ -1,0 +1,71 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: vm-route-recovery
+  title: Recover VM Management Access
+  description: Restore the guest's return route to the management subnet while keeping the tenant subnet unreachable.
+  difficulty: medium
+  estimatedMinutes: 15
+  tags: [vm, routing, segmentation]
+
+defaults:
+  resources: {cpus: 0.25, memory: 64m, pids: 128}
+
+networks:
+  - {name: management, subnet: 10.250.21.0/24}
+  - {name: tenant, subnet: 10.250.22.0/24}
+  - {name: guest, subnet: 10.250.23.0/24}
+
+nodes:
+  - name: ops
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: management, ip: 10.250.21.10/24}]
+    routes: [{dst: default, via: 10.250.21.1}]
+    console: {type: none}
+    student_access: false
+  - name: tenant-client
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: tenant, ip: 10.250.22.10/24}]
+    routes: [{dst: default, via: 10.250.22.1}]
+    console: {type: none}
+    student_access: false
+  - name: gateway
+    kind: router
+    image: cyberrange/router:latest
+    resources: {cpus: 0.25, memory: 128m, pids: 256}
+    interfaces:
+      - {name: eth1, network: management, ip: 10.250.21.1/24}
+      - {name: eth2, network: tenant, ip: 10.250.22.1/24}
+      - {name: eth3, network: guest, ip: 10.250.23.1/24}
+    console: {type: none}
+    student_access: false
+  - name: vm1
+    kind: vm
+    image: cyberrange/vm:latest
+    resources: {cpus: 1, memory: 64m, pids: 256}
+    vm: {memory: 128m, vcpus: 1}
+    interfaces: [{name: eth1, network: guest, ip: 10.250.23.20/24}]
+    console: {type: shell, shell: vm-console}
+
+challenges:
+  - key: restore-management
+    title: Restore management reachability
+    description: Configure the guest so ops (10.250.21.10) receives replies from vm1 (10.250.23.20).
+    points: 100
+    type: check
+    hints:
+      - Open Shell on vm1 and sign in as cirros with the demo password gocubsgo.
+      - Inspect the guest routing table and use the next hop 10.250.23.1.
+    check: {kind: ping, from: ops, target: 10.250.23.20}
+  - key: tenant-isolated
+    title: Preserve tenant separation
+    description: Keep the VM reachable from the management subnet while blocking ping replies to the tenant client.
+    points: 100
+    type: check
+    hints:
+      - Add a return route for the management subnet only. A default route also permits tenant replies.
+    check: {kind: ping_blocked, from: tenant-client, target: 10.250.23.20}
+    hidden_checks:
+      - {kind: ping, from: ops, target: 10.250.23.20}

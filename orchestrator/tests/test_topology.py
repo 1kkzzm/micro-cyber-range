@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = [
     ROOT / "topologies/examples/3-node-ping.yaml",
     ROOT / "topologies/examples/vm-node.yaml",
+    ROOT / "topologies/scenario-08-vm-route-recovery/topology.yaml",
     ROOT / "topologies/examples/ospf-routing/topology.yaml",
     ROOT / "topologies/scenario-02-routing-monitor/topology.yaml",
     ROOT / "topologies/scenario-01-waf-sqli/topology.yaml",
