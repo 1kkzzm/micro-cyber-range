@@ -248,6 +248,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserOut'
+        '409':
+          description: Username hoặc email đã tồn tại
         '422':
           description: Validation Error
           content:
@@ -311,6 +313,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserOut'
+        '400':
+          description: Không thể tự đổi vai trò hoặc vô hiệu hóa chính mình
+        '409':
+          description: Email đã tồn tại
         '422':
           description: Validation Error
           content:
@@ -3067,6 +3073,7 @@ components:
           title: Email
         full_name:
           type: string
+          maxLength: 120
           title: Full Name
           default: ''
         password:
@@ -3135,6 +3142,7 @@ components:
         full_name:
           anyOf:
           - type: string
+            maxLength: 120
           - type: 'null'
           title: Full Name
         password:

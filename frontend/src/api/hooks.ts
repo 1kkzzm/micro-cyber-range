@@ -46,8 +46,11 @@ export const useAlerts = (id: string) =>
 export const useMe = (enabled = true) =>
   useQuery({ queryKey: qk.me, queryFn: () => api<User>("/auth/me"), enabled });
 
-export const useUsers = () =>
-  useQuery({ queryKey: qk.users, queryFn: () => api<Page<User>>("/users?limit=200") });
+export const useUsers = (q: string, offset: number) =>
+  useQuery({
+    queryKey: [...qk.users, q, offset],
+    queryFn: () => api<Page<User>>(`/users?${new URLSearchParams({ q, offset: String(offset) })}`),
+  });
 
 export const useScenarios = (live = false) =>
   useQuery({

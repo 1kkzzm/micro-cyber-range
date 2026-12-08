@@ -405,6 +405,9 @@
               }
             }
           },
+          "409": {
+            "description": "Username hoặc email đã tồn tại"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -508,6 +511,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Không thể tự đổi vai trò hoặc vô hiệu hóa chính mình"
+          },
+          "409": {
+            "description": "Email đã tồn tại"
           },
           "422": {
             "description": "Validation Error",
@@ -4772,6 +4781,7 @@
           },
           "full_name": {
             "type": "string",
+            "maxLength": 120,
             "title": "Full Name",
             "default": ""
           },
@@ -4864,7 +4874,8 @@
           "full_name": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 120
               },
               {
                 "type": "null"

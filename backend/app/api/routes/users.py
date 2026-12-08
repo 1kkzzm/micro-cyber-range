@@ -3,10 +3,13 @@ RBAC qua dependency, phân trang limit/offset, 404/409 rõ ràng)."""
 
 from __future__ import annotations
 
+import sqlite3
 import uuid
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.core.security import hash_password_async
@@ -15,6 +18,18 @@ from app.schemas.common import Page
 from app.schemas.user import UserCreate, UserOut, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+async def _commit_user(db: AsyncSession) -> None:
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if getattr(exc.orig, "sqlstate", None) == "23505" or (
+            getattr(exc.orig, "sqlite_errorcode", None) == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+        ):
+            raise HTTPException(409, "Username hoặc email đã tồn tại") from exc
+        raise
 
 
 @router.get("", response_model=Page[UserOut])
@@ -30,10 +45,11 @@ async def list_users(
     if role:
         stmt = stmt.where(User.role == role)
     if q:
-        like = f"%{q}%"
-        stmt = stmt.where(or_(User.username.ilike(like), User.email.ilike(like)))
+        stmt = stmt.where(
+            or_(User.username.icontains(q, autoescape=True), User.email.icontains(q, autoescape=True))
+        )
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
-    rows = await db.scalars(stmt.order_by(User.created_at).limit(limit).offset(offset))
+    rows = await db.scalars(stmt.order_by(User.created_at, User.id).limit(limit).offset(offset))
     return Page(
         items=[UserOut.model_validate(u) for u in rows],
         total=total or 0,
@@ -42,7 +58,10 @@ async def list_users(
     )
 
 
-@router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "", response_model=UserOut, status_code=status.HTTP_201_CREATED,
+    responses={409: {"description": "Username hoặc email đã tồn tại"}},
+)
 async def create_user(body: UserCreate, db: DbSession, _: AdminUser) -> User:
     exists = await db.scalar(
         select(User.id).where(or_(User.username == body.username, User.email == body.email))
@@ -57,7 +76,7 @@ async def create_user(body: UserCreate, db: DbSession, _: AdminUser) -> User:
         role=body.role,
     )
     db.add(user)
-    await db.commit()
+    await _commit_user(db)
     await db.refresh(user)
     return user
 
@@ -72,17 +91,25 @@ async def get_user(user_id: uuid.UUID, db: DbSession, current: CurrentUser) -> U
     return user
 
 
-@router.patch("/{user_id}", response_model=UserOut)
-async def update_user(user_id: uuid.UUID, body: UserUpdate, db: DbSession, _: AdminUser) -> User:
+@router.patch(
+    "/{user_id}", response_model=UserOut,
+    responses={
+        400: {"description": "Không thể tự đổi vai trò hoặc vô hiệu hóa chính mình"},
+        409: {"description": "Email đã tồn tại"},
+    },
+)
+async def update_user(user_id: uuid.UUID, body: UserUpdate, db: DbSession, admin: AdminUser) -> User:
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy user")
+    if user.id == admin.id and (body.is_active is False or body.role not in (None, UserRole.ADMIN)):
+        raise HTTPException(400, "Không thể tự đổi vai trò hoặc vô hiệu hóa chính mình")
     data = body.model_dump(exclude_unset=True, exclude_none=True)
     if "password" in data:
         user.password_hash = await hash_password_async(data.pop("password"))
     for k, v in data.items():
         setattr(user, k, v)
-    await db.commit()
+    await _commit_user(db)
     await db.refresh(user)
     return user
 
