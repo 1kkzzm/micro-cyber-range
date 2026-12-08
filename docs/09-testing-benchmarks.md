@@ -403,3 +403,18 @@ chỉ phục vụ truy vấn tên miền nội bộ của lab.
 - Hồi quy qua Edge trên VPS: admin giao bài cho student mới, instructor bật HTTP/ICMP, cảnh báo
   SID `9000011` xuất hiện trong phiên student. Student dùng shell cấu hình firewall, vẫn truy cập được
   HTTP và được chấm **100 điểm**. Sau khi instructor bấm Stop, cửa sổ bắt gói 4 giây không có lưu lượng thử.
+
+### 5.11 Phục hồi yêu cầu lưu lượng nền khi Redis gián đoạn
+
+- VM chạy bản `6fd4860`. Trong lúc Redis dừng, API nhận yêu cầu Start với HTTP 202 và giữ trạng thái
+  `queued` trong PostgreSQL. Stop cho cùng profile đang chờ trả HTTP 409. Start chuyển `succeeded`
+  sau **18,5 giây** tính từ lúc bắt đầu khôi phục Redis. Bắt gói xác nhận node phát ICMP.
+- Khi worker dừng, API gửi một Stop vào Redis. Restart Redis đưa độ dài queue về 0. Sau khi khởi động
+  lại worker, chính yêu cầu Stop đó chuyển `succeeded` trong **21,1 giây**. Cửa sổ bắt gói 4 giây
+  ghi nhận 0 gói ICMP giữa hai node thử.
+- Bài hồi quy xác nhận gửi trùng job đã hoàn tất chỉ gọi generator một lần, job mang mã phiên sandbox
+  cũ bị hủy sau Reset và lượt phục hồi chỉ chọn yêu cầu có `kind=traffic`. Backend đạt **252 pass,
+  1 skip, 88,32% coverage**.
+- Trên VPS bản `6fd4860`, instructor bật HTTP/ICMP qua Edge, student nhận cảnh báo SID `9000011`
+  và dùng shell hoàn thành bài firewall **100 điểm**. Cửa sổ 4 giây sau khi bấm Stop ghi nhận 0 gói
+  thử. Kiểm thử gián đoạn Redis thực hiện trên VM.
