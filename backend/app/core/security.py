@@ -16,7 +16,8 @@ from .config import settings
 
 TokenType = Literal["access", "refresh"]
 REFRESH_VERSION = 1
-_PASSWORD_WORK = CapacityLimiter(1)
+# Two concurrent jobs reserve 64 MiB of Argon2id work memory in the 256 MiB API container.
+_PASSWORD_WORK = CapacityLimiter(2)
 _ARGON2 = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
 
 
