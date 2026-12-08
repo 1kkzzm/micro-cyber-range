@@ -3,7 +3,7 @@
  * Hook nào gọi endpoint backend chưa làm sẽ nhận 501; UI hiển thị thông báo TODO.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { api, apiResponse } from "./client";
 import type {
   Assignment,
@@ -142,7 +142,7 @@ export function useCreateSandbox() {
 }
 
 function useLabAction<T>(
-  sandboxId: string, submit: (input: T) => Promise<SandboxOperationAccepted>,
+  sandboxId: string, submit: (input: T) => Promise<SandboxOperationAccepted>, revision?: number,
 ) {
   const qc = useQueryClient();
   const invalidate = useCallback(() => {
@@ -166,6 +166,13 @@ function useLabAction<T>(
     void qc.invalidateQueries({ queryKey: qk.topology(sandboxId) });
   }, [invalidate, operationStatus, jobId, qc, sandboxId]);
   const tracking = Boolean(jobId && (!operationStatus || ["queued", "running"].includes(operationStatus)));
+  const previousRevision = useRef(revision);
+  const { refetch: refetchOperation } = query;
+  useEffect(() => {
+    const changed = revision !== previousRevision.current;
+    previousRevision.current = revision;
+    if (changed && tracking) void refetchOperation();
+  }, [refetchOperation, revision, tracking]);
   return { ...mutation, tracking, operation: query.data, trackingError: query.error };
 }
 
@@ -177,9 +184,9 @@ export function useSandboxAction(id: string) {
   );
 }
 
-export const useNodeAction = (id: string) =>
+export const useNodeAction = (id: string, revision?: number) =>
   useLabAction(id, ({ node, action }: { node: string; action: "start" | "stop" | "restart" }) =>
-    api<SandboxOperationAccepted>(`/sandboxes/${id}/nodes/${encodeURIComponent(node)}/actions/${action}`, { method: "POST" }),
+    api<SandboxOperationAccepted>(`/sandboxes/${id}/nodes/${encodeURIComponent(node)}/actions/${action}`, { method: "POST" }), revision,
   );
 
 export function useSubmitChallenge(id: string) {

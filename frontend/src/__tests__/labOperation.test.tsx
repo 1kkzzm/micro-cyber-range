@@ -29,6 +29,29 @@ it("uses the operation monitor for a node result without a WebSocket event", asy
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.topology("sb-1") }));
 });
 
+it("refreshes a pending node result when the sandbox revision advances", async () => {
+  let status = "running";
+  const fetched = vi.fn((url: string) => Promise.resolve(
+    url.endsWith("/actions/restart")
+      ? Response.json({ job_id: "job-1", status: "queued" }, { status: 202 })
+      : Response.json({ status }),
+  ));
+  vi.stubGlobal("fetch", fetched);
+  const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={query}>{children}</QueryClientProvider>
+  );
+  const { result, rerender } = renderHook(({ revision }) => useNodeAction("sb-1", revision), {
+    initialProps: { revision: 1 }, wrapper,
+  });
+  act(() => result.current.mutate({ node: "router", action: "restart" }));
+  await waitFor(() => expect(result.current.operation?.status).toBe("running"));
+  status = "succeeded";
+  rerender({ revision: 2 });
+  await waitFor(() => expect(result.current.operation?.status).toBe("succeeded"));
+  expect(result.current.tracking).toBe(false);
+});
+
 it("passes the original scenario revision validator on a write", async () => {
   const fetched = vi.fn((_url: string, options: RequestInit) =>
     Promise.resolve(Response.json({ id: "test", version: 1 }, {

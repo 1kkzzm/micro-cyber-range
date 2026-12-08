@@ -235,6 +235,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         {selectedNode ? (
           <NodePanel
             sandboxId={sandboxId}
+            revision={sync.revision}
             node={{
               ...selectedNode,
               accessible: selectedNode.accessible && consoleAvailable,

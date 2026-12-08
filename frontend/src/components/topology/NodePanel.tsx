@@ -9,16 +9,18 @@ import { KIND_STYLE } from "./graphStyle";
 /** Interactive Node Control Panel (Step 5): Start / Stop / Restart / Shell. */
 export default function NodePanel({
   sandboxId,
+  revision,
   node,
   onOpenShell,
   onOpenDesktop,
 }: {
   sandboxId: string;
+  revision?: number;
   node: GraphNode;
   onOpenShell: (node: string) => void;
   onOpenDesktop: (node: string) => void;
 }) {
-  const action = useNodeAction(sandboxId);
+  const action = useNodeAction(sandboxId, revision);
   const status = node.status ?? "unknown";
   const canChange = node.accessible && !action.isPending && !action.tracking;
   const interfaces = node.interfaces ?? [];
