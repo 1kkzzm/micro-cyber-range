@@ -612,19 +612,24 @@ describe("WebTerminal & ws reconnect", () => {
       });
     }
 
-    const tabPanelOf = (nodeId: string) =>
-      screen.getByRole("button", { name: `Close terminal ${nodeId}` }).parentElement!.parentElement!
-        .parentElement!.children[
-        Array.from(
-          screen.getByRole("button", { name: `Close terminal ${nodeId}` }).parentElement!.parentElement!
-            .children,
-        ).indexOf(screen.getByRole("button", { name: `Close terminal ${nodeId}` }).parentElement!) + 1
-      ];
-
     // Đổi qua lại giữa các tab -> vẫn giữ 3 phiên mở (không đóng socket)
     fireEvent.click(screen.getByRole("button", { name: "r1" }));
     expect(FakeWebSocket.openCount()).toBe(4); // 1 events + 3 terminal
     expect(xtermInstances[0].focus).toHaveBeenCalled();
+
+    const hide = screen.getByRole("button", { name: "Hide consoles" });
+    const content = document.getElementById(hide.getAttribute("aria-controls")!);
+    expect(content).toBeInTheDocument();
+    fireEvent.click(hide);
+    expect(screen.getByRole("button", { name: "Show consoles" })).toHaveAttribute("aria-expanded", "false");
+    expect(content).not.toBeVisible();
+    expect(FakeWebSocket.openCount()).toBe(4);
+
+    fireEvent.click(screen.getByRole("button", { name: "r1" }));
+    expect(screen.getByRole("button", { name: "Hide consoles" })).toHaveAttribute("aria-expanded", "true");
+    expect(content).toBeVisible();
+    expect(termSockets()).toHaveLength(3);
+    expect(FakeWebSocket.openCount()).toBe(4);
 
     // Đóng tab đang active (r1) -> chuyển sang tab kế cận hợp lệ (h1), đóng hẳn socket r1
     const r1Sock = termSockets().find((s) => s.url.includes("/nodes/r1/terminal"))!;
@@ -632,12 +637,7 @@ describe("WebTerminal & ws reconnect", () => {
 
     expect(r1Sock.readyState).toBe(FakeWebSocket.CLOSED);
     expect(screen.queryByRole("button", { name: "Close terminal r1" })).not.toBeInTheDocument();
-    // h1 phải active (tab wrapper có data-active) và panel không hidden
-    expect(screen.getByRole("button", { name: "Close terminal h1" }).parentElement).toHaveAttribute(
-      "data-active",
-      "true",
-    );
-    expect(tabPanelOf("h1")).not.toHaveClass("hidden");
+    expect(screen.getByRole("button", { name: "h1" })).toHaveAttribute("aria-current", "true");
 
     // Qua nhiều giây không tự reconnect r1
     await advanceAndFlush(15_000);

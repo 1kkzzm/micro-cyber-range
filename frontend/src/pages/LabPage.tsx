@@ -68,6 +68,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
     tabs: [],
     active: null,
   });
+  const [consolesExpanded, setConsolesExpanded] = useState(true);
 
   const { state: sync, markRequested, reconcile, handleEvent } = useSandboxSync(sandboxId);
   const graph = sync.graph;
@@ -115,6 +116,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
       ? state.tabs.filter((tab) => tab.kind === "shell" || tab.desktopEpoch === (sync.desktopEpochs.get(tab.node) ?? 0))
       : [];
   const openConsole = (node: string, kind: ConsoleTab["kind"]) => {
+    setConsolesExpanded(true);
     setConsoleTabs((state) => {
       const tabs = availableTabs(state);
       if (!tabs.some((tab) => tab.node === node)) {
@@ -143,7 +145,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         {topo.isError && <ApiErrorBox error={topo.error} />}
         {graph && (
           <TopologyGraph graph={graph} statusOverrides={sync.statuses} onSelectNode={setSelected}
-            height={devices.length === 1 && graph.edges.length === 0 ? 160 : showConsoles ? 280 : 400}
+            height={devices.length === 1 && graph.edges.length === 0 ? 160 : showConsoles && consolesExpanded ? 280 : 400}
             viewportKey={sync.destroyed ? "destroyed" : sync.provision.phase}
             layoutKey={user?.id && graph.layout_key ? `${user.id}:${graph.layout_key}` : undefined} />
         )}
@@ -154,70 +156,81 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         )}
 
         {showConsoles && (
-          <section className="card card-flush flex h-[clamp(15rem,48dvh,28rem)] shrink-0 flex-col overflow-hidden"
+          <section className={clsx("card card-flush flex shrink-0 flex-col overflow-hidden",
+            consolesExpanded && "h-[clamp(15rem,48dvh,28rem)]")}
             aria-label="Lab consoles">
-            <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-2 pt-2">
-              {consoles.map(({ node, kind }) => (
-                <div
-                  key={node}
-                  data-active={active === node}
-                  className={clsx(
-                    "-mb-px inline-flex items-center gap-1 rounded-t-control border border-b-0 py-1 pl-3 pr-1.5 text-sm font-medium",
-                    active === node
-                      ? "border-line bg-surface text-fg"
-                      : "border-transparent text-muted hover:text-fg",
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setConsoleTabs((s) => ({ ...s, active: node }))}
-                    aria-current={active === node ? "true" : undefined}
-                    className="inline-flex cursor-pointer items-center gap-1.5 py-0.5 font-mono"
-                  >
-                    {kind === "desktop" ? (
-                      <Monitor size={13} aria-hidden="true" />
-                    ) : (
-                      <TerminalSquare size={13} aria-hidden="true" />
+            <div className="flex shrink-0 items-center gap-1 border-b border-line pr-2">
+              <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto px-2 pt-2">
+                {consoles.map(({ node, kind }) => (
+                  <div
+                    key={node}
+                    data-active={active === node}
+                    className={clsx(
+                      "-mb-px inline-flex items-center gap-1 rounded-t-control border border-b-0 py-1 pl-3 pr-1.5 text-sm font-medium",
+                      active === node
+                        ? "border-line bg-surface text-fg"
+                        : "border-transparent text-muted hover:text-fg",
                     )}
-                    {node}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Close ${kind === "desktop" ? "desktop" : "terminal"} ${node}`}
-                    onClick={() => setConsoleTabs((s) => removeConsole(s, node))}
-                    className="rounded p-1 text-subtle hover:bg-raised hover:text-fg"
                   >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
+                    <button
+                      type="button"
+                      onClick={() => openConsole(node, kind)}
+                      aria-current={active === node ? "true" : undefined}
+                      className="inline-flex cursor-pointer items-center gap-1.5 py-0.5 font-mono"
+                    >
+                      {kind === "desktop" ? (
+                        <Monitor size={13} aria-hidden="true" />
+                      ) : (
+                        <TerminalSquare size={13} aria-hidden="true" />
+                      )}
+                      {node}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Close ${kind === "desktop" ? "desktop" : "terminal"} ${node}`}
+                      title={`Close ${kind === "desktop" ? "desktop" : "terminal"} ${node}`}
+                      onClick={() => setConsoleTabs((s) => removeConsole(s, node))}
+                      className="rounded p-2 text-subtle hover:bg-raised hover:text-fg"
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button type="button" className="btn-ghost btn-sm shrink-0 whitespace-nowrap"
+                aria-expanded={consolesExpanded} aria-controls="lab-console-content"
+                onClick={() => setConsolesExpanded((expanded) => !expanded)}>
+                {consolesExpanded ? "Hide consoles" : "Show consoles"}
+              </button>
             </div>
-            {/* Giữ phiên khi chuyển tab. */}
-            {consoles.map(({ node, kind }) => {
-              const target = graph?.nodes.find((item) => item.id === node);
-              const canViewDesktop = target && isGuacamoleConsole(target.console) && target.accessible
-                && (sync.statuses[node] ?? target.status) === "running";
-              return (
-                <div key={node} className={node !== active ? "hidden" : clsx(
-                  "min-h-0 min-w-0 flex-1 px-3 pb-3",
-                  kind === "shell" ? "overflow-hidden" : "overflow-auto",
-                )}>
-                  {kind === "shell" ? (
-                    <WebTerminal
-                      sandboxId={sandboxId}
-                      node={node}
-                      active={node === active}
-                      nodeStatus={sync.statuses[node]}
-                      onAuthExpired={onAuthExpired}
-                    />
-                  ) : canViewDesktop ? (
-                    <RemoteDesktop sandboxId={sandboxId} node={node} onAuthExpired={onAuthExpired} />
-                  ) : (
-                    <p role="status" className="p-2 text-sm text-muted">Desktop unavailable</p>
-                  )}
-                </div>
-              );
-            })}
+            <div id="lab-console-content" hidden={!consolesExpanded}
+              className={clsx("min-h-0 flex-1 flex-col", consolesExpanded && "flex")}>
+              {consoles.map(({ node, kind }) => {
+                const target = graph?.nodes.find((item) => item.id === node);
+                const canViewDesktop = target && isGuacamoleConsole(target.console) && target.accessible
+                  && (sync.statuses[node] ?? target.status) === "running";
+                return (
+                  <div key={node} className={node !== active ? "hidden" : clsx(
+                    "min-h-0 min-w-0 flex-1 px-3 pb-3",
+                    kind === "shell" ? "overflow-hidden" : "overflow-auto",
+                  )}>
+                    {kind === "shell" ? (
+                      <WebTerminal
+                        sandboxId={sandboxId}
+                        node={node}
+                        active={consolesExpanded && node === active}
+                        nodeStatus={sync.statuses[node]}
+                        onAuthExpired={onAuthExpired}
+                      />
+                    ) : canViewDesktop ? (
+                      <RemoteDesktop sandboxId={sandboxId} node={node} onAuthExpired={onAuthExpired} />
+                    ) : (
+                      <p role="status" className="p-2 text-sm text-muted">Desktop unavailable</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </section>
         )}
       </div>
