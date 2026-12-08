@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 import uuid
 from contextlib import suppress
+from datetime import timedelta
 
 from celery import chain
 from kombu.exceptions import OperationalError
@@ -293,25 +294,58 @@ def stop_traffic(sandbox_id: str, profile_name: str) -> None:
     control_traffic(sandbox_id, profile_name, "stop")
 
 
-@celery_app.task
+@celery_app.task(ignore_result=True, soft_time_limit=25, time_limit=30)
 def apply_traffic_request(run_id: str) -> None:
     with sync_session() as db:
-        run = db.scalar(
-            select(AttackRun)
-            .where(AttackRun.id == uuid.UUID(run_id), AttackRun.kind == "traffic")
+        row = db.execute(
+            select(AttackRun, Sandbox)
+            .select_from(Sandbox)
+            .join(AttackRun)
+            .where(
+                AttackRun.id == uuid.UUID(run_id),
+                AttackRun.kind == "traffic",
+                AttackRun.status == JobStatus.QUEUED,
+            )
             .with_for_update()
-        )
-        if run is None or run.status != JobStatus.QUEUED:
+        ).one_or_none()
+        if row is None:
+            return
+        run, sandbox = row
+        if (
+            sandbox.status != SandboxStatus.RUNNING
+            or run.params.get("runtime_generation") != sandbox.runtime_generation
+        ):
+            _finish(run, JobStatus.CANCELLED, None, "Sandbox đã đổi trạng thái hoặc phiên chạy")
             return
         run.started_at = utcnow()
         try:
             control_traffic(str(run.sandbox_id), run.attack_key, run.params["action"])
         except Exception as exc:
-            run.status = JobStatus.FAILED
-            run.exit_code = 1
-            run.output = str(exc)[:1000]
+            _finish(run, JobStatus.FAILED, 1, str(exc)[:1000])
         else:
-            run.status = JobStatus.SUCCEEDED
-            run.exit_code = 0
-            run.output = f"{run.params['action']} {run.attack_key}"
-        run.finished_at = utcnow()
+            _finish(run, JobStatus.SUCCEEDED, 0, f"{run.params['action']} {run.attack_key}")
+
+
+@celery_app.task(ignore_result=True)
+def recover_traffic_requests() -> int:
+    with sync_session() as db:
+        queued = db.execute(
+            select(AttackRun.id, AttackRun.celery_task_id)
+            .where(
+                AttackRun.kind == "traffic",
+                AttackRun.status == JobStatus.QUEUED,
+                AttackRun.created_at <= utcnow() - timedelta(seconds=10),
+            )
+            .order_by(AttackRun.created_at, AttackRun.id)
+            .limit(32)
+            .with_for_update(skip_locked=True)
+        ).all()
+    sent = 0
+    for run_id, task_id in queued:
+        try:
+            apply_traffic_request.apply_async(args=[str(run_id)], task_id=task_id, retry=False)
+        except OperationalError:
+            logger.warning("Cannot redispatch traffic requests: broker unavailable")
+            break
+        sent += 1
+    return sent

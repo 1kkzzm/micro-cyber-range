@@ -61,6 +61,11 @@ celery_app.conf.update(
             "schedule": 10.0,
             "options": {"queue": "scoring", "expires": 9.0},
         },
+        "recover-traffic-requests": {
+            "task": "app.workers.tasks.attacks.recover_traffic_requests",
+            "schedule": 10.0,
+            "options": {"queue": "scoring", "expires": 9.0},
+        },
         "expire-sandboxes": {
             "task": "app.workers.tasks.maintenance.expire_sandboxes",
             "schedule": 60.0,
