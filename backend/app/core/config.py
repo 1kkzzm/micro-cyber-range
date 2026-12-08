@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     topologies_dir: Path = Path("/srv/topologies")
     readiness_requires_docker: bool = True
     network_driver: Literal["linux-bridge", "docker"] = "linux-bridge"
+    vm_enabled: bool = False
     # `name:` trong docker-compose.yml — trang System cộng RAM các container mang nhãn project này
     compose_project: str = "cyberrange"
     platform_docker_host: str = ""

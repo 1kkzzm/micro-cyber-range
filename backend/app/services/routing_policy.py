@@ -23,6 +23,7 @@ IMAGES = {
     NodeKind.IDS: "cyberrange/ids:latest",
     NodeKind.TRAFFIC: "cyberrange/traffic:latest",
     NodeKind.DESKTOP: "cyberrange/desktop:latest",
+    NodeKind.VM: "cyberrange/vm:latest",
     NodeKind.VPN: "cyberrange/vpn:latest",
 }
 
@@ -139,6 +140,7 @@ def supports_runtime(
     *,
     network_driver: str,
     desktop_enabled: bool = False,
+    vm_enabled: bool = False,
     vpn_endpoint: str | None = None,
 ) -> bool:
     if topo.attacks:
@@ -169,6 +171,15 @@ def supports_runtime(
             ):
                 return False
         elif node.console.type in DESKTOP_PORTS:
+            return False
+        if node.kind == NodeKind.VM and (
+            not vm_enabled
+            or network_driver != "linux-bridge"
+            or node.console.type != ConsoleType.SHELL
+            or node.console.shell != "vm-console"
+            or node.console.user is not None
+            or any(i.ip and ip_interface(i.ip).version != 4 for i in node.interfaces)
+        ):
             return False
         if node.kind == NodeKind.TRAFFIC and (
             node.student_access
@@ -233,5 +244,6 @@ def supports_configured_runtime(topo: Topology) -> bool:
         topo,
         network_driver=settings.network_driver,
         desktop_enabled=settings.desktop_enabled,
+        vm_enabled=settings.vm_enabled,
         vpn_endpoint=settings.vpn_public_host if settings.vpn_enabled else None,
     )

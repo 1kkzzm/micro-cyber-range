@@ -88,7 +88,13 @@ if docker info --format '{{.OperatingSystem}}' 2>/dev/null | grep -qi "docker de
 fi
 
 [[ -f /sys/fs/cgroup/cgroup.controllers ]] && c_ok "cgroup v2" || c_warn "Không phải cgroup v2 — giới hạn CPU/RAM có thể sai"
-[[ -e /dev/kvm ]] && c_ok "KVM khả dụng" || c_warn "Không thấy /dev/kvm — node VM (kind: vm) sẽ chạy TCG, chậm hơn (VMware: bật Virtualize VT-x)"
+if [[ $(uname -m) == x86_64 && -c /dev/kvm ]]; then
+  VM_KVM=1
+  c_ok "KVM khả dụng cho guest x86_64"
+else
+  VM_KVM=0
+  c_warn "Guest x86_64 sẽ chạy TCG trên host này"
+fi
 MEM_GB=$(awk '/MemTotal/ {printf "%.0f", $2/1024/1024}' /proc/meminfo)
 (( MEM_GB >= 8 )) && c_ok "RAM ${MEM_GB}GB" || c_warn "RAM ${MEM_GB}GB (< 8GB, khuyến nghị 16GB)"
 for t in curl openssl; do command -v "$t" >/dev/null || sudo apt-get install -y -qq "$t" >/dev/null; done
@@ -158,7 +164,14 @@ fi
 # Worker chạy trong container không đọc được danh sách profile AppArmor của host -> truyền qua .env
 env_set ORCH_APPARMOR_PROFILE "$APPARMOR"
 # Node VM (kind: vm) dùng /dev/kvm nếu host có; worker trong container không tự thấy -> ghi vào .env
-if [[ -e /dev/kvm ]]; then env_set ORCH_VM_KVM 1; else env_set ORCH_VM_KVM 0; fi
+env_set ORCH_VM_KVM "$VM_KVM"
+VM_ENABLED=${CR_VM_ENABLED:-$(sed -n 's/^CR_VM_ENABLED=//p' .env | tail -n 1)}
+case "${VM_ENABLED,,}" in
+  1|true|yes|on) VM_ENABLED=1 ;;
+  0|false|no|off|'') VM_ENABLED=0 ;;
+  *) c_err "CR_VM_ENABLED không hợp lệ. Dùng 0 hoặc 1." ;;
+esac
+env_set CR_VM_ENABLED "$VM_ENABLED"
 # Cách mirror traffic sang IDS theo kết quả thử kernel ở bước 2 (tc | hub)
 env_set ORCH_IDS_MIRROR "$IDS_MIRROR"
 ADMIN_PW=$(grep ^CR_BOOTSTRAP_ADMIN_PASSWORD= .env | cut -d= -f2-)
@@ -174,8 +187,12 @@ if (( BUILD )); then
   FAILED=()
   MANAGED_IMAGES=(router host server traffic ids)
   (( GUI )) && MANAGED_IMAGES+=(desktop)
+  (( VM_ENABLED )) && MANAGED_IMAGES+=(vm)
   NODE_IMAGES=("${MANAGED_IMAGES[@]}")
-  if (( ! MANAGED )); then NODE_IMAGES+=(attacker webapp waf vm); fi
+  if (( ! MANAGED )); then
+    NODE_IMAGES+=(attacker webapp waf)
+    (( VM_ENABLED )) || NODE_IMAGES+=(vm)
+  fi
   for img in "${NODE_IMAGES[@]}"; do
     ok=0
     for try in 1 2; do

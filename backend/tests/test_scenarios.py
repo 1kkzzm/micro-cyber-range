@@ -2,6 +2,8 @@ from pathlib import Path
 
 from httpx import AsyncClient
 
+from app.core.config import settings
+
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIO_2 = (ROOT / "topologies/scenario-02-ospf-ids/topology.yaml").read_text()
 
@@ -49,3 +51,28 @@ async def test_student_cannot_validate(client: AsyncClient, student_headers):
         headers={**student_headers, "Content-Type": "text/plain"},
     )
     assert r.status_code == 403
+
+
+async def test_publish_vm_requires_enabled_linux_bridge_and_guest_console(
+    client: AsyncClient, instructor_headers, monkeypatch
+):
+    vm_yaml = (ROOT / "topologies/examples/vm-node.yaml").read_text(encoding="utf-8")
+    body = {"topology_yaml": vm_yaml, "is_published": True}
+    monkeypatch.setattr(settings, "vm_enabled", False)
+    monkeypatch.setattr(settings, "network_driver", "linux-bridge")
+    path = "/api/v1/scenarios"
+    assert (await client.post(path, json=body, headers=instructor_headers)).status_code == 422
+
+    monkeypatch.setattr(settings, "vm_enabled", True)
+    monkeypatch.setattr(settings, "network_driver", "docker")
+    assert (await client.post(path, json=body, headers=instructor_headers)).status_code == 422
+    monkeypatch.setattr(settings, "network_driver", "linux-bridge")
+    alternate_shell = vm_yaml.replace("shell: vm-console", "shell: /bin/sh")
+    response = await client.post(
+        path, json={**body, "topology_yaml": alternate_shell}, headers=instructor_headers
+    )
+    assert response.status_code == 422
+
+    response = await client.post(path, json=body, headers=instructor_headers)
+    assert response.status_code == 201
+    assert response.json()["slug"] == "example-vm-node"

@@ -22,6 +22,7 @@ EVIDENCE_FIXTURE = ("web-security-review", "scenario-05-web-security-evidence/to
 SOC_FIXTURE = ("soc-incident-triage", "scenario-06-soc-incident-triage/topology.yaml")
 TRAFFIC_FIXTURE = ("traffic-monitoring", "scenario-07-traffic-monitoring/topology.yaml")
 DESKTOP_FIXTURE = ("managed-desktop-protocols", "examples/managed-desktop-protocols.yaml")
+VM_FIXTURE = ("example-vm-node", "examples/vm-node.yaml")
 
 
 async def seed() -> None:
@@ -65,6 +66,8 @@ async def seed() -> None:
             fixtures += (TRAFFIC_FIXTURE,)
         if settings.desktop_enabled and settings.network_driver == "linux-bridge":
             fixtures += (DESKTOP_FIXTURE,)
+        if settings.vm_enabled and settings.network_driver == "linux-bridge":
+            fixtures += (VM_FIXTURE,)
         for slug, relative_path in fixtures:
             source = settings.topologies_dir / relative_path
             topology_yaml = source.read_text(encoding="utf-8")
