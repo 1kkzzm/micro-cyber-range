@@ -582,3 +582,24 @@ theo `docker stats` trong một mẫu.
   Snapshot trên Ubuntu ghi **539 MiB** nền tảng và **27 MiB** cho lab. Snapshot trên VPS ghi
   **515 MiB** nền tảng và **28 MiB** cho lab. Đã dọn container, bridge, veth và tài khoản thử.
 - Backend ngoài suite attack engine đạt **246 pass, 1 skip, 87,56% coverage**. Readiness VPS trả `ready`.
+
+### 5.23 Đối chứng Docker rootless và AppArmor
+
+Thử Docker **29.1.3** trên Ubuntu 24.04, cgroup v2 với systemd và giới hạn tạo user namespace
+không đặc quyền của Ubuntu vẫn bật. Dockerd rootless chạy dưới UID **1000**. Cả ba lượt dùng
+`cyberrange/host:latest`, chạy tiến trình dưới UID 1000, bỏ mọi capability, bật
+`no-new-privileges` và truyền profile Seccomp của dự án.
+
+| Daemon | Tham số AppArmor | `/proc/self/attr/current` |
+|---|---|---|
+| Docker rootless | Mặc định | `runc (unconfined)` |
+| Docker rootless | `apparmor=cyberrange-node` | `runc (unconfined)` |
+| Daemon lab với `userns-remap` | `apparmor=cyberrange-node` | `cyberrange-node (enforce)` |
+
+Cả ba lượt báo `Seccomp: 2`, `NoNewPrivs: 1` và `CapBnd: 0`. Lượt rootless với profile tường minh
+chạy thành công nhưng kernel không gắn profile đó. Kết quả khớp với
+[giới hạn của Docker rootless](https://docs.docker.com/engine/security/rootless/troubleshoot/#known-limitations).
+
+`setup.sh --no-build --dev` với socket rootless dừng ở kiểm tra AppArmor. Với hai socket có hỗ trợ
+AppArmor, installer đi qua điểm kiểm tra tới bước `docker compose up`. Lượt đối chứng chặn lệnh
+`up` để giữ stack thử đang chạy. Đã dừng daemon rootless thử và dọn thư mục tạm.

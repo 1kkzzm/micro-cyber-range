@@ -49,7 +49,7 @@ flowchart LR
 
 Tạo veth/bridge/tc/iptables trong **host netns** và đẩy interface vào netns container **bắt buộc**
 `CAP_NET_ADMIN` (+ `CAP_SYS_ADMIN` để `setns`, `CAP_SYS_PTRACE` để mở `/proc/<pid>/ns/net`).
-Không có cách làm rootless tương đương. Vì vậy:
+Driver Linux bridge hiện tại thực hiện các thao tác này qua worker có đặc quyền:
 
 - **Chỉ duy nhất** worker có đặc quyền; nó **không mở cổng mạng nào** (chỉ kéo job từ Redis).
 - Input của worker là ID (sandbox, attack run) — dữ liệu thật đọc từ DB đã được API validate.
@@ -103,6 +103,11 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
   Đã kiểm routing, firewall, IDS, VNC/RDP, CTF và hai tunnel WireGuard. Daemon lab gắn bridge riêng
   `cr-lab0`. Phép thử khởi động và restart daemon giữ nguyên `docker0` trên cả VM lẫn VPS.
   [Cách triển khai](11-deployment.md#daemon-riêng-có-ánh-xạ-uid-cho-lab)
+- Docker 29.1.3 chạy rootless dưới UID 1000 trên Ubuntu thử. Khi truyền
+  `apparmor=cyberrange-node`, tiến trình node báo `runc (unconfined)`. Daemon lab dùng
+  `userns-remap` cho `cyberrange-node (enforce)` trong lượt đối chứng. `setup.sh` kiểm
+  khả năng AppArmor của daemon lab trước khi build hoặc khởi động Compose nếu profile đã được nạp.
+  [Giới hạn của Docker rootless](https://docs.docker.com/engine/security/rootless/troubleshoot/#known-limitations)
 
 ## 5. Checklist nghiệm thu Step 9
 

@@ -178,6 +178,19 @@ ADMIN_PW=$(grep ^CR_BOOTSTRAP_ADMIN_PASSWORD= .env | cut -d= -f2-)
 HTTP_PORT=$(grep ^CR_HTTP_PORT= .env | cut -d= -f2- || true)
 HTTP_PORT=${HTTP_PORT:-8080}
 
+LAB_SOCKET=$("${COMPOSE[@]}" config --format json | python3 -c '
+import json, sys
+volumes = json.load(sys.stdin)["services"]["worker"]["volumes"]
+print(next(volume["source"] for volume in volumes if volume["target"] == "/var/run/docker.sock"))
+')
+[[ -S "$LAB_SOCKET" ]] || c_err "Không tìm thấy socket Docker của lab: $LAB_SOCKET"
+if [[ "$APPARMOR" != none ]]; then
+  LAB_SECURITY=$(sudo docker -H "unix://$LAB_SOCKET" info --format '{{range .SecurityOptions}}{{println .}}{{end}}') \
+    || c_err "Không thể kiểm tra daemon Docker của lab: $LAB_SOCKET"
+  grep -Eq '^name=apparmor(,|$)' <<< "$LAB_SECURITY" \
+    || c_err "Daemon Docker của lab không hỗ trợ AppArmor: $LAB_SOCKET (cần profile $APPARMOR)"
+fi
+
 if (( BUILD )); then
   echo "== 4/7 Build image node sandbox =="
   # Build từng image: 1 image lỗi (vd đổi tag upstream) không được chặn cả nền tảng khởi động.
@@ -209,13 +222,7 @@ if (( BUILD )); then
     (( ! MANAGED )) || c_err "Image managed lỗi: ${FAILED[*]} — xem /tmp/cr-build-<image>.log"
     c_warn "Image lỗi: ${FAILED[*]} — scenario dùng các image này sẽ không chạy được"
   fi
-  LAB_SOCKET=$("${COMPOSE[@]}" config --format json | python3 -c '
-import json, sys
-volumes = json.load(sys.stdin)["services"]["worker"]["volumes"]
-print(next(volume["source"] for volume in volumes if volume["target"] == "/var/run/docker.sock"))
-')
   if [[ ! "$LAB_SOCKET" -ef /var/run/docker.sock ]]; then
-    [[ -S "$LAB_SOCKET" ]] || c_err "Không tìm thấy socket Docker của lab: $LAB_SOCKET"
     LAB_TAGS=()
     for img in "${MANAGED_IMAGES[@]}"; do LAB_TAGS+=("cyberrange/$img:latest"); done
     docker save "${LAB_TAGS[@]}" | sudo docker -H "unix://$LAB_SOCKET" load \
