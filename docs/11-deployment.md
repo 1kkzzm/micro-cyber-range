@@ -67,6 +67,10 @@ Trên VPS, cấp lab OSPF qua HTTPS trong **3,28 giây**. File FRR cài vào c�
 | Đổi cổng web | `CR_HTTP_PORT=9000` trong `.env` |
 | Giới hạn số sandbox | `CR_MAX_ACTIVE_SANDBOXES_TOTAL` trong `.env` (16 GB RAM → 4) |
 
+Sau khi nâng cấp mật khẩu lên Argon2id, khi quay lui giữ bản backend có thể đọc cả bcrypt lẫn
+Argon2id. Trên VPS, image `cyberrange/backend:mcr-argon2-rollback` được build từ commit tương thích
+`b85068b` và đã kiểm tra với cả hai định dạng.
+
 ### Daemon riêng có ánh xạ UID cho lab
 
 Trên Ubuntu dùng `CR_NETWORK_DRIVER=linux-bridge`, có thể đặt các node lab vào daemon riêng với

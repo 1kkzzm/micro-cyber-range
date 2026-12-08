@@ -260,12 +260,12 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 1. Kiến trúc và yêu cầu | SAD, sơ đồ component và trình tự, ERD, OpenAPI 3.0.3 có 40 đường dẫn và 50 thao tác. [SAD](03-architecture.md) · [ERD](06-database.md) · [OpenAPI](api/openapi-3.0.yaml) | Chưa thấy xác nhận thiết kế của giảng viên trước khi triển khai. [Issue 43](https://github.com/1kkzzm/micro-cyber-range/issues/43) |
 | 2. Lõi ảo hóa và mạng | Kiểm tra kết nối qua router, RIP/OSPF/BGP, QEMU với KVM và TCG. Hai sandbox riêng dùng cùng subnet vẫn ping nội bộ và không trao đổi frame trong mẫu đo. | |
 | 3. IaC và vòng đời sandbox | Import YAML, JSON và ZIP. Năm lượt VPS cấp 5 node trong 0,66–0,88 giây. Đã kiểm cgroup, dọn container/bridge/veth và phục hồi job sau khi Redis gián đoạn. | |
-| 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms. Sau khi tách luồng bcrypt, 12 lượt đọc scenario đồng thời với đăng nhập có max 7,4 ms. | Lượt đăng nhập và tạo tài khoản cần bcrypt vẫn khoảng 240 ms trong mẫu đo, cao hơn mốc 200 ms. |
+| 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms. Tạo tài khoản và đăng nhập với Argon2id đạt tối đa 110,0 ms trong lượt đo. | Mẫu đăng nhập chuyển đổi lần đầu từ bcrypt sang Argon2id mất 334,1 ms. |
 | 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Trên Edge, node đổi màu sau 6,4–35,0 ms tính từ lúc nhận sự kiện WebSocket trong bốn lượt. | |
 | 6. Console HTML5 | Đã mở shell, VNC, SSH và RDP qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms trong lượt đo đã ghi. | |
 | 7. Traffic và IDS | Kiểm tra lưu lượng nền HTTP/DNS/ICMP. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. | Điều phối tấn công tự động qua REST/giao diện và xác thực chữ ký IDS từ lưu lượng tấn công chưa có bằng chứng nghiệm thu trên bản demo. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. | |
-| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Backend đạt 87,83% coverage ở lượt kiểm bản `6de17a3`. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
+| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Backend đạt 87,95% coverage ở lượt kiểm bản `d6c0afb`. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
 | 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có bảy bài. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
 
 Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Tag `v0.5-alpha` được tạo cục bộ ở `c1fd933`, bản đã kiểm qua CLI và clone từ Git bundle. Release GitHub vẫn chưa có. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
@@ -332,3 +332,16 @@ Kiểm lại mã của bản `4c81a68` trên Windows. Backend có **236 pass, 1 
 - Kiểm thử bản `6de17a3` đạt **248 backend pass, 1 skip**, coverage **87,83%**. Frontend đạt **69 pass**
   và build production thành công. Orchestrator đạt **121 pass, 1 skip**, kiểm 13 topology mẫu.
   OpenAPI và kiểu dữ liệu frontend sinh lại trùng với mã đã commit.
+
+### 5.6 Đăng nhập sau khi chuyển sang Argon2id
+
+- Bản `3a42a4c` dùng Argon2id với 32 MiB, 3 vòng và một luồng. Qua gateway nội bộ VPS, năm
+  lượt tạo tài khoản với mật khẩu 128 ký tự Unicode mất tối đa **110,0 ms**. Năm lượt đăng nhập
+  tài khoản mới mất tối đa **102,6 ms**. Tài khoản bcrypt thử được nâng cấp sau khi nhập đúng mật khẩu
+  trong **334,1 ms** và năm lượt đăng nhập sau đó mất tối đa **103,7 ms**.
+- Bản `d6c0afb` trả **HTTP 200** cho cả hai yêu cầu đăng nhập đầu tiên của cùng một tài khoản bcrypt
+  khi gửi đồng thời. PostgreSQL lưu hash Argon2id. Kiểm tra lại tải danh nghĩa với tài khoản mới
+  ghi nhận tạo tài khoản **100,5 ms**, ba lần đăng nhập tối đa **105,3 ms** và 12 lượt đọc scenario
+  đi kèm tối đa **27,2 ms**.
+- Backend đạt **250 pass, 1 skip, 87,95% coverage**. Container API ghi đỉnh RAM **137,7 MiB**
+  trên giới hạn **256 MiB** trong lượt hồi quy trên VPS.
