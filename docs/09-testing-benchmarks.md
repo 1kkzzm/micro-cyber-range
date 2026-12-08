@@ -261,9 +261,9 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 2. Lõi ảo hóa và mạng | Kiểm tra kết nối qua router, RIP/OSPF/BGP, QEMU với KVM và TCG. Hai sandbox riêng dùng cùng subnet vẫn ping nội bộ và không trao đổi frame trong mẫu đo. | |
 | 3. IaC và vòng đời sandbox | Import YAML, JSON và ZIP. Năm lượt VPS cấp 5 node trong 0,66–0,88 giây. Đã kiểm cgroup, dọn container/bridge/veth và phục hồi job sau khi Redis gián đoạn. | |
 | 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms. Tạo tài khoản và đăng nhập với Argon2id đạt tối đa 110,0 ms trong lượt đo. | Mẫu đăng nhập chuyển đổi lần đầu từ bcrypt sang Argon2id mất 334,1 ms. |
-| 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Trên Edge, node đổi màu sau 6,4–35,0 ms tính từ lúc nhận sự kiện WebSocket trong bốn lượt. | |
-| 6. Console HTML5 | Đã mở shell, VNC, SSH và RDP qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms trong lượt đo đã ghi. | |
-| 7. Traffic và IDS | Kiểm tra lưu lượng nền HTTP/DNS/ICMP. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. | Điều phối tấn công tự động qua REST/giao diện và xác thực chữ ký IDS từ lưu lượng tấn công chưa có bằng chứng nghiệm thu trên bản demo. |
+| 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Node đổi màu sau 6,4–35,0 ms từ lúc nhận WebSocket trong bốn lượt. Trên VPS bản `74803ca`, chín thao tác Start/Stop/Restart qua Edge có xác nhận trên giao diện trong tối đa 562,8 ms. | |
+| 6. Console HTML5 | Đã mở shell, VNC, SSH và RDP qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms. SSH qua Guacamole trên daemon remap chạy lệnh bằng UID guest 1000. | |
+| 7. Traffic và IDS | Đã kiểm Start/Stop qua REST và bắt gói lưu lượng nền HTTP/DNS/ICMP trên VPS dùng daemon remap. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. | |
 | 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Backend đạt 87,95% coverage ở lượt kiểm bản `d6c0afb`. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
 | 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có bảy bài. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
@@ -345,3 +345,30 @@ Kiểm lại mã của bản `4c81a68` trên Windows. Backend có **236 pass, 1 
   đi kèm tối đa **27,2 ms**.
 - Backend đạt **250 pass, 1 skip, 87,95% coverage**. Container API ghi đỉnh RAM **137,7 MiB**
   trên giới hạn **256 MiB** trong lượt hồi quy trên VPS.
+
+### 5.7 Điều khiển node và SSH qua trình duyệt
+
+Trên Edge qua HTTPS, bấm Stop/Start ở node h1 và đo tới khi nhãn trạng thái đổi. Với Restart, đo
+tới khi hiện `Done.`. Mỗi thao tác có ba mẫu, đối chiếu PID container và ping qua router sau Start/Restart.
+
+| Thao tác | Max bản `8c01d64` | Max bản `74803ca` |
+|---|---:|---:|
+| Stop | 304,6 ms | 415,2 ms |
+| Start | 341,9 ms | 270,7 ms |
+| Restart | 1.759,3 ms | 562,8 ms |
+
+Revision từ WebSocket kích hoạt lấy kết quả khi thao tác đang chạy. Polling 1.500 ms còn dùng khi
+event chưa tới. SSH trong Guacamole nhận lệnh từ Edge và chạy dưới UID guest 1000. Frontend đạt
+**70 pass**, lint và build production thành công.
+
+### 5.8 Lưu lượng nền HTTP, DNS và ICMP
+
+Instructor dùng REST khởi chạy, dừng rồi chạy lại ba profile ở 1 lượt/giây trong một sandbox VPS
+có ánh xạ UID. Bắt gói trong ba cửa sổ **5 giây** trên interface riêng của node phát. Máy chủ DNS thử
+chỉ phục vụ truy vấn tên miền nội bộ của lab.
+
+| Trạng thái | Lượt mở TCP tới HTTP | DNS query / reply | ICMP echo request / reply |
+|---|---:|---:|---:|
+| Chạy | 5 | 6 / 6 | 5 / 5 |
+| Dừng | 0 | 0 / 0 | 0 / 0 |
+| Chạy lại | 5 | 5 / 5 | 6 / 6 |
