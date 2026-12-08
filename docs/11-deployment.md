@@ -62,6 +62,32 @@ Bản `009564a` cài lạnh trong **6 phút 19 giây** với GUI và VM trên Ub
 Đã kiểm ba vai trò, mười bài được giao, Shell, VNC, serial QEMU và chạy lại bằng `--no-build`.
 [Biên bản cài đặt](09-testing-benchmarks.md#524-cài-một-lệnh-từ-ubuntu-sạch-với-gui-và-vm)
 
+### Preview giao diện khi review PR
+
+Tạo nhánh `ui/<tên-thay-đổi>` từ `deploy/vps` và mở PR về `deploy/vps`.
+Job **Test and package UI** kiểm kiểu API, lint, Vitest và chạy bản build qua Vite
+trước khi tải gói **ui-preview** lên Actions. Push lên nhánh `ui/**` cũng chạy
+workflow khi frontend hoặc hợp đồng API thay đổi.
+
+Để chỉnh và xem ngay, chạy trong thư mục `frontend` trên máy có Node 22.
+Đặt `VITE_API_TARGET` thành URL của stack managed thử nghiệm. Ví dụ với stack
+chạy cục bộ cổng 8080:
+
+```bash
+npm ci
+VITE_API_TARGET=http://127.0.0.1:8080 npm run dev
+```
+
+Để thử đúng build trên Actions, tải artifact `ui-preview-<lượt-chạy>` và
+giải nén nội dung vào `frontend/dist`. Chạy
+`VITE_API_TARGET=http://127.0.0.1:8080 npm run preview` rồi mở
+`http://localhost:4173`. Trong PowerShell, dùng
+`$env:VITE_API_TARGET = 'http://127.0.0.1:8080'` trước lệnh npm tương ứng.
+
+Sau khi đã review, quản trị viên VPS cập nhật checkout đến commit đã chọn, chạy
+`docker compose build web` rồi `docker compose up -d --no-deps web`.
+Kiểm tra `/api/v1/health/ready` và mở lại trang đăng nhập qua HTTPS.
+
 ## 3. Vận hành thường ngày
 
 | Việc | Lệnh |
