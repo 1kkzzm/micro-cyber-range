@@ -43,9 +43,9 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route path="labs/:sandboxId" element={<LabPage />} />
             <Route path="scoreboard" element={<ScoreboardPage />} />
+            <Route path="learning-path" element={<LearningPathPage />} />
             <Route element={<RequireRole roles={["student"]} />}>
               <Route path="challenges" element={<ChallengeCatalogPage />} />
-              <Route path="learning-path" element={<LearningPathPage />} />
               <Route path="trainings" element={<TrainingsPage />} />
               <Route path="trainings/:trainingId" element={<TrainingDetailPage />} />
               <Route path="learning/labs/:scenarioId" element={<LearningLabPage />} />

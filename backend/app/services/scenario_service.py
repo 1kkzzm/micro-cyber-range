@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from app.db.base import utcnow
 from app.models import Assignment, Challenge, Sandbox, Scenario, User, UserRole
 from app.schemas.scenario import LabCategory, ValidationResult
-from app.services import audit, routing_policy, scenario_bundle, training_service
+from app.services import audit, lab_operations, routing_policy, scenario_bundle, training_service
 from orchestrator.exceptions import TopologyValidationError
 from orchestrator.topology import parse_topology
 from orchestrator.topology.schema import Topology
@@ -77,6 +77,7 @@ def visible_scenarios(user: User):
     if user.role == UserRole.STUDENT:
         stmt = stmt.where(
             Scenario.is_published.is_(True),
+            Scenario.is_archived.is_(False),
             student_can_access(user.id, Scenario.id),
         )
     return stmt
@@ -93,9 +94,14 @@ async def load_scenario(db: AsyncSession, scenario_id: uuid.UUID, user: User, *,
 
 
 async def list_scenarios(
-    db: AsyncSession, user: User, limit: int, offset: int, category: LabCategory | None = None
+    db: AsyncSession,
+    user: User,
+    limit: int,
+    offset: int,
+    category: LabCategory | None = None,
+    archived: bool = False,
 ):
-    stmt = visible_scenarios(user)
+    stmt = visible_scenarios(user).where(Scenario.is_archived.is_(archived))
     if category is not None:
         stmt = stmt.where(Scenario.lab_category == category)
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
@@ -227,6 +233,37 @@ async def was_used(db: AsyncSession, scenario_id: uuid.UUID) -> bool:
     )
 
 
+async def set_archived(db: AsyncSession, scenario: Scenario, value: bool, user: User) -> Scenario:
+    if scenario.is_archived == value:
+        return scenario
+    if value and await db.scalar(
+        select(
+            or_(
+                exists().where(
+                    Sandbox.scenario_id == scenario.id, lab_operations.reserves_runtime()
+                ),
+                training_service.published_training_uses(scenario.id),
+            )
+        )
+    ):
+        raise HTTPException(
+            409,
+            "A scenario with active sandboxes or a published training reference cannot be archived.",
+        )
+    scenario.is_archived = value
+    scenario.is_published = False
+    scenario.version += 1
+    audit.record(
+        db,
+        action="scenario.archive" if value else "scenario.restore",
+        user_id=user.id,
+        target_type="scenario",
+        target_id=str(scenario.id),
+    )
+    await db.commit()
+    return scenario
+
+
 async def fork_scenario(
     db: AsyncSession,
     source: Scenario,
@@ -259,6 +296,8 @@ async def update_scenario(
     learning_topic: str | None = None,
     learning_order: int | None = None,
 ) -> Scenario:
+    if scenario.is_archived:
+        raise HTTPException(409, "Restore the scenario before editing or publishing it.")
     original_version = scenario.version
     was_published = scenario.is_published
     topo = None

@@ -90,6 +90,8 @@ async def create_sandbox(
 ) -> Sandbox:
     await lock_admission(db)
     scenario = await scenario_service.load_scenario(db, scenario_id, requested_by, lock=True)
+    if scenario.is_archived:
+        raise HTTPException(409, "Restore the scenario before creating a sandbox.")
     if requested_by.role == UserRole.STUDENT and owner.id != requested_by.id:
         raise HTTPException(403, "Chỉ có thể tạo sandbox của mình")
     if owner.role == UserRole.STUDENT:

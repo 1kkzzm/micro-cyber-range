@@ -97,8 +97,11 @@ async def list_scenarios(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     category: LabCategory | None = None,
+    archived: bool = False,
 ):
-    return await scenario_service.list_scenarios(db, user, limit, offset, category=category)
+    return await scenario_service.list_scenarios(
+        db, user, limit, offset, category=category, archived=archived
+    )
 
 
 @router.post("", response_model=ScenarioOut, status_code=201, responses={201: {"headers": CREATED}})
@@ -181,14 +184,29 @@ async def update_scenario(
 ):
     scenario = await scenario_service.load_scenario(db, scenario_id, user, lock=True)
     require_if_match(if_match, entity_tag(ScenarioOut.model_validate(scenario)))
-    scenario = await scenario_service.update_scenario(
-        db,
-        scenario,
-        topology_yaml=body.topology_yaml,
-        is_published=body.is_published,
-        learning_topic=body.learning_topic,
-        learning_order=body.learning_order,
-    )
+    if body.is_archived is not None:
+        if any(
+            value is not None
+            for value in (
+                body.topology_yaml,
+                body.is_published,
+                body.learning_topic,
+                body.learning_order,
+            )
+        ):
+            raise HTTPException(
+                422, "Archive or restore the scenario separately from other changes."
+            )
+        scenario = await scenario_service.set_archived(db, scenario, body.is_archived, user)
+    else:
+        scenario = await scenario_service.update_scenario(
+            db,
+            scenario,
+            topology_yaml=body.topology_yaml,
+            is_published=body.is_published,
+            learning_topic=body.learning_topic,
+            learning_order=body.learning_order,
+        )
     # The legacy PUT transforms a partial payload; RFC 9110 disallows a validator on that response.
     return _scenario_response(
         response, ScenarioOut.model_validate(scenario), etag=request.method == "PATCH"

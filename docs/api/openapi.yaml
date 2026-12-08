@@ -439,6 +439,13 @@ paths:
             type: string
           - type: 'null'
           title: Category
+      - name: archived
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Archived
       responses:
         '200':
           description: Successful Response
@@ -3462,6 +3469,9 @@ components:
         is_published:
           type: boolean
           title: Is Published
+        is_archived:
+          type: boolean
+          title: Is Archived
         created_at:
           type: string
           format: date-time
@@ -3495,6 +3505,7 @@ components:
       - lab_category
       - version
       - is_published
+      - is_archived
       - created_at
       - description
       - topology_yaml
@@ -3528,6 +3539,9 @@ components:
         is_published:
           type: boolean
           title: Is Published
+        is_archived:
+          type: boolean
+          title: Is Archived
         created_at:
           type: string
           format: date-time
@@ -3550,6 +3564,7 @@ components:
       - lab_category
       - version
       - is_published
+      - is_archived
       - created_at
       - description
       title: ScenarioPublic
@@ -3582,6 +3597,9 @@ components:
         is_published:
           type: boolean
           title: Is Published
+        is_archived:
+          type: boolean
+          title: Is Archived
         created_at:
           type: string
           format: date-time
@@ -3595,6 +3613,7 @@ components:
       - lab_category
       - version
       - is_published
+      - is_archived
       - created_at
       title: ScenarioSummary
     ScenarioUpdate:
@@ -3623,6 +3642,11 @@ components:
           - type: boolean
           - type: 'null'
           title: Is Published
+        is_archived:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Is Archived
       type: object
       title: ScenarioUpdate
     SubmitResult:

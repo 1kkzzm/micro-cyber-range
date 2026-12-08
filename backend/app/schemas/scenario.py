@@ -28,6 +28,7 @@ class ScenarioCreate(ScenarioLearningSettings):
 class ScenarioUpdate(ScenarioLearningSettings):
     topology_yaml: str | None = Field(default=None, max_length=5 * 1024**2)
     is_published: bool | None = None
+    is_archived: bool | None = None
 
 
 class ChallengeOut(ORMModel):
@@ -48,6 +49,7 @@ class ScenarioSummary(ORMModel):
     lab_category: LabCategory
     version: int
     is_published: bool
+    is_archived: bool
     created_at: datetime
 
 

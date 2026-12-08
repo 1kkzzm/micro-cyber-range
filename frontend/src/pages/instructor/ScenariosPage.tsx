@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Plus, Upload, X } from "lucide-react";
+import { Archive, BookOpen, Plus, Upload, X } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { loadScenarioRevision, qk, useAssignments, useAssignmentStudents, useScenarios } from "../../api/hooks";
 import type { Assignment, ScenarioSummary } from "../../api/types";
@@ -15,7 +15,9 @@ import { LAB_CATEGORIES, useLabCategoryFilter } from "../../lib/labCategories";
 
 export default function ScenariosPage() {
   const { category, offset, setOffset } = useLabCategoryFilter();
-  const q = useScenarios(false, offset, category);
+  const [search] = useSearchParams();
+  const archived = search.get("archived") === "true";
+  const q = useScenarios(false, offset, archived ? undefined : category, archived);
   const qc = useQueryClient();
   const [assigning, setAssigning] = useState<string | null>(null);
   const assignmentScenario = q.data?.items.find((s) => s.id === assigning && s.is_published);
@@ -24,15 +26,15 @@ export default function ScenariosPage() {
     qc.invalidateQueries({ queryKey: qk.learning }),
   ]);
   const write = useMutation({
-    mutationFn: async (action: { scenario: ScenarioSummary; op: "publish" | "delete" }) => {
+    mutationFn: async (action: { scenario: ScenarioSummary; op: "publish" | "delete" | "archive" | "restore" }) => {
       const { etag, scenario } = await loadScenarioRevision(action.scenario.id);
       if (scenario.version !== action.scenario.version) {
         throw new ApiError(412, "The scenario has changed. Check its current state before continuing.");
       }
       const path = `/scenarios/${scenario.id}`;
-      return action.op === "delete"
-        ? api(path, { method: "DELETE", ifMatch: etag })
-        : api(path, { method: "PATCH", ifMatch: etag, body: { is_published: !scenario.is_published } });
+      if (action.op === "delete") return api(path, { method: "DELETE", ifMatch: etag });
+      const body = action.op === "publish" ? { is_published: !scenario.is_published } : { is_archived: action.op === "archive" };
+      return api(path, { method: "PATCH", ifMatch: etag, body });
     },
     onError: refresh,
     onSuccess: refresh,
@@ -49,10 +51,14 @@ export default function ScenariosPage() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4">
       <PageHeader
-        title="Scenarios"
-        description="Lab definitions students can start. Publish a scenario to make it available."
+        title={archived ? "Archived scenarios" : "Scenarios"}
+        description={archived ? "Restore a scenario to edit and publish it again." : "Lab definitions students can start. Publish a scenario to make it available."}
         actions={
           <>
+            <Link className="btn-ghost" to={archived ? "/instructor/scenarios" : "/instructor/scenarios?archived=true"}>
+              <Archive size={14} aria-hidden="true" /> {archived ? "Active scenarios" : "Archived"}
+            </Link>
+            {!archived && <>
             <label className="btn-ghost has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
               <Upload size={14} aria-hidden="true" />
               Import YAML / JSON / ZIP
@@ -69,17 +75,18 @@ export default function ScenariosPage() {
             <Link to="/instructor/scenarios/new" className="btn-primary">
               <Plus size={14} aria-hidden="true" /> Create from YAML
             </Link>
+            </>}
           </>
         }
       />
-      <LabCategories base="/instructor/scenarios" active={category ?? "all"} />
+      {!archived && <LabCategories base="/instructor/scenarios" active={category ?? "all"} />}
       <ApiErrorBox error={q.error ?? write.error ?? upload.error} />
       {q.isPending && <SkeletonRows rows={3} />}
       {assignmentScenario && <AssignmentPanel key={assignmentScenario.id} scenario={assignmentScenario} close={() => setAssigning(null)} />}
       {q.data?.total === 0 ? (
         <div className="card">
-          <EmptyState icon={BookOpen} title={category ? "No scenarios in this category" : "No scenarios yet"}>
-            Import a YAML, JSON or ZIP file, or create a scenario from YAML.
+          <EmptyState icon={BookOpen} title={archived ? "No archived scenarios" : category ? "No scenarios in this category" : "No scenarios yet"}>
+            {!archived && "Import a YAML, JSON or ZIP file, or create a scenario from YAML."}
           </EmptyState>
         </div>
       ) : (
@@ -100,11 +107,14 @@ export default function ScenariosPage() {
                     <td className="text-muted">{s.lab_category && s.lab_category !== "general" ? LAB_CATEGORIES[s.lab_category].label : "General"}</td>
                     <td className="text-muted">{s.version}</td>
                     <td>
-                      {s.is_published
+                      {archived ? <span className="badge badge-info">Archived</span> : s.is_published
                         ? <StatusBadge status="published">Published</StatusBadge>
                         : <StatusBadge status="draft">Draft</StatusBadge>}
                     </td>
                     <td className="space-x-2 whitespace-nowrap text-right">
+                      {archived ? (
+                        <button className="btn-ghost btn-sm" disabled={write.isPending} onClick={() => write.mutate({ scenario: s, op: "restore" })}>Restore</button>
+                      ) : <>
                       <button className="btn-ghost btn-sm" disabled={!s.is_published}
                         onClick={() => setAssigning(s.id)}>
                         {s.is_published ? "Assign" : "Publish to assign"}
@@ -113,6 +123,11 @@ export default function ScenariosPage() {
                         onClick={() => write.mutate({ scenario: s, op: "publish" })}>
                         {s.is_published ? "Unpublish" : "Publish"}
                       </button>
+                      <button className="btn-ghost btn-sm" disabled={write.isPending}
+                        onClick={() => {
+                          if (window.confirm(`Archive “${s.title}” and hide it from learners?`)) write.mutate({ scenario: s, op: "archive" });
+                        }}>Archive</button>
+                      </>}
                       <button className="btn-danger-quiet btn-sm" disabled={write.isPending}
                         onClick={() => {
                           if (window.confirm(`Delete “${s.title}”?`)) write.mutate({ scenario: s, op: "delete" });

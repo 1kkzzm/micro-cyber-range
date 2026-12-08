@@ -15,6 +15,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     case,
+    false,
     func,
     true,
 )
@@ -56,6 +57,7 @@ class Scenario(UUIDPk, Timestamped, Base):
     assets_dir: Mapped[str | None] = mapped_column(String(255), nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     is_published: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     first_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     learning_topic: Mapped[str] = mapped_column(
         String(80), default="General", server_default="General"

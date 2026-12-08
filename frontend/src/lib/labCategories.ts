@@ -18,6 +18,7 @@ export function useLabCategoryFilter() {
   const setOffset = (next: number) => {
     const params = new URLSearchParams();
     if (category) params.set("category", category);
+    if (search.get("archived") === "true") params.set("archived", "true");
     if (next) params.set("offset", String(next));
     setSearch(params);
   };

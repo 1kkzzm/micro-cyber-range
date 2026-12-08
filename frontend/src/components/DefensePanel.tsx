@@ -4,11 +4,13 @@ import { useDefenseStatus } from "../api/hooks";
 import type { DefenseRound, SandboxEvent } from "../api/types";
 
 function RoundMark({ passed }: { passed: boolean | null }) {
-  if (passed === null) return <Loader2 size={13} className="animate-spin" aria-hidden="true" />;
-  return passed ? (
-    <CheckCircle2 size={13} className="text-ok" aria-hidden="true" />
-  ) : (
-    <XCircle size={13} className="text-bad" aria-hidden="true" />
+  const Icon = passed === null ? Loader2 : passed ? CheckCircle2 : XCircle;
+  const text = passed === null ? "Not checked" : passed ? "Passed" : "Failed";
+  return (
+    <>
+      <Icon size={13} className={passed === null ? "animate-spin" : passed ? "text-ok" : "text-bad"} aria-hidden="true" />
+      <span className="sr-only">: {text}</span>
+    </>
   );
 }
 
@@ -33,7 +35,7 @@ export default function DefensePanel({
   }, [defenseEvents, refetch]);
   const data = status.data;
   if (!data?.enabled) return null;
-  const finished = data.history.filter((round) => round.status === "finished").length;
+  const completed = data.history.filter((round) => round.status === "finished" || round.status === "failed").length;
   const running = data.history.find((round) => round.status === "running");
   return (
     <section className="card space-y-3" aria-labelledby="defense-rounds">
@@ -41,7 +43,7 @@ export default function DefensePanel({
         <h3 id="defense-rounds" className="panel-title text-accent">
           <ShieldCheck size={16} aria-hidden="true" /> Blue Team rounds
         </h3>
-        <span className="badge badge-info">{finished}/{data.rounds}</span>
+        <span className="badge badge-info" aria-label={`${completed} of ${data.rounds} rounds completed`}>{completed}/{data.rounds}</span>
       </div>
       <p className="text-xs text-muted">
         Attacks run automatically at the start of each round. Keep the valid service reachable
@@ -53,7 +55,7 @@ export default function DefensePanel({
           <Loader2 size={14} className="animate-spin" aria-hidden="true" />
           Round {running.round_no} is running — checks fire after {data.round_seconds}s.
         </p>
-      ) : finished === 0 ? (
+      ) : data.history.length === 0 ? (
         <p className="text-sm text-muted">Waiting for the first round…</p>
       ) : null}
       {data.history.length > 0 && (
@@ -63,10 +65,10 @@ export default function DefensePanel({
               <span className="font-mono text-xs text-muted">R{round.round_no}</span>
               <span className={`badge ${roundTone(round)}`}>{round.status}</span>
               <span className="inline-flex items-center gap-1 text-xs text-muted">
-                <RoundMark passed={round.sla_passed} /> SLA
+                SLA <RoundMark passed={round.sla_passed} />
               </span>
               <span className="inline-flex items-center gap-1 text-xs text-muted">
-                <RoundMark passed={round.defense_passed} /> Defense
+                Defense <RoundMark passed={round.defense_passed} />
               </span>
               <span className="ml-auto tabular font-medium">{round.points} pts</span>
               {round.detail && <span className="w-full text-xs text-subtle">{round.detail}</span>}

@@ -16,7 +16,9 @@ router = APIRouter(prefix="/assignments", tags=["assignments"])
 
 @router.post("", response_model=list[AssignmentOut], status_code=status.HTTP_201_CREATED)
 async def assign(body: AssignmentCreate, db: DbSession, user: StaffUser):
-    await scenario_service.load_scenario(db, body.scenario_id, user, lock=True)
+    scenario = await scenario_service.load_scenario(db, body.scenario_id, user, lock=True)
+    if scenario.is_archived:
+        raise HTTPException(409, "Restore the scenario before assigning it.")
     student_ids = list(dict.fromkeys(body.student_ids))
     eligible = (
         await db.scalars(

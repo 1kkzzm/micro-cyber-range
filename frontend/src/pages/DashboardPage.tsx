@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen, Calendar, Flame, Play, RefreshCw, Server, SquareArrowOutUpRight, Target, TrendingUp, Trophy,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   qk, useAssignments, useCreateSandbox, useLearningPath, useLearningProgress, useLearningUpdates,
@@ -10,11 +10,14 @@ import {
 } from "../api/hooks";
 import type { Sandbox, SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
+import LabCategories from "../components/layout/LabCategories";
 import TablePagination from "../components/TablePagination";
 import LabOperationStatus from "../components/topology/LabOperationStatus";
 import EmptyState, { SkeletonRows } from "../components/ui/EmptyState";
 import StatusBadge from "../components/ui/StatusBadge";
 import ProvisionBanner from "../components/topology/ProvisionBanner";
+import { groupLearningChallenges } from "../lib/groupLearningChallenges";
+import { LAB_CATEGORIES, useLabCategoryFilter } from "../lib/labCategories";
 import { useSandboxSync } from "../lib/sandboxSync";
 import { useSandboxEvents } from "../lib/ws";
 import { useAuth } from "../store/auth";
@@ -37,7 +40,7 @@ function initials(name: string) {
 export default function DashboardPage() {
   const user = useAuth((s) => s.user);
   const isStudent = user?.role === "student";
-  const [offset, setOffset] = useState(0);
+  const { category, offset, setOffset } = useLabCategoryFilter();
   const progress = useLearningProgress(Boolean(user));
   const path = useLearningPath();
   const scoreboard = useScoreboard();
@@ -45,7 +48,7 @@ export default function DashboardPage() {
   const labProgress = new Map(progress.data?.labs.map((lab) => [lab.scenario_id, lab]));
   const qc = useQueryClient();
   const filters = user ? `owner_id=${user.id}` : "";
-  const scenarios = useScenarios(isStudent, isStudent ? offset : 0);
+  const scenarios = useScenarios(isStudent, isStudent ? offset : 0, isStudent ? category : undefined);
   const sandboxes = useSandboxes(filters);
   // Destroyed sandboxes are history only: hide them from the student dashboard.
   const liveSandboxes = sandboxes.data?.items.filter((s) => s.status !== "destroyed");
@@ -68,15 +71,12 @@ export default function DashboardPage() {
     { label: "Streak", value: `${streak} ${streak === 1 ? "day" : "days"}`, icon: Flame },
     { label: "Global rank", value: rank ? `#${rank}` : "—", icon: TrendingUp },
   ];
-  const topics = (path.data ?? []).map((topic) => {
-    const challenges = topic.labs.flatMap((lab) => lab.challenges);
-    return {
-      title: topic.title,
-      labs: topic.labs.length,
-      total: challenges.length,
-      solved: challenges.filter((challenge) => challenge.solved).length,
-    };
-  });
+  const topics = groupLearningChallenges(path.data).map(({ key, title, challenges }) => ({
+    key,
+    title,
+    total: challenges.length,
+    solved: challenges.filter((challenge) => challenge.solved).length,
+  }));
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8">
@@ -116,7 +116,6 @@ export default function DashboardPage() {
         <div className="flex flex-wrap gap-2">
           <Link className="btn-primary" to="/trainings"><BookOpen size={15} /> Continue learning</Link>
           <Link className="btn-ghost" to="/challenges">Browse challenges</Link>
-          <Link className="btn-ghost" to="/learning-path">Learning path</Link>
           <button type="button" className="btn-ghost ml-auto" disabled={scenarios.isFetching}
             onClick={() => { void scenarios.refetch(); void assignments.refetch(); void progress.refetch(); void path.refetch(); }}>
             <RefreshCw size={14} aria-hidden="true" /> Refresh
@@ -132,6 +131,7 @@ export default function DashboardPage() {
       )}
 
       <ApiErrorBox error={progress.error ?? path.error ?? scoreboard.error} />
+      <LabCategories base={isStudent ? "/" : "/instructor/scenarios"} active={isStudent ? category ?? "all" : undefined} />
 
       {!!topics.length && (
         <section className="space-y-3" aria-labelledby="learning-path">
@@ -143,14 +143,13 @@ export default function DashboardPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {topics.slice(0, 6).map((topic) => (
-              <Link key={topic.title} className="academy-card" to={isStudent ? "/learning-path" : "/instructor/scenarios"}>
+              <Link key={topic.key} className="academy-card" to={`/learning-path?${new URLSearchParams({ topic: topic.key })}`}>
                 <div className="flex items-start justify-between gap-3">
                   <h3 className="font-semibold">{topic.title}</h3>
-                  <span className="text-xs tabular text-muted">{topic.solved}/{topic.total}</span>
+                  <span className="text-xs tabular text-muted">{isStudent ? `${topic.solved}/${topic.total}` : `${topic.total} challenges`}</span>
                 </div>
-                <progress className="academy-progress" aria-label={`${topic.title} progress`}
-                  value={topic.solved} max={Math.max(1, topic.total)} />
-                <p className="text-xs text-muted">{topic.labs} {topic.labs === 1 ? "lab" : "labs"} · {topic.total} challenges</p>
+                {isStudent && <progress className="academy-progress" aria-label={`${topic.title} progress`}
+                  value={topic.solved} max={topic.total} />}
               </Link>
             ))}
           </div>
@@ -179,13 +178,13 @@ export default function DashboardPage() {
 
       <section className="space-y-3" aria-labelledby="labs">
         <h2 id="labs" className="panel-title">
-          <BookOpen size={16} aria-hidden="true" /> {isStudent ? "Assigned labs" : "Labs"}
+          <BookOpen size={16} aria-hidden="true" /> {isStudent && category ? LAB_CATEGORIES[category].label : isStudent ? "Assigned labs" : "Labs"}
         </h2>
         <ApiErrorBox error={scenarios.error ?? assignments.error ?? create.error} />
         {scenarios.isPending && <SkeletonRows rows={2} className="h-32" />}
         {scenarios.data?.items.length === 0 && (
           <div className="card">
-            <EmptyState icon={BookOpen} title="No labs available">
+            <EmptyState icon={BookOpen} title={isStudent && category ? "No assigned labs in this category" : "No labs available"}>
               {isStudent ? "Labs appear here when your instructor publishes them and assigns them to you." : "Import a scenario to begin building a training."}
             </EmptyState>
           </div>
@@ -193,6 +192,7 @@ export default function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {scenarios.data?.items.map((sc) => {
             const completion = labProgress.get(sc.id);
+            const workspaceMode = sc.lab_category && sc.lab_category !== "general" ? `?mode=${sc.lab_category}` : "";
             const due = assignments.data?.find((assignment) => assignment.scenario_id === sc.id)?.due_at;
             const active = sandboxes.data?.items.find((sandbox) =>
               sandbox.scenario_id === sc.id && !["error", "destroyed"].includes(sandbox.status));
@@ -228,13 +228,13 @@ export default function DashboardPage() {
               </div>
               <div className="mt-auto pt-1">
                 {active ? (
-                  <Link className="btn-primary" to={`/labs/${active.id}`}>
+                  <Link className="btn-primary" to={`/labs/${active.id}${workspaceMode}`}>
                     <SquareArrowOutUpRight size={14} aria-hidden="true" /> Open lab
                   </Link>
                 ) : (
                   <button className="btn-primary" disabled={create.isPending}
                     onClick={() => create.mutate(sc.id, {
-                      onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}`); },
+                      onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}${workspaceMode}`); },
                     })}>
                     <Play size={14} aria-hidden="true" /> Start lab
                   </button>

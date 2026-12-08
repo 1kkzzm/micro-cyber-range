@@ -27,7 +27,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     items: [
       { to: "/", label: "Dashboard", icon: LayoutDashboard },
       { to: "/trainings", label: "My training", icon: GraduationCap, roles: ["student"] },
-      { to: "/learning-path", label: "Learning path", icon: Map, roles: ["student"] },
+      { to: "/learning-path", label: "Learning path", icon: Map },
       { to: "/challenges", label: "Challenges", icon: Flag, roles: ["student"] },
       { to: "/scoreboard", label: "Scoreboard", icon: Trophy },
     ],

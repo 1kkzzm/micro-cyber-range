@@ -54,6 +54,47 @@ async def test_student_cannot_validate(client: AsyncClient, student_headers):
     assert r.status_code == 403
 
 
+async def test_archive_hides_assigned_scenario_and_restores_it_as_draft(
+    client, instructor_headers, student_headers
+):
+    data = (ROOT / "topologies/scenario-03-ctf-fundamentals/topology.yaml").read_text(
+        encoding="utf-8"
+    )
+    created = await client.post(
+        "/api/v1/scenarios",
+        headers=instructor_headers,
+        json={"topology_yaml": data, "is_published": True},
+    )
+    assert created.status_code == 201, created.text
+    scenario = created.json()["id"]
+    url = f"/api/v1/scenarios/{scenario}"
+    student = (await client.get("/api/v1/auth/me", headers=student_headers)).json()["id"]
+    assigned = await client.post(
+        "/api/v1/assignments",
+        headers=instructor_headers,
+        json={"scenario_id": scenario, "student_ids": [student]},
+    )
+    assert assigned.status_code == 201
+    assert (await client.get(url, headers=student_headers)).status_code == 200
+    current = await client.get(url, headers=instructor_headers)
+    version = {**instructor_headers, "If-Match": current.headers["etag"]}
+    archived = await client.patch(url, headers=version, json={"is_archived": True})
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["is_archived"] and not archived.json()["is_published"]
+    assert (await client.get(url, headers=student_headers)).status_code == 404
+    active = await client.get("/api/v1/scenarios", headers=instructor_headers)
+    assert active.json()["total"] == 0
+    inactive = await client.get("/api/v1/scenarios?archived=true", headers=instructor_headers)
+    assert inactive.json()["items"][0]["id"] == scenario
+    version["If-Match"] = archived.headers["etag"]
+    assert (
+        await client.patch(url, headers=version, json={"is_published": True})
+    ).status_code == 409
+    restored = await client.patch(url, headers=version, json={"is_archived": False})
+    assert restored.status_code == 200, restored.text
+    assert not restored.json()["is_published"] and not restored.json()["is_archived"]
+
+
 @pytest.mark.parametrize(
     ("source", "slug"),
     [

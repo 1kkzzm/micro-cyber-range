@@ -1716,6 +1716,8 @@ export interface components {
             version: number;
             /** Is Published */
             is_published: boolean;
+            /** Is Archived */
+            is_archived: boolean;
             /**
              * Created At
              * Format: date-time
@@ -1763,6 +1765,8 @@ export interface components {
             version: number;
             /** Is Published */
             is_published: boolean;
+            /** Is Archived */
+            is_archived: boolean;
             /**
              * Created At
              * Format: date-time
@@ -1798,6 +1802,8 @@ export interface components {
             version: number;
             /** Is Published */
             is_published: boolean;
+            /** Is Archived */
+            is_archived: boolean;
             /**
              * Created At
              * Format: date-time
@@ -1814,6 +1820,8 @@ export interface components {
             topology_yaml?: string | null;
             /** Is Published */
             is_published?: boolean | null;
+            /** Is Archived */
+            is_archived?: boolean | null;
         };
         /** SubmitResult */
         SubmitResult: {
@@ -2598,6 +2606,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 category?: ("ctf" | "network" | "defense" | "general") | null;
+                archived?: boolean;
             };
             header?: never;
             path?: never;

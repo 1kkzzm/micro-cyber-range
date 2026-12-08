@@ -715,6 +715,16 @@
               ],
               "title": "Category"
             }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Archived"
+            }
           }
         ],
         "responses": {
@@ -5404,6 +5414,10 @@
             "type": "boolean",
             "title": "Is Published"
           },
+          "is_archived": {
+            "type": "boolean",
+            "title": "Is Archived"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5445,6 +5459,7 @@
           "lab_category",
           "version",
           "is_published",
+          "is_archived",
           "created_at",
           "description",
           "topology_yaml"
@@ -5488,6 +5503,10 @@
             "type": "boolean",
             "title": "Is Published"
           },
+          "is_archived": {
+            "type": "boolean",
+            "title": "Is Archived"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5515,6 +5534,7 @@
           "lab_category",
           "version",
           "is_published",
+          "is_archived",
           "created_at",
           "description"
         ],
@@ -5557,6 +5577,10 @@
             "type": "boolean",
             "title": "Is Published"
           },
+          "is_archived": {
+            "type": "boolean",
+            "title": "Is Archived"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5572,6 +5596,7 @@
           "lab_category",
           "version",
           "is_published",
+          "is_archived",
           "created_at"
         ],
         "title": "ScenarioSummary"
@@ -5625,6 +5650,17 @@
               }
             ],
             "title": "Is Published"
+          },
+          "is_archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Archived"
           }
         },
         "type": "object",
