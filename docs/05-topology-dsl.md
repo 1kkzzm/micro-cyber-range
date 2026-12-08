@@ -227,6 +227,38 @@ của flag sau khi bỏ khoảng trắng ở hai đầu. Instructor cung cấp �
 Mỗi challenge dùng đúng một nguồn flag. `sha256` chấm cùng một đáp án ở mọi sandbox và worker
 chỉ chèn file flag cho cấu hình `inject`. Phát hiện gửi nhầm flag từ sandbox khác áp dụng cho flag HMAC.
 
+### 9.1 Challenge standalone (file/instance)
+
+Challenge có thể chạy mà không cần sandbox bằng `delivery: file` (tải artifact) hoặc `delivery: tcp`
+(mở instance). Với `delivery: file`, artifact được sinh riêng cho từng user, nên flag của người khác
+không dùng được:
+
+```yaml
+challenges:
+  - key: rsa-common-modulus
+    delivery: file
+    points: 300
+    type: flag
+    flag:
+      file:
+        filename: rsa_common_modulus.txt
+        generator: rsa-common-modulus   # không dùng content
+```
+
+Các generator có sẵn (implementation gốc trong `orchestrator/topology/artifacts.py`):
+
+| Generator | Nội dung artifact | Kỹ thuật |
+|---|---|---|
+| `rsa-common-modulus` | n, e1, e2, c1, c2 | RSA common modulus, extended GCD |
+| `stream-nonce-reuse` | hai ciphertext + known plaintext | XOR keystream reuse |
+| `license-vm` | script Python kiểm tra license | reverse XOR/rotate/add |
+| `nginx-forensics` | access.log.gz, flag base64 trong cookie | log + gzip + base64 |
+
+Generator không chứa flag dạng plaintext; mỗi lần tải, artifact được tính lại từ flag của user.
+Không đặt `content` cùng `generator`; nếu không dùng generator, `content` vẫn phải chứa đúng một
+`{flag}`. Artifact tải qua `GET /learning/labs/{scenario_id}/challenges/{key}/file`.
+
+
 Trong lab quản lý qua web, file flag phải có dạng `/home/student/ctf-<key>.<ext>` hoặc
 `/home/student/.ctf-<key>.<ext>` trên node `host` có shell dành cho sinh viên và không có interface mạng.
 Managed lab cho phép `port_open` và `port_closed` khi kiểm tra TCP 80 từ một node `host`

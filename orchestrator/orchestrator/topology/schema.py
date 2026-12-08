@@ -261,6 +261,31 @@ class FlagInjection(FlagPayload):
 
 class FlagArtifact(FlagPayload):
     filename: str = Field(pattern=r"^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$")
+    # Generated artifacts do not contain a {flag} template; the generator
+    # derives the file from the per-user flag at download time.
+    generator: (
+        Literal[
+            "rsa-common-modulus",
+            "stream-nonce-reuse",
+            "license-vm",
+            "nginx-forensics",
+        ]
+        | None
+    ) = None
+
+    @model_validator(mode="after")
+    def require_content_or_generator(self) -> FlagArtifact:
+        # Without content the inherited renderer writes the flag itself.
+        if self.generator is not None and self.content is not None:
+            raise ValueError("flag.file không dùng content khi có generator")
+        return self
+
+    def render(self, flag: str) -> bytes:
+        if self.generator is not None:
+            from .artifacts import render_generated
+
+            return render_generated(self.generator, flag)
+        return super().render(flag)
 
 
 class FlagChallenge(StrictModel):

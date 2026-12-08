@@ -147,10 +147,10 @@ async def test_manual_grade(client, instructor_headers, student_headers):
         }
         assert publish.await_count == 2
         channel, event = publish.await_args_list[0].args
+        assert channel == "scoreboard" and event["type"] == "score.updated" and event["score"] == 30
+        channel, event = publish.await_args_list[1].args
         assert channel == f"sandbox:{sandbox_id}"
         assert event == {"type": "challenge.solved", "challenge": "review"}
-        channel, event = publish.await_args_list[1].args
-        assert channel == "scoreboard" and event["type"] == "score.updated" and event["score"] == 30
         next_score = await client.post(next_route, json=body, headers=instructor_headers)
         assert next_score.json() == {
             "correct": True,

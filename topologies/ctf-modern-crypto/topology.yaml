@@ -1,0 +1,92 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: modern-ctf-crypto
+  title: "Modern CTF: Crypto, Reversing & Forensics"
+  description: >
+    Standalone file-based challenges for students who already know the basics.
+    Each challenge generates a different artifact from your own flag, so copying
+    another student's answer does not work.
+  difficulty: hard
+  estimatedMinutes: 90
+  tags: [ctf, crypto, reverse, forensics]
+
+networks: []
+nodes: []
+
+challenges:
+  - key: rsa-common-modulus
+    delivery: file
+    title: RSA Common Modulus
+    description: >
+      One message was encrypted twice under the same RSA modulus with two
+      different exponents. Recover the plaintext and submit it.
+    points: 300
+    category: Crypto
+    difficulty: hard
+    rating: 5
+    type: flag
+    hints:
+      - gcd(e1, e2) = 1, so find a and b with a*e1 + b*e2 = 1.
+      - Combine c1^a and c2^b modulo n; a negative exponent means a modular inverse.
+    flag:
+      file:
+        filename: rsa_common_modulus.txt
+        generator: rsa-common-modulus
+
+  - key: stream-nonce-reuse
+    delivery: file
+    title: Nonce Reuse
+    description: >
+      A stream cipher reused its keystream for two messages. One message is
+      public; recover the secret message and submit its flag.
+    points: 250
+    category: Crypto
+    difficulty: hard
+    rating: 4
+    type: flag
+    hints:
+      - XORing two ciphertexts cancels the keystream.
+      - XOR that result with the known plaintext to recover the secret.
+    flag:
+      file:
+        filename: stream_cipher.txt
+        generator: stream-nonce-reuse
+
+  - key: license-vm
+    delivery: file
+    title: License Checker
+    description: >
+      A small offline license checker accepts one key. Reverse the byte
+      transformation and submit the accepted license key.
+    points: 200
+    category: Reverse
+    difficulty: medium
+    rating: 4
+    type: flag
+    hints:
+      - The checker applies XOR, a left rotate by 3, then a position-dependent add.
+      - Reverse the operations from the last byte back to the first.
+    flag:
+      file:
+        filename: license_check.py
+        generator: license-vm
+
+  - key: nginx-forensics
+    delivery: file
+    title: Suspicious Session
+    description: >
+      An access log was captured during an incident. Find the request that
+      carries a base64 flag in its session cookie and decode it.
+    points: 150
+    category: Forensics
+    difficulty: medium
+    rating: 3
+    type: flag
+    hints:
+      - The artifact is gzip-compressed; decompress it first.
+      - Only one session cookie decodes to a CR{...} flag.
+    flag:
+      file:
+        filename: access.log.gz
+        generator: nginx-forensics

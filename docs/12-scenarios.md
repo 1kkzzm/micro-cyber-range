@@ -72,6 +72,24 @@ nhật ký JSONL, bảng CSV và nhật ký theo thời gian, đảo ngược m�
 flag trong mục Challenges. Mỗi sandbox nhận một bộ flag riêng (trừ bài reverse dùng đáp án tĩnh).
 Các bài được gắn category `Crypto`, `Forensics` và `Reverse` để lọc trong danh mục challenge.
 
+### Scenario 3b — Modern CTF: Crypto, Reversing & Forensics
+
+[Topology](../topologies/ctf-modern-crypto/topology.yaml) là bộ challenge standalone nâng cao, không
+cần sandbox: bốn artifact được sinh riêng cho từng user từ flag HMAC. Sinh viên tải file tại tab
+**Files** rồi nộp flag:
+
+| Bài | Điểm | Kỹ thuật |
+|---|---:|---|
+| RSA Common Modulus | 300 | hai exponent, extended GCD, modular inverse |
+| Nonce Reuse | 250 | XOR hai ciphertext, khôi phục known plaintext |
+| License Checker | 200 | reverse XOR + rotate + position-dependent add |
+| Suspicious Session | 150 | giải nén access.log.gz, lọc cookie base64 |
+
+Các generator nằm trong `orchestrator/topology/artifacts.py`; không có binary hay service code lấy từ
+repo ngoài. Ý tưởng bài tham khảo các bộ sưu tập CTF công khai (SniperOJ/Attack-Defense-Challenges và
+sajjadium/ctf-archives), nhưng nội dung được viết lại cho định dạng và flag của nền tảng này. Seed tự
+tạo scenario và giao cho sinh viên demo khi chạy `CR_SEED_REFRESH=1` hoặc `CR_SEED_DEMO=1`.
+
 Để cài cùng dữ liệu demo, chạy `CR_SEED_DEMO=1 ./setup.sh`. Với stack đã cập nhật, chạy
 `docker compose exec -T api python /srv/scripts/seed.py`. Giảng viên cũng có thể import YAML,
 công bố bài và giao cho sinh viên từ giao diện web.

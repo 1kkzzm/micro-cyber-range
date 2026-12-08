@@ -30,6 +30,7 @@ FALLBACK_FIXTURE = ("ospf-routing", "examples/ospf-routing/topology.yaml")
 CTF_FIXTURE = ("ctf-fundamentals", "scenario-03-ctf-fundamentals/topology.yaml")
 CTF_LINUX_FIXTURE = ("linux-file-discovery", "ctf-linux-file-discovery/topology.yaml")
 CTF_TCP_FIXTURE = ("tcp-line-protocol", "ctf-tcp-line-protocol/topology.yaml")
+CTF_MODERN_FIXTURE = ("modern-ctf-crypto", "ctf-modern-crypto/topology.yaml")
 WEB_FIXTURE = ("web-access-policy", "scenario-04-web-access-policy/topology.yaml")
 EVIDENCE_FIXTURE = ("web-security-review", "scenario-05-web-security-evidence/topology.yaml")
 SOC_FIXTURE = ("soc-incident-triage", "scenario-06-soc-incident-triage/topology.yaml")
@@ -46,6 +47,7 @@ LEARNING_TOPICS = {
     "ctf-fundamentals": ("Fundamentals", 20),
     "linux-file-discovery": ("Fundamentals", 21),
     "tcp-line-protocol": ("Fundamentals", 22),
+    "modern-ctf-crypto": ("Crypto", 24),
     "web-access-policy": ("Web Security", 30),
     "web-security-review": ("Web Security", 40),
     "ospf-routing-monitor": ("Network", 50),
@@ -247,6 +249,7 @@ async def seed() -> None:
             CTF_FIXTURE,
             CTF_LINUX_FIXTURE,
             CTF_TCP_FIXTURE,
+            CTF_MODERN_FIXTURE,
             WEB_FIXTURE,
             EVIDENCE_FIXTURE,
             SOC_FIXTURE,
