@@ -385,3 +385,21 @@ chỉ phục vụ truy vấn tên miền nội bộ của lab.
   Frontend **71 pass**, lint và build đạt. Suricata nạp đủ tám rule, không có rule lỗi.
 - Chạy lại bài OSPF với image IDS mới. Alert SID `9000010` vào DB, WebSocket và Edge sau
   **11,39 giây** tính từ lúc áp cấu hình OSPF. Sandbox đối chứng không nhận alert và đọc chéo trả 403.
+
+### 5.10 Trang System và Cleanup với hai Docker daemon
+
+- Trước bản `d170ec7`, System báo nền tảng dùng 0 MiB dù có bảy service Compose. Sau khi triển khai,
+  mẫu idle qua HTTPS báo **542 MiB** so với **541 MiB** từ `docker stats`. Khi lab có bốn node, một
+  bridge và bốn veth, System báo **560 MiB** cho nền tảng và **28 MiB** cho sandbox. API hoạt động
+  qua Docker proxy. Socket daemon chính chỉ được gắn thêm vào worker.
+- Trên VM và VPS, bấm Cleanup trên Edge với tùy chọn dọn Docker storage tắt. Worker xóa một
+  container mồ côi trên daemon lab. Container đối chứng có cùng nhãn trên daemon chính vẫn còn,
+  lab đang chạy vẫn phục vụ HTTP 200. Student gọi System và Cleanup đều nhận HTTP 403.
+- Trong lượt VPS đầu, yêu cầu HTTP gửi ngay sau trạng thái `running` bị từ chối kết nối. Lượt sau
+  quan sát được HTTP 200 sau **3,72 giây**, tính cả thời gian thăm dò qua SSH.
+- Trên VM, chạy thu thập mẫu với đường dẫn socket daemon chính không tồn tại. RAM nền tảng trả
+  `null`, số đo sandbox và mạng vẫn có. Backend đạt **252 pass, 1 skip, 88,11% coverage**. Frontend
+  đạt **71 pass**, lint và build production thành công.
+- Hồi quy qua Edge trên VPS: admin giao bài cho student mới, instructor bật HTTP/ICMP, cảnh báo
+  SID `9000011` xuất hiện trong phiên student. Student dùng shell cấu hình firewall, vẫn truy cập được
+  HTTP và được chấm **100 điểm**. Sau khi instructor bấm Stop, cửa sổ bắt gói 4 giây không có lưu lượng thử.
