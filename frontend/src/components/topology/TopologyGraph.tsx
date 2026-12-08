@@ -54,6 +54,11 @@ export default function TopologyGraph({
     cy.current?.resize();
   }, [height, viewportKey]);
 
+  // Keep all nodes in view when the console changes the height of the canvas.
+  useLayoutEffect(() => {
+    cy.current?.fit(undefined, 30);
+  }, [height]);
+
   // Khởi tạo / dựng lại khi cấu trúc graph đổi
   useEffect(() => {
     if (!container.current) return;
