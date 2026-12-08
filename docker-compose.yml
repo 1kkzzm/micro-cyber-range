@@ -111,12 +111,18 @@ services:
       <<: *backend-env
       CR_DATABASE_URL: postgresql+psycopg://cyberrange:${POSTGRES_PASSWORD}@127.0.0.1:5432/cyberrange
       CR_REDIS_URL: redis://127.0.0.1:6379/0
+      CR_PLATFORM_DOCKER_HOST: unix:///run/cyberrange-platform.sock
       # setup.sh ghi: cyberrange-node nếu host đã nạp AppArmor profile, ngược lại none
       ORCH_APPARMOR_PROFILE: ${ORCH_APPARMOR_PROFILE:-none}
       ORCH_VM_KVM: ${ORCH_VM_KVM:-0}   # 1 = node VM chạy KVM (setup.sh tự đặt theo /dev/kvm)
       ORCH_IDS_MIRROR: ${ORCH_IDS_MIRROR:-auto}   # tc | hub | auto (setup.sh thử kernel rồi đặt)
     volumes:
       - *lab-docker-socket
+      - type: bind
+        source: /var/run/docker.sock
+        target: /run/cyberrange-platform.sock
+        read_only: true
+        bind: { create_host_path: false }
       - scenario-bundles:/srv/scenario-bundles:ro
       - ./deploy/security/seccomp:/srv/seccomp:ro
     depends_on:

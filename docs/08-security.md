@@ -96,8 +96,9 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
   `iptables`. FRR bootstrap với UID 0 rồi hạ quyền xuống `frr`. Suricata cần raw socket. Launcher desktop
   dùng UID 0 để tách X11 (UID 1000) và VNC (UID 1001) và quản lý quyền đọc secret.
 - **`userns-remap`:** daemon riêng ánh xạ UID 0 của node sandbox sang UID 165536 trên VPS. Worker
-  và Docker proxy dùng socket `/run/cyberrange-labs.sock`. API, PostgreSQL, Redis và gateway chạy trên
-  daemon chính. Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host.
+  và Docker proxy dùng socket `/run/cyberrange-labs.sock` để quản lý node. API, PostgreSQL, Redis và
+  gateway chạy trên daemon chính. Worker truy cập socket daemon chính để lấy RAM các service Compose
+  cho trang System. Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host.
 - Trên VM Ubuntu, UID 0 trong node ánh xạ thành UID 100000, bảy test mạng cần quyền đặc biệt chạy đạt.
   Đã kiểm routing, firewall, IDS, VNC/RDP, CTF và hai tunnel WireGuard. Daemon lab gắn bridge riêng
   `cr-lab0`. Phép thử khởi động và restart daemon giữ nguyên `docker0` trên cả VM lẫn VPS.

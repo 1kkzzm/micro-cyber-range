@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     network_driver: Literal["linux-bridge", "docker"] = "linux-bridge"
     # `name:` trong docker-compose.yml — trang System cộng RAM các container mang nhãn project này
     compose_project: str = "cyberrange"
+    platform_docker_host: str = ""
     max_active_sandboxes_per_user: int = 1
     max_active_sandboxes_total: int = 4  # 16GB RAM host -> giữ an toàn
     sandbox_ttl_minutes: int = 180

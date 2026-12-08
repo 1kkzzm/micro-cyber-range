@@ -5,12 +5,14 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import docker
 import fakeredis
 import pytest
 from httpx import AsyncClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.api.routes import admin as admin_routes
+from app.core.config import settings
 from app.services import system_service
 
 MEMINFO = """MemTotal:        6067200 kB
@@ -118,6 +120,34 @@ def test_take_snapshot_filters_compose_project(monkeypatch):
     monkeypatch.setattr(system_service, "_snapshot_backends", lambda: (runtime, _FakeDriver()))
     system_service.take_snapshot()
     assert runtime.client.list_filters == {"label": "com.docker.compose.project=cyberrange"}
+
+
+def test_take_snapshot_with_separate_platform_daemon(monkeypatch):
+    runtime = _FakeRuntime()
+    runtime.client.STATS = {"n1": _mem_stats(30, 5)}
+    platform = _FakeClient()
+    platform.STATS = {"api": _mem_stats(100, 10), "pg": _mem_stats(50, 0)}
+    host = "unix:///run/cyberrange-platform.sock"
+    monkeypatch.setattr(settings, "platform_docker_host", host)
+    monkeypatch.setattr(system_service, "_snapshot_backends", lambda: (runtime, _FakeDriver()))
+
+    def platform_client(configured_host):
+        assert configured_host == host
+        return platform
+
+    monkeypatch.setattr(system_service, "_platform_client", platform_client)
+    snap = system_service.take_snapshot()
+    assert snap["mem_platform_mb"] == 140 and snap["mem_sandboxes_mb"] == 25
+    assert platform.list_filters == {"label": "com.docker.compose.project=cyberrange"}
+    assert runtime.client.list_filters is None
+
+    def unavailable(*, filters):
+        raise docker.errors.DockerException("platform daemon unavailable")
+
+    platform.containers.list = unavailable
+    snap = system_service.take_snapshot()
+    assert snap["mem_platform_mb"] is None and snap["mem_sandboxes_mb"] == 25
+    assert (snap["containers_running"], snap["bridges"], snap["veths"]) == (1, 1, 2)
 
 
 def test_container_mem_bytes_cgroup_v1_and_empty():
