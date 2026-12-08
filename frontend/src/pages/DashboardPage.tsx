@@ -86,12 +86,21 @@ export default function DashboardPage() {
             const active = sandboxes.data?.items.find((sandbox) =>
               sandbox.scenario_id === sc.id && !["error", "destroyed"].includes(sandbox.status));
             const overdue = !!due && new Date(due) < new Date();
+            const diffKey = sc.difficulty.toLowerCase();
+            const diffBadge =
+              diffKey === "easy" || diffKey === "beginner"
+                ? "badge-ok"
+                : diffKey === "medium" || diffKey === "intermediate"
+                  ? "badge-warn"
+                  : diffKey === "hard" || diffKey === "advanced"
+                    ? "badge-bad"
+                    : "badge-info";
             return (
-            <article key={sc.id} className="card flex flex-col gap-3">
-              <div className="min-w-0 flex-1 space-y-1">
+            <article key={sc.id} className="card flex flex-col gap-3 transition-colors hover:border-line-strong">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <h3 className="font-semibold leading-snug">{sc.title}</h3>
                 <div className="flex items-center gap-2 text-xs text-muted">
-                  <span className="badge badge-info capitalize">{sc.difficulty}</span>
+                  <span className={`badge ${diffBadge} capitalize`}>{sc.difficulty}</span>
                   {active && <StatusBadge status={active.status} />}
                 </div>
                 {due && <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -100,18 +109,20 @@ export default function DashboardPage() {
                   {overdue && <span className="badge badge-warn">Overdue</span>}
                 </p>}
               </div>
-              {active ? (
-                <Link className="btn-primary self-start" to={`/labs/${active.id}`}>
-                  <SquareArrowOutUpRight size={14} aria-hidden="true" /> Open lab
-                </Link>
-              ) : (
-                <button className="btn-primary self-start" disabled={create.isPending}
-                  onClick={() => create.mutate(sc.id, {
-                    onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}`); },
-                  })}>
-                  <Play size={14} aria-hidden="true" /> Start lab
-                </button>
-              )}
+              <div className="mt-auto pt-1">
+                {active ? (
+                  <Link className="btn-primary" to={`/labs/${active.id}`}>
+                    <SquareArrowOutUpRight size={14} aria-hidden="true" /> Open lab
+                  </Link>
+                ) : (
+                  <button className="btn-primary" disabled={create.isPending}
+                    onClick={() => create.mutate(sc.id, {
+                      onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}`); },
+                    })}>
+                    <Play size={14} aria-hidden="true" /> Start lab
+                  </button>
+                )}
+              </div>
             </article>
             );
           })}

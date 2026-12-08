@@ -30,7 +30,12 @@ import { useAuth } from "../store/auth";
 import AttackPanel from "./instructor/AttackPanel";
 import TrafficPanel from "./instructor/TrafficPanel";
 
-type ConsoleTab = { node: string; kind: "shell" | "desktop"; desktopEpoch: number };
+type ConsoleTab = {
+  node: string;
+  kind: "shell" | "desktop";
+  desktopEpoch: number;
+  reconnectToken?: number;
+};
 type ConsoleTabs = { tabs: ConsoleTab[]; active: string | null; generation?: string | null };
 
 function removeConsole(state: ConsoleTabs, node: string): ConsoleTabs {
@@ -115,12 +120,18 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
     state.generation === sync.runtimeGeneration
       ? state.tabs.filter((tab) => tab.kind === "shell" || tab.desktopEpoch === (sync.desktopEpochs.get(tab.node) ?? 0))
       : [];
-  const openConsole = (node: string, kind: ConsoleTab["kind"]) => {
+  const openConsole = (node: string, kind: ConsoleTab["kind"], reconnectExisting = false) => {
     setConsolesExpanded(true);
     setConsoleTabs((state) => {
       const tabs = availableTabs(state);
-      if (!tabs.some((tab) => tab.node === node)) {
+      const index = tabs.findIndex((tab) => tab.node === node);
+      if (index === -1) {
         tabs.push({ node, kind, desktopEpoch: sync.desktopEpochs.get(node) ?? 0 });
+      } else if (reconnectExisting && tabs[index].kind === "shell") {
+        tabs[index] = {
+          ...tabs[index],
+          reconnectToken: (tabs[index].reconnectToken ?? 0) + 1,
+        };
       }
       return { tabs, active: node, generation: sync.runtimeGeneration };
     });
@@ -168,7 +179,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
                     className={clsx(
                       "-mb-px inline-flex items-center gap-1 rounded-t-control border border-b-0 py-1 pl-3 pr-1.5 text-sm font-medium",
                       active === node
-                        ? "border-line bg-surface text-fg"
+                        ? "border-line border-t-2 border-t-accent bg-surface text-fg"
                         : "border-transparent text-muted hover:text-fg",
                     )}
                   >
@@ -205,7 +216,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
             </div>
             <div id="lab-console-content" hidden={!consolesExpanded}
               className={clsx("min-h-0 flex-1 flex-col", consolesExpanded && "flex")}>
-              {consoles.map(({ node, kind }) => {
+              {consoles.map(({ node, kind, reconnectToken }) => {
                 const target = graph?.nodes.find((item) => item.id === node);
                 const canViewDesktop = target && isGuacamoleConsole(target.console) && target.accessible
                   && (sync.statuses[node] ?? target.status) === "running";
@@ -220,6 +231,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
                         node={node}
                         active={consolesExpanded && node === active}
                         nodeStatus={sync.statuses[node]}
+                        reconnectSignal={reconnectToken}
                         onAuthExpired={onAuthExpired}
                       />
                     ) : canViewDesktop ? (
@@ -254,7 +266,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
               ...selectedNode,
               accessible: selectedNode.accessible && consoleAvailable,
             }}
-            onOpenShell={(node) => openConsole(node, "shell")}
+            onOpenShell={(node) => openConsole(node, "shell", true)}
             onOpenDesktop={(node) => openConsole(node, "desktop")}
           />
         ) : (

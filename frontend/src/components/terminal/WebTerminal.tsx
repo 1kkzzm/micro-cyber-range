@@ -68,6 +68,7 @@ export interface WebTerminalProps {
   node: string;
   active?: boolean;
   nodeStatus?: string;
+  reconnectSignal?: number;
   onAuthExpired?: () => void;
 }
 
@@ -83,6 +84,7 @@ export default function WebTerminal({
   node,
   active = true,
   nodeStatus,
+  reconnectSignal,
   onAuthExpired,
 }: WebTerminalProps) {
   const el = useRef<HTMLDivElement>(null);
@@ -91,6 +93,7 @@ export default function WebTerminal({
   const activeRef = useRef(active);
   const prevActiveRef = useRef(active);
   const prevNodeStatusRef = useRef(nodeStatus);
+  const prevReconnectSignalRef = useRef(reconnectSignal);
   const onAuthExpiredRef = useRef(onAuthExpired);
   const stateKindRef = useRef<WsConnKind>("connecting");
   const connRef = useRef<ReconnectingWsHandle | null>(null);
@@ -126,16 +129,29 @@ export default function WebTerminal({
   }, [nodeStatus]);
 
   useEffect(() => {
+    const prev = prevReconnectSignalRef.current;
+    prevReconnectSignalRef.current = reconnectSignal;
+    if (
+      reconnectSignal !== undefined
+      && reconnectSignal !== prev
+      && RECONNECTABLE_STATES.has(stateKindRef.current)
+    ) {
+      termRef.current?.writeln("\r\n\x1b[36m[opening a new shell…]\x1b[0m");
+      connRef.current?.reconnect();
+    }
+  }, [reconnectSignal]);
+
+  useEffect(() => {
     if (!el.current || !sandboxId || !node) return;
     const term = new Terminal({
       cursorBlink: true,
       fontSize: 13,
       fontFamily: "var(--font-mono)",
       theme: {
-        background: "#12151c",
-        foreground: "#d7dae2",
-        cursor: "#5ab4f2",
-        selectionBackground: "#2c4a73",
+        background: "#0b121f",
+        foreground: "#e2e8f0",
+        cursor: "#9fef00",
+        selectionBackground: "#213624",
       },
     });
     const fit = new FitAddon();

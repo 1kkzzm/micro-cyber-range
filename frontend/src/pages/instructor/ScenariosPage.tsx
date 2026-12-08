@@ -6,12 +6,14 @@ import { api, ApiError } from "../../api/client";
 import { loadScenarioRevision, qk, useAssignments, useAssignmentStudents, useScenarios } from "../../api/hooks";
 import type { Assignment, ScenarioSummary } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import TablePagination from "../../components/TablePagination";
 import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
 import StatusBadge from "../../components/ui/StatusBadge";
 
 export default function ScenariosPage() {
-  const q = useScenarios();
+  const [offset, setOffset] = useState(0);
+  const q = useScenarios(false, offset);
   const qc = useQueryClient();
   const [assigning, setAssigning] = useState<string | null>(null);
   const assignmentScenario = q.data?.items.find((s) => s.id === assigning && s.is_published);
@@ -113,6 +115,13 @@ export default function ScenariosPage() {
                 ))}
               </tbody>
             </table>
+            <TablePagination
+              data={q.data}
+              offset={offset}
+              onChange={setOffset}
+              pending={q.isPending}
+              label="Scenario pages"
+            />
           </div>
         )
       )}

@@ -3,12 +3,41 @@ import type { AccessToken } from "./types";
 
 export const API_BASE = "/api/v1";
 
+const LOC_PREFIXES = new Set(["body", "query", "path", "header"]);
+
+/** Chuẩn hóa Pydantic 422 / array detail thành danh sách thông báo dễ đọc. */
+export function formatApiDetail(detail: unknown): string[] {
+  if (typeof detail === "string") return [detail];
+  if (Array.isArray(detail)) {
+    const items = detail
+      .map((entry) => {
+        if (typeof entry === "string") return entry;
+        if (entry && typeof entry === "object" && "msg" in entry) {
+          const item = entry as { loc?: unknown; msg?: unknown };
+          const msg = typeof item.msg === "string" ? item.msg : JSON.stringify(item.msg);
+          const loc = Array.isArray(item.loc)
+            ? item.loc
+                .map(String)
+                .filter((part, index) => !(index === 0 && LOC_PREFIXES.has(part)))
+                .join(".")
+            : "";
+          return loc ? `${loc}: ${msg}` : msg;
+        }
+        return JSON.stringify(entry);
+      })
+      .filter(Boolean);
+    return items.length > 0 ? items : [JSON.stringify(detail)];
+  }
+  if (detail == null) return ["Request failed"];
+  return [JSON.stringify(detail)];
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     public detail: unknown,
   ) {
-    super(typeof detail === "string" ? detail : JSON.stringify(detail));
+    super(formatApiDetail(detail).join("; "));
   }
 }
 
@@ -79,7 +108,11 @@ async function revokeSession(): Promise<void> {
     // Chờ response refresh để gửi đúng cookie mới, kể cả khi trình duyệt thiếu Web Locks.
     await refreshing?.catch(() => undefined);
     await withSessionLock(async () => {
-      await fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "same-origin" });
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: true,
+      });
     });
   } catch {
     // Vẫn xóa phiên trong bộ nhớ khi không gửi được yêu cầu tới server.

@@ -14,13 +14,13 @@ export const KIND_STYLE: Record<string, { color: string }> = {
 };
 
 export const STATUS_COLOR: Record<string, string> = {
-  running: "#52d598",
-  up: "#52d598",
-  created: "#f4c75b",
-  pending: "#f4c75b",
-  stopped: "#94a3b8",
-  error: "#fb7c8d",
-  unknown: "#475569",
+  running: "#9fef00",
+  up: "#9fef00",
+  created: "#ffaf00",
+  pending: "#ffaf00",
+  stopped: "#6d7d99",
+  error: "#ff4d4f",
+  unknown: "#324158",
 };
 
 /** GraphNode/GraphEdge (API) -> elements của Cytoscape. */

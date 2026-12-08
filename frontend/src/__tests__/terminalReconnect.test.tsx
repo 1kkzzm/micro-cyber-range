@@ -663,4 +663,62 @@ describe("WebTerminal & ws reconnect", () => {
     expect(screen.queryByRole("button", { name: "Close terminal h1" })).not.toBeInTheDocument();
     expect(FakeWebSocket.openCount()).toBe(1); // chỉ còn 1 events socket của sb-2
   });
+
+  it("re-opens a closed shell tab when clicking Shell in NodePanel without disrupting open shells", async () => {
+    useAuth.setState({
+      user: {
+        id: "u1",
+        username: "sv01",
+        email: "sv01@example.com",
+        full_name: "Sinh viên 01",
+        role: "student",
+        is_active: true,
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    });
+    render(
+      <MemoryRouter initialEntries={["/labs/sb-reconnect"]}>
+        <Routes>
+          <Route path="/labs/:sandboxId" element={<LabPage />} />
+          <Route path="/login" element={<div>Login Page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await flushMicrotasks();
+
+    const events = FakeWebSocket.instances[0];
+    events.triggerOpen();
+    events.triggerMessage({ type: "stream.ready" });
+    await flushMicrotasks();
+
+    const openNodeShell = async (nodeId: string) => {
+      fireEvent.click(screen.getByRole("button", { name: `select:${nodeId}` }));
+      fireEvent.click(screen.getByRole("button", { name: /Shell/ }));
+      await flushMicrotasks();
+    };
+
+    await openNodeShell("r1");
+    await openNodeShell("h1");
+    const termSockets = () => FakeWebSocket.instances.filter((s) => s.url.includes("/terminal"));
+    expect(termSockets()).toHaveLength(2);
+    await act(async () => {
+      termSockets()[0].triggerOpen();
+      termSockets()[1].triggerOpen();
+    });
+
+    // Normal EOF (1000) closes r1 shell tab into "Closed" state.
+    const r1First = termSockets().find((s) => s.url.includes("/nodes/r1/terminal"))!;
+    await act(async () => {
+      r1First.triggerClose(WS_CLOSE.NORMAL, "");
+    });
+    expect(termSockets()).toHaveLength(2);
+
+    // Clicking Shell on already-open h1 must NOT spawn a duplicate socket.
+    await openNodeShell("h1");
+    expect(termSockets()).toHaveLength(2);
+
+    // Clicking Shell on closed r1 must trigger reconnect immediately.
+    await openNodeShell("r1");
+    expect(termSockets().filter((s) => s.url.includes("/nodes/r1/terminal"))).toHaveLength(2);
+  });
 });
