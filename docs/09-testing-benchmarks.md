@@ -266,7 +266,7 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 7. Traffic và IDS | Đã kiểm Start/Stop qua REST, giao diện instructor và bắt gói lưu lượng nền trên VPS. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Bài `traffic-monitoring` có bài thực hành firewall chấm tự động. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. Bài VM phục hồi route chấm tự động 0, 100 và 200 điểm theo trạng thái kết nối. | |
 | 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Worker đọc RAM daemon chính qua proxy Unix giới hạn endpoint từ bản `c09d055`. Bản `08a2b40` đạt 88,36% coverage và RAM toàn VM tối đa 1.393,9 MiB trong lượt đo idle với năm node. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
-| 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có mười bài trên VPS khi bật VM. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
+| 10. Đóng gói và bàn giao | Bản `009564a` cài trong **379 giây** trên Ubuntu sạch, gồm cài Docker và dựng PostgreSQL mới. Bản demo có mười bài khi bật GUI và VM. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
 
 Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Tag `v0.5-alpha` được tạo cục bộ ở `c1fd933`, bản đã kiểm qua CLI và clone từ Git bundle. Release GitHub vẫn chưa có. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
 
@@ -603,3 +603,27 @@ chạy thành công nhưng kernel không gắn profile đó. Kết quả khớp 
 `setup.sh --no-build --dev` với socket rootless dừng ở kiểm tra AppArmor. Với hai socket có hỗ trợ
 AppArmor, installer đi qua điểm kiểm tra tới bước `docker compose up`. Lượt đối chứng chặn lệnh
 `up` để giữ stack thử đang chạy. Đã dừng daemon rootless thử và dọn thư mục tạm.
+
+### 5.24 Cài một lệnh từ Ubuntu sạch với GUI và VM
+
+Lượt đầu với `86af737` giải nén archive bằng `umask 077`. File ACL trên host có quyền `0600`.
+`platform-metrics` báo `Permission denied` khi HAProxy đọc file bind mount và installer dừng
+ở bước khởi động Compose. Bản `009564a` đưa ACL quyền `0444` vào image. Quyền file trên host
+vẫn là `0600` trong phép kiểm.
+
+Trên đĩa Ubuntu 24.04.5 khác chưa có Docker hay thư mục dữ liệu Docker, kernel 6.8.0-147,
+4 vCPU và 6 GiB RAM, lệnh dưới đây hoàn tất trong **379 giây**.
+
+```bash
+CR_VM_ENABLED=1 CR_SEED_DEMO=1 ./setup.sh --managed --gui
+```
+
+- Installer tự cài Docker 29.1.3 và Compose 2.40.3, nạp AppArmor, chạy migration và seed
+  **6 tài khoản, 10 bài và 40 lượt giao bài**. Cả ba vai trò đăng nhập được. OpenAPI trên
+  gateway khớp bản JSON trong repo. File `.env` có quyền `0600` và hai bài thử ACL đều đạt.
+- Qua Edge desktop, lab ba node dựng trong **0,48 giây**, Shell ping **3/3** gói qua router
+  và check chấm tự động đạt. Worker ghi 535 MiB RAM nền tảng và 41 MiB cho ba node ở lượt này.
+- Edge mở được desktop VNC và đăng nhập guest QEMU qua serial console sau **21,7 giây** kể từ
+  lúc bấm Start lab. Đã hủy ba sandbox, dọn container, bridge và veth của chúng.
+- Chạy lại installer với `--no-build` giữ SHA-256 của `.env` và số tài khoản, bài, lượt giao bài.
+  Readiness trả `ready`. VPS đã dùng image metrics của `009564a` và worker nhận mẫu mới sau cập nhật.

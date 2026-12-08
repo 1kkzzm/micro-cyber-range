@@ -58,6 +58,10 @@ Kiểm lại bản `db802f6` với checkout tạo bằng `umask 077` và Postgre
 
 Trên VPS, cấp lab OSPF qua HTTPS trong **3,28 giây**. File FRR cài vào cả ba router có SHA-256 trùng với file nguồn trong image worker. Đã dọn sandbox và tài khoản thử, API báo sẵn sàng.
 
+Bản `009564a` cài lạnh trong **6 phút 19 giây** với GUI và VM trên Ubuntu 24.04.5 chưa có Docker.
+Đã kiểm ba vai trò, mười bài được giao, Shell, VNC, serial QEMU và chạy lại bằng `--no-build`.
+[Biên bản cài đặt](09-testing-benchmarks.md#524-cài-một-lệnh-từ-ubuntu-sạch-với-gui-và-vm)
+
 ## 3. Vận hành thường ngày
 
 | Việc | Lệnh |
