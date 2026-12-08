@@ -258,15 +258,15 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | Bước | Bằng chứng hiện có | Điều kiện còn mở |
 |---|---|---|
 | 1. Kiến trúc và yêu cầu | SAD, sơ đồ component và trình tự, ERD, OpenAPI 3.0.3 có 41 đường dẫn và 51 thao tác. [SAD](03-architecture.md) · [ERD](06-database.md) · [OpenAPI](api/openapi-3.0.yaml) | Chưa thấy xác nhận thiết kế của giảng viên trước khi triển khai. [Issue 43](https://github.com/1kkzzm/micro-cyber-range/issues/43) |
-| 2. Lõi ảo hóa và mạng | Kiểm tra kết nối qua router, RIP/OSPF/BGP, QEMU với KVM và TCG. Hai sandbox riêng dùng cùng subnet vẫn ping nội bộ và không trao đổi frame trong mẫu đo. | |
+| 2. Lõi ảo hóa và mạng | Kiểm tra kết nối qua router, RIP/OSPF/BGP, QEMU với KVM và TCG qua CLI. Lab managed trên VPS ARM64 mở được serial console của guest x86_64 bằng TCG. Hai sandbox riêng dùng cùng subnet vẫn ping nội bộ và không trao đổi frame trong mẫu đo. | |
 | 3. IaC và vòng đời sandbox | Import YAML, JSON và ZIP. Năm lượt VPS cấp 5 node trong 0,66–0,88 giây. Đã kiểm cgroup, dọn container/bridge/veth và phục hồi job sau khi Redis gián đoạn. | |
-| 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm quản lý tài khoản qua Edge, giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms trong lượt đo đọc dữ liệu. Bản `08a2b40` có p95 đăng nhập Argon2id **148,7 ms** trong lượt thử bốn student đăng nhập đồng thời. | Mẫu đăng nhập chuyển đổi lần đầu từ bcrypt sang Argon2id mất 334,1 ms. |
+| 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm quản lý tài khoản qua Edge, giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms trong lượt đo đọc dữ liệu. Bản `08a2b40` có p95 đăng nhập Argon2id **148,7 ms** trong lượt thử bốn student đăng nhập đồng thời. | Mẫu đăng nhập chuyển đổi lần đầu từ bcrypt sang Argon2id mất 334,1 ms. VPS còn 7 tài khoản bcrypt đang hoạt động trong lượt đối chiếu khi triển khai `2b66d83`. |
 | 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Node đổi màu sau 6,4–35,0 ms từ lúc nhận WebSocket trong bốn lượt. Trên VPS bản `74803ca`, chín thao tác Start/Stop/Restart qua Edge có xác nhận trên giao diện trong tối đa 562,8 ms. | |
-| 6. Console HTML5 | Đã mở shell, VNC, SSH và RDP qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms. SSH qua Guacamole trên daemon remap chạy lệnh bằng UID guest 1000. | |
+| 6. Console HTML5 | Đã mở shell, VNC, SSH, RDP và serial console QEMU qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms. SSH qua Guacamole và serial console QEMU chạy lệnh bằng UID guest 1000 trong các lượt thử tương ứng. | |
 | 7. Traffic và IDS | Đã kiểm Start/Stop qua REST, giao diện instructor và bắt gói lưu lượng nền trên VPS. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Bài `traffic-monitoring` có bài thực hành firewall chấm tự động. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. | |
 | 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Bản `08a2b40` đạt 88,36% coverage và RAM toàn VM tối đa 1.393,9 MiB trong lượt đo idle với năm node. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
-| 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có tám bài trên VPS. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
+| 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có chín bài trên VPS khi bật VM. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
 
 Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Tag `v0.5-alpha` được tạo cục bộ ở `c1fd933`, bản đã kiểm qua CLI và clone từ Git bundle. Release GitHub vẫn chưa có. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
 
@@ -466,3 +466,16 @@ Ping qua hai router nhận **3/3** gói. Sau 60, 80 và 100 giây idle, RAM toà
 **1.381,8 MiB**, **1.393,9 MiB** và **1.386,4 MiB**. Swap dùng 0 MiB ở cả ba mẫu. Job destroy
 thành công và kiểm tra độc lập xác nhận không còn container, bridge hay veth mang ID của lab thử.
 Backend đạt **252 pass, 1 skip, 88,36% coverage**.
+
+### 5.15 QEMU trong lab managed qua serial console trên web
+
+- Bật `CR_VM_ENABLED=1` trên VM Ubuntu x86_64 và chạy `setup.sh --managed --gui` với seed demo.
+  Installer hoàn tất trong **79 giây** với cache image, nạp image QEMU vào daemon lab và xuất bản bài.
+- Qua Edge, student mở Shell ở `vm1` và chạy lệnh trong guest CirrOS x86_64 với UID **1000**. API dựng
+  lab trong **0,54 giây**, đăng nhập serial quan sát được sau **21,5 giây** với TCG. Ping qua router đạt
+  **2/2 gói mỗi chiều**. File trong guest vẫn còn khi mở console sau Restart.
+- API chỉ cho xuất bản VM khi bật tính năng, dùng Linux bridge, image quy định và shell `vm-console`.
+  Kiểm thử từ chối shell của container bọc VM. Backend đạt **253 pass, 1 skip, 88,37% coverage**.
+- Trên VPS ARM64 bản `2b66d83`, API dựng lab trong **0,40 giây**. Edge mở serial console của guest
+  x86_64 sau **35,9 giây** với TCG, ping **2/2** gói mỗi chiều và đọc lại file đã ghi trước Restart.
+  Teardown dọn container, bridge và veth. Đã bật VM trên cấu hình VPS và giao bài cho bốn student demo.

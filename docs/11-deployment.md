@@ -41,6 +41,11 @@ Chế độ `--dev` đọc topology trực tiếp từ checkout để thử thay
 
 Trên Linux bridge, `CR_SEED_DEMO=1 ./setup.sh --managed --gui` build thêm image desktop, sinh secret riêng cho Guacamole nếu chưa có và đợi guacd healthy. Seed giao bài **Managed Guacamole protocols** cho các tài khoản student demo. Mở lab và chọn node `vnc`, `ssh` hoặc `rdp` để kiểm từng giao thức. Dùng `docker compose --profile gui` khi vận hành cả stack GUI.
 
+Thêm [bài VM nhẹ](../topologies/examples/vm-node.yaml) với `CR_VM_ENABLED=1 CR_SEED_DEMO=1 ./setup.sh --managed --gui`.
+Installer build và nạp image `cyberrange/vm` vào daemon lab. Trong bài VM, chọn `vm1` rồi bấm **Shell**
+để mở serial console của CirrOS. Chờ dấu nhắc đăng nhập của guest. **Restart** giữ đĩa guest trong
+cùng node. **Reset** cấp lại sandbox từ image. Guest x86_64 dùng TCG trên ARM hoặc khi KVM không dùng được.
+
 Đã kiểm thử `git clone && ./setup.sh` trên VM Ubuntu **22.04.5** (kernel 5.15) và **24.04.5** (kernel
 6.8) sạch (6 GB RAM, 4 vCPU): lần đầu mất 27 phút (22.04) và 47 phút (24.04, 1 image phải thử lại),
 phần lớn là build image; API healthy + đăng nhập admin OK.
@@ -225,7 +230,7 @@ Hạn chế (vì vậy **không dùng cho demo chấm điểm**):
 | API 501 | endpoint chưa hiện thực | xem `docs/07` cột Trạng thái |
 | `✘ Cần quyền sudo` dù user có `NOPASSWD` | bản cũ dùng `sudo -v` (đòi mật khẩu nếu *bất kỳ* rule sudoers nào cần) | dùng bản `setup.sh` mới (`sudo true`); hoặc chạy trong terminal để nhập mật khẩu |
 | `permission denied ... docker.sock` | user chưa vào group `docker` | `setup.sh` tự `usermod -aG docker` + `sg docker`; chạy tay: đăng xuất/đăng nhập lại hoặc `newgrp docker` |
-| Node `kind: vm` boot chậm (~20 s) / `docker logs` báo `KHÔNG có /dev/kvm -> chạy TCG` | host không có KVM (VM chưa bật VT-x lồng) hoặc `.env` có `ORCH_VM_KVM=0` | bật VT-x lồng (§4 VMware), kiểm `ls -l /dev/kvm`, chạy lại `./setup.sh --no-build` |
+| Node `kind: vm` boot chậm / `docker logs` báo `Guest chạy bằng TCG` | Host ARM, KVM đang tắt hoặc daemon lab không dùng được `/dev/kvm` | Trên host x86_64, kiểm VT-x lồng (§4 VMware) và cấu hình KVM của daemon lab |
 | `cyberrange/waf build lỗi` | tag `owasp/modsecurity-crs:4-nginx-alpine` không còn trên Docker Hub | chỉ scenario có node `waf` bị ảnh hưởng; xem `/tmp/cr-build-waf.log` (image do nhóm SEC phụ trách) |
 | Bước build đứng rất lâu không tiến triển | `apk`/`apt` treo khi mirror đứt giữa chừng | `setup.sh` tự hủy sau `CR_BUILD_TIMEOUT` (900 s) và thử lại; mạng chậm thì tăng biến này |
 | Sau reboot, mọi sandbox lỗi `unable to apply apparmor profile` | profile chỉ nạp vào kernel, chưa cài vào `/etc/apparmor.d` (bản `setup.sh` cũ) | chạy lại `./setup.sh --no-build`, hoặc `sudo install -m644 deploy/security/apparmor/cyberrange-node /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/cyberrange-node` |
