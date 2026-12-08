@@ -28,4 +28,6 @@ with closing(docker.DockerClient(base_url=host, timeout=5)) as client:
         with client.api.request(method, client.api._url(path)) as response:
             assert response.status_code == 403, (method, path, response.status_code)
 
-print(f"Platform memory readable for {len(containers)} services. Inspect, image inventory and writes denied.")
+print(
+    f"Platform memory readable for {len(containers)} services. Inspect, image inventory and writes denied."
+)

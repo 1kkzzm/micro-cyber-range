@@ -310,8 +310,10 @@ def execute_lab_job(job_id: str) -> None:
             preflight_failed = isinstance(exc, AppArmorUnavailable)
             cleaned = preflight_failed and op.action == "provision" and not resumed
             if (
-                not preflight_failed and engine is not None
-                and op.node is None and op.action in {"provision", "reset"}
+                not preflight_failed
+                and engine is not None
+                and op.node is None
+                and op.action in {"provision", "reset"}
             ):
                 try:
                     engine.teardown(sid)

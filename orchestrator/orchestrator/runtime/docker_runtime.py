@@ -225,7 +225,9 @@ class DockerRuntime:
         try:
             supported = self._apparmor_supported
         except Exception as exc:
-            raise AppArmorUnavailable("Không thể kiểm tra AppArmor trên daemon Docker của lab") from exc
+            raise AppArmorUnavailable(
+                "Không thể kiểm tra AppArmor trên daemon Docker của lab"
+            ) from exc
         if not supported:
             raise AppArmorUnavailable(
                 f"Daemon Docker của lab không hỗ trợ AppArmor: cần profile {self.apparmor_profile}"

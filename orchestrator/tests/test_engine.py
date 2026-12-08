@@ -161,7 +161,9 @@ def test_provision_rejects_rootless_daemon_when_apparmor_is_configured():
     from unittest.mock import Mock
 
     docker = Mock()
-    docker.info.return_value = {"SecurityOptions": ["name=seccomp,profile=builtin", "name=rootless"]}
+    docker.info.return_value = {
+        "SecurityOptions": ["name=seccomp,profile=builtin", "name=rootless"]
+    }
     runtime = DockerRuntime(client=docker, apparmor_profile="cyberrange-node")
     network = FakeNet()
     orch = Orchestrator(runtime=runtime, network=network)

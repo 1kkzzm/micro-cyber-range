@@ -58,7 +58,9 @@ async def test_staff_controls_declared_profile(client, instructor_headers, stude
     assert (
         await client.post(base + "/traffic/unknown/start", headers=instructor_headers)
     ).status_code == 404
-    with patch.object(apply_traffic_request, "apply_async", side_effect=OperationalError("offline")):
+    with patch.object(
+        apply_traffic_request, "apply_async", side_effect=OperationalError("offline")
+    ):
         res = await client.post(route, headers=instructor_headers)
         assert res.status_code == 202
         row = res.json()

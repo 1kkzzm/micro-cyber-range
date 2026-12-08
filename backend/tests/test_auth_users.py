@@ -125,14 +125,18 @@ async def test_admin_crud_user(client: AsyncClient, admin_headers):
     assert r.json()["full_name"] == "SV Một"
 
     other = {**body, "username": "sv002", "email": "sv002@uni.edu"}
-    assert (await client.post("/api/v1/users", json=other, headers=admin_headers)).status_code == 201
+    assert (
+        await client.post("/api/v1/users", json=other, headers=admin_headers)
+    ).status_code == 201
     r = await client.patch(
         f"/api/v1/users/{uid}", json={"email": other["email"]}, headers=admin_headers
     )
     assert r.status_code == 409
     saved = await client.get(f"/api/v1/users/{uid}", headers=admin_headers)
     assert saved.json()["email"] == body["email"]
-    r = await client.patch(f"/api/v1/users/{uid}", json={"full_name": "a" * 121}, headers=admin_headers)
+    r = await client.patch(
+        f"/api/v1/users/{uid}", json={"full_name": "a" * 121}, headers=admin_headers
+    )
     assert r.status_code == 422
 
     admin = (await client.get("/api/v1/auth/me", headers=admin_headers)).json()

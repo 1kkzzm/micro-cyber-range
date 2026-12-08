@@ -46,7 +46,10 @@ async def list_users(
         stmt = stmt.where(User.role == role)
     if q:
         stmt = stmt.where(
-            or_(User.username.icontains(q, autoescape=True), User.email.icontains(q, autoescape=True))
+            or_(
+                User.username.icontains(q, autoescape=True),
+                User.email.icontains(q, autoescape=True),
+            )
         )
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = await db.scalars(stmt.order_by(User.created_at, User.id).limit(limit).offset(offset))
@@ -59,7 +62,9 @@ async def list_users(
 
 
 @router.post(
-    "", response_model=UserOut, status_code=status.HTTP_201_CREATED,
+    "",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
     responses={409: {"description": "Username hoặc email đã tồn tại"}},
 )
 async def create_user(body: UserCreate, db: DbSession, _: AdminUser) -> User:
@@ -92,13 +97,16 @@ async def get_user(user_id: uuid.UUID, db: DbSession, current: CurrentUser) -> U
 
 
 @router.patch(
-    "/{user_id}", response_model=UserOut,
+    "/{user_id}",
+    response_model=UserOut,
     responses={
         400: {"description": "Không thể tự đổi vai trò hoặc vô hiệu hóa chính mình"},
         409: {"description": "Email đã tồn tại"},
     },
 )
-async def update_user(user_id: uuid.UUID, body: UserUpdate, db: DbSession, admin: AdminUser) -> User:
+async def update_user(
+    user_id: uuid.UUID, body: UserUpdate, db: DbSession, admin: AdminUser
+) -> User:
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy user")
