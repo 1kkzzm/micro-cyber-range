@@ -260,7 +260,7 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 1. Kiến trúc và yêu cầu | SAD, sơ đồ component và trình tự, ERD, OpenAPI 3.0.3 có 41 đường dẫn và 51 thao tác. [SAD](03-architecture.md) · [ERD](06-database.md) · [OpenAPI](api/openapi-3.0.yaml) | Chưa thấy xác nhận thiết kế của giảng viên trước khi triển khai. [Issue 43](https://github.com/1kkzzm/micro-cyber-range/issues/43) |
 | 2. Lõi ảo hóa và mạng | Kiểm tra kết nối qua router, RIP/OSPF/BGP, QEMU với KVM và TCG qua CLI. Lab managed trên VPS ARM64 mở được serial console của guest x86_64 bằng TCG. Hai sandbox riêng dùng cùng subnet vẫn ping nội bộ và không trao đổi frame trong mẫu đo. | |
 | 3. IaC và vòng đời sandbox | Import YAML, JSON và ZIP. Năm lượt VPS cấp 5 node trong 0,66–0,88 giây. Đã kiểm cgroup, dọn container/bridge/veth và phục hồi job sau khi Redis gián đoạn. | |
-| 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm quản lý tài khoản qua Edge, giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms trong lượt đo đọc dữ liệu. Bản `08a2b40` có p95 đăng nhập Argon2id **148,7 ms** trong lượt thử bốn student đăng nhập đồng thời. | Mẫu đăng nhập chuyển đổi lần đầu từ bcrypt sang Argon2id mất 334,1 ms. VPS còn 7 tài khoản bcrypt đang hoạt động trong lượt đối chiếu khi triển khai `2b66d83`. |
+| 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm quản lý tài khoản qua Edge, giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms trong lượt đo đọc dữ liệu. Bản `08a2b40` có p95 đăng nhập Argon2id **148,7 ms** trong lượt thử bốn student đăng nhập đồng thời. Request đầu vào trang System mất **64,6 ms** sau khi API lên lại ở bản `813bdd9`. | Mẫu đăng nhập chuyển đổi lần đầu từ bcrypt sang Argon2id mất 334,1 ms. VPS còn 7 tài khoản bcrypt đang hoạt động trong lượt đối chiếu khi triển khai `2b66d83`. |
 | 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Node đổi màu sau 6,4–35,0 ms từ lúc nhận WebSocket trong bốn lượt. Trên VPS bản `74803ca`, chín thao tác Start/Stop/Restart qua Edge có xác nhận trên giao diện trong tối đa 562,8 ms. | |
 | 6. Console HTML5 | Đã mở shell, VNC, SSH, RDP và serial console QEMU qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. Trong 420 mẫu VNC/RDP, input đến guest X11 tối đa 55,5 ms. Với image desktop đã tối ưu, 540 mẫu và hai click sau khi idle đều nhận phản hồi trên canvas dưới 150 ms, ở độ phân giải 1024 × 768. SSH qua Guacamole và serial console QEMU chạy lệnh bằng UID guest 1000 trong các lượt thử tương ứng. | Nếu đo ngưỡng 100 ms đến lúc canvas vẽ lại thì mẫu phím VNC chậm nhất là 126,9 ms. |
 | 7. Traffic và IDS | Đã kiểm Start/Stop qua REST, giao diện instructor và bắt gói lưu lượng nền trên VPS. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Bài `traffic-monitoring` có bài thực hành firewall chấm tự động. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
@@ -540,3 +540,18 @@ và báo hết thời gian nếu socket luôn vắng.
 
 Cả hai lượt Edge đều thấy thông báo chờ socket. Đã dọn lab, container, bridge, veth và tài khoản thử.
 Readiness qua HTTPS trên VPS trả `ready`.
+
+### 5.20 Độ trễ trang System khi chưa có mẫu CPU gần đây
+
+Đo `GET /api/v1/admin/system` qua gateway nội bộ VPS, dùng tài khoản admin đã xác thực và bỏ thời gian
+đăng nhập. Bản trước sửa chờ 250 ms khi chưa có mẫu CPU gần đây, làm request đầu mất **260,4 ms**.
+Bản API `813bdd9` lấy mẫu trong 50 ms ở nhánh này. Web UI vẫn thăm dò mỗi 5 giây.
+
+| Lượt đo | Request đầu | Năm request kế tiếp | Ngưỡng bước 4 |
+|---|---:|---:|---:|
+| Ngay sau khi API lên lại | 64,6 ms | 7,8–11,2 ms | < 200 ms |
+| Sau 61 giây không gọi endpoint | 61,2 ms | 6,4–9,4 ms | < 200 ms |
+
+Cả 12 response trả HTTP 200, CPU trong khoảng 0–100% và có số RAM nền tảng từ worker.
+Readiness qua HTTPS trả `ready`. OpenAPI công khai khớp JSON trong repo với **41 đường dẫn và 51 thao tác**.
+Backend ngoài suite attack engine đạt **246 pass, 1 skip, 87,56% coverage**.
