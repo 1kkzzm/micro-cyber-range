@@ -1,0 +1,93 @@
+# Scenario 11: Metasploit SSH login scanner on a monitored segment (D16)
+#
+#   attacker-msf .66 ─┐
+#   target       .10 ─┼── monitored 10.250.31.0/24 ──(mirror)──► sensor (Suricata)
+#   canary       .20 ─┘
+#
+# Image `cyberrange/attacker-msf` (~3.6 GB) chạy `auxiliary/scanner/ssh/ssh_login`
+# thật. Chỉ publish/seed được khi bật `CR_MSF_ENABLED=1` (xem
+# docs/05-topology-dsl.md §8 và images/attacker-msf/README.md).
+#
+# msfconsole khởi động chậm (~30–60 s) nên attack cần `timeout_seconds >= 600`.
+# Campaign vì vậy nên chạy riêng scenario này, không trộn với payload nhẹ.
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: msf-ssh-payload
+  title: "Metasploit SSH Login Scanner"
+  description: >
+    Payload Metasploit thật quét SSH của target trên segment có cảm biến. Học
+    viên đọc chữ ký brute-force rồi chặn riêng nguồn tấn công.
+  difficulty: hard
+  estimatedMinutes: 90
+  tags: [metasploit, msf, adversary, ids, ssh, red-team]
+
+defaults:
+  resources: { cpus: 0.25, memory: 96m, pids: 256 }
+
+networks:
+  - { name: monitored, subnet: 10.250.31.0/24 }
+
+nodes:
+  - name: attacker-msf
+    kind: attacker
+    image: cyberrange/attacker-msf:latest
+    resources: { cpus: 1.0, memory: 1024m, pids: 512 }
+    interfaces:
+      - { name: eth1, network: monitored, ip: 10.250.31.66/24 }
+    console: { type: none }
+    student_access: false
+
+  - name: target
+    kind: server
+    image: cyberrange/server:latest
+    interfaces:
+      - { name: eth1, network: monitored, ip: 10.250.31.10/24 }
+    console: { type: shell, shell: /bin/sh }
+
+  - name: canary
+    kind: host
+    image: cyberrange/host:latest
+    resources: { cpus: 0.1, memory: 48m, pids: 64 }
+    interfaces:
+      - { name: eth1, network: monitored, ip: 10.250.31.20/24 }
+    console: { type: none }
+    student_access: false
+
+  - name: sensor
+    kind: ids
+    image: cyberrange/ids:latest
+    resources: { cpus: 0.5, memory: 256m, pids: 256 }
+    interfaces:
+      - { name: eth1, network: monitored }
+    console: { type: none }
+    student_access: false
+
+monitoring:
+  ids:
+    node: sensor
+    networks: [monitored]
+
+attacks:
+  - key: msf-ssh-login
+    title: "Metasploit ssh_login scan of target"
+    from: attacker-msf
+    script: msf_ssh_login.sh
+    args: { target: 10.250.31.10, user: ops, threads: 2 }
+    mitre: T1110.001
+    timeout_seconds: 900
+
+challenges:
+  - key: block-red-team
+    title: "Chặn Metasploit nhưng giữ SSH cho canary"
+    description: >
+      Chặn địa chỉ attacker-msf tới TCP/22 trên target, đồng thời giữ canary
+      kết nối được để chứng minh sshd vẫn hoạt động.
+    points: 250
+    type: check
+    check: { kind: port_closed, from: attacker-msf, target: 10.250.31.10, port: 22 }
+    hidden_checks:
+      - { kind: port_open, from: canary, target: 10.250.31.10, port: 22 }
+    hints:
+      - "Chữ ký SID 9000002 trên sensor ghi src_ip của scanner Metasploit."
+      - "Chỉ chặn nguồn tấn công; nếu chặn cả segment, check ẩn từ canary sẽ trượt."

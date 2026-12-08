@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AttackRun, SandboxEvent } from "../api/types";
 import AttackPanel from "../pages/instructor/AttackPanel";
 
 const fetchApi = vi.hoisted(() => vi.fn());
+const runCampaign = vi.hoisted(() => vi.fn());
 vi.mock("../api/client", () => ({ api: fetchApi }));
 vi.mock("../api/hooks", () => ({
   useRunAttack: () => ({ mutate: vi.fn(), isPending: false }),
+  useRunCampaign: () => ({ mutate: runCampaign, isPending: false, error: null, isSuccess: false }),
 }));
 
 const timestamp = "2026-11-30T00:00:00Z";
@@ -25,6 +27,7 @@ beforeEach(() => {
     finished_at: null,
   }));
   fetchApi.mockReset();
+  runCampaign.mockReset();
   fetchApi.mockImplementation(async (path: string) =>
     path.endsWith("/attack-runs") ? history : []);
 });
@@ -81,4 +84,17 @@ it("uses persisted output for completed runs without repeating their live events
   await screen.findByText(/fixture · failed/);
   expect(screen.getAllByText("saved failure")).toHaveLength(1);
   expect(screen.getByLabelText("Run run-a")).toHaveTextContent("failed");
+});
+
+it("starts the campaign for a lab that declares attacks", async () => {
+  fetchApi.mockImplementation(async (path: string) => {
+    if (path.endsWith("/attack-runs")) return history;
+    if (path.endsWith("/attacks")) {
+      return [{ key: "recon-nmap", title: "Recon", source_node: "attacker", mitre: "T1046", args: {} }];
+    }
+    return [];
+  });
+  mount([]);
+  fireEvent.click(await screen.findByRole("button", { name: /run campaign/i }));
+  expect(runCampaign).toHaveBeenCalledTimes(1);
 });

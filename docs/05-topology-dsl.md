@@ -130,6 +130,32 @@ Trên runtime managed dùng Linux bridge, mỗi sandbox dùng tối đa một pr
 | `mitre` | ID kỹ thuật ATT&CK (hiển thị UI, báo cáo) |
 | `timeout_seconds` | 5–1800, mặc định 120 |
 
+Trên runtime managed, topology có `attacks` được publish và cấp sandbox nếu thoả các điều kiện sau.
+Điều kiện do `backend/app/services/routing_policy.py` kiểm tra khi publish và khi tạo sandbox:
+
+- Node nguồn có `kind: attacker`, image `cyberrange/attacker:latest` (hoặc
+  `cyberrange/attacker-msf:latest` khi bật `CR_MSF_ENABLED=1`), `student_access: false`, ít nhất một
+  interface IPv4, không có `exec`/`env`/`files`. `console.type` là `none`, hoặc `shell` với đúng
+  `/bin/sh`/`/bin/bash` và không đặt `user`.
+- `script` thuộc allowlist của image: image attacker thường có `hydra_ssh.sh`, `nmap_scan.sh`,
+  `sqlmap_sqli.sh`, `sqli_probe.sh`, `syn_flood.sh`; image msf có `msf_ssh_login.sh`. Script không
+  chứa `/`.
+- `args` tối đa 16 khoá; khoá dạng `^[a-z][a-z0-9-]{0,19}$`; giá trị là một argv nguyên tử, chỉ gồm
+  chữ/số và `. _ : / ? = & % + @ ~ , -` (không khoảng trắng, `;`, quote). Khoá `target`, `url`,
+  `rhost`, `rhosts`, `host` phải trỏ vào IPv4/CIDR/URL-host nằm trong một subnet đã khai báo của
+  topology — attack không thể nhắm ra ngoài sandbox. Giá trị số nằm trong 0–86400.
+- `mitre` nếu có phải dạng `T1234` hoặc `T1234.567`.
+- `timeout_seconds` <= 1800. Payload Metasploit cần >= 600 vì `msfconsole` khởi động chậm.
+
+Giảng viên chạy từng attack bằng `POST /sandboxes/{id}/attacks/{key}/run` hoặc chạy toàn bộ theo thứ
+tự YAML bằng `POST /sandboxes/{id}/campaign/run`. Output và trạng thái được lưu trong `attack_runs`;
+sự kiện `attack.started`, `attack.output`, `attack.finished`, `campaign.started` phát qua WebSocket
+cho staff. Node attacker không có route ra ngoài sandbox, nên payload chỉ đi qua mạng ảo và Suricata
+bắt được chữ ký tương ứng.
+
+Khi bật `CR_MSF_ENABLED=1`, setup build thêm image Metasploit (~3.6 GB). Seed demo thêm scenario 11
+chỉ khi bật biến này; nếu tắt, publish topology dùng image msf trả HTTP 422.
+
 ## 9. `challenges[]`
 
 Mỗi challenge có thể khai báo `category` (tối đa 80 ký tự), `difficulty` (`easy`, `medium`, `hard`) và `rating` (số nguyên 1–5 do giảng viên đặt). Danh mục và lộ trình dùng các trường này. Khi bỏ trống category hoặc difficulty, giao diện lấy chủ đề hoặc độ khó của scenario. Rating độc lập với `points`.
@@ -203,3 +229,7 @@ Các lỗi sau chặn validate, preview, lưu và dựng lab:
 - `topologies/examples/vm-node.yaml` — 1 VM QEMU/KVM chung sandbox với container (A18)
 - `topologies/scenario-01-waf-sqli/topology.yaml` — 5 node, WAF + SQLi + IDS
 - `topologies/scenario-02-ospf-ids/topology.yaml` — 7 node, OSPF 3 router + SSH brute force + IDS
+- `topologies/scenario-10-adversary-campaign/topology.yaml` — 4 node managed, campaign nmap/hydra/hping3
+  trên segment có sensor, challenge chặn có chọn lọc
+- `topologies/scenario-11-msf-payload/topology.yaml` — 4 node managed, payload Metasploit (cần
+  `CR_MSF_ENABLED=1`)

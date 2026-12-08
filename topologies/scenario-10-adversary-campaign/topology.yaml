@@ -1,0 +1,113 @@
+# Scenario 10: Adversary campaign on a monitored segment
+#
+#   attacker .66 ─┐
+#   target   .10 ─┼── monitored 10.250.30.0/24 ──(mirror)──► sensor (Suricata)
+#   canary   .20 ─┘
+#
+# Giảng viên kích hoạt chiến dịch Red Team bằng nút **Run campaign** (Sinh viên
+# không thấy panel này). Worker chạy lần lượt ba payload nmap → hydra → hping3
+# trong node `attacker`; mỗi payload sinh chữ ký Suricata SID 9000001,
+# 9000002 và 9000003 trên sensor.
+#
+# Mục tiêu học viên:
+#   1. Mở cảnh báo IDS của lab, xác định nguồn tấn công và các chữ ký xuất hiện.
+#   2. Chặn riêng attacker trên `target` nhưng vẫn giữ SSH cho `canary`.
+#      Challenge `block-red-team` cộng 250 điểm.
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: adversary-campaign
+  title: "Adversary Campaign & Sensor Triage"
+  description: >
+    Một chiến dịch Red Team tự động gồm trinh sát, brute-force SSH và SYN flood
+    chạy từ node attacker trên segment được cảm biến giám sát. Học viên đọc alert
+    Suricata rồi chặn có chọn lọc nguồn tấn công.
+  difficulty: medium
+  estimatedMinutes: 60
+  tags: [adversary, campaign, ids, suricata, red-team, firewall]
+
+defaults:
+  resources: { cpus: 0.25, memory: 96m, pids: 256 }
+
+networks:
+  - { name: monitored, subnet: 10.250.30.0/24 }
+
+nodes:
+  - name: attacker
+    kind: attacker
+    image: cyberrange/attacker:latest
+    resources: { cpus: 0.5, memory: 192m, pids: 256 }
+    interfaces:
+      - { name: eth1, network: monitored, ip: 10.250.30.66/24 }
+    console: { type: none }
+    student_access: false
+
+  - name: target
+    kind: server
+    image: cyberrange/server:latest
+    interfaces:
+      - { name: eth1, network: monitored, ip: 10.250.30.10/24 }
+    console: { type: shell, shell: /bin/sh }
+
+  - name: canary
+    kind: host
+    image: cyberrange/host:latest
+    resources: { cpus: 0.1, memory: 48m, pids: 64 }
+    interfaces:
+      - { name: eth1, network: monitored, ip: 10.250.30.20/24 }
+    console: { type: none }
+    student_access: false
+
+  - name: sensor
+    kind: ids
+    image: cyberrange/ids:latest
+    resources: { cpus: 0.5, memory: 256m, pids: 256 }
+    interfaces:
+      - { name: eth1, network: monitored }
+    console: { type: none }
+    student_access: false
+
+monitoring:
+  ids:
+    node: sensor
+    networks: [monitored]
+
+attacks:
+  - key: recon-nmap
+    title: "Nmap SYN scan of the monitored segment"
+    from: attacker
+    script: nmap_scan.sh
+    args: { target: 10.250.30.0/24, mode: syn }
+    mitre: T1046
+    timeout_seconds: 120
+
+  - key: ssh-bruteforce
+    title: "Hydra SSH brute force against target"
+    from: attacker
+    script: hydra_ssh.sh
+    args: { target: 10.250.30.10, user: ops, tasks: 2 }
+    mitre: T1110.001
+    timeout_seconds: 240
+
+  - key: syn-flood
+    title: "SYN flood against target SSH (10 s)"
+    from: attacker
+    script: syn_flood.sh
+    args: { target: 10.250.30.10, port: 22, seconds: 10 }
+    mitre: T1498
+    timeout_seconds: 60
+
+challenges:
+  - key: block-red-team
+    title: "Chặn Red Team nhưng giữ SSH cho canary"
+    description: >
+      Chặn địa chỉ của attacker tới TCP/22 trên target, đồng thời giữ canary
+      kết nối được để chứng minh dịch vụ vẫn hoạt động.
+    points: 250
+    type: check
+    check: { kind: port_closed, from: attacker, target: 10.250.30.10, port: 22 }
+    hidden_checks:
+      - { kind: port_open, from: canary, target: 10.250.30.10, port: 22 }
+    hints:
+      - "Chữ ký IDS ghi src_ip của mọi lần tấn công; đó là địa chỉ cần chặn."
+      - "Dùng nftables/iptables trên target, chỉ chặn đúng nguồn tấn công."

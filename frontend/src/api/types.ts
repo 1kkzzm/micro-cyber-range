@@ -36,6 +36,7 @@ export type SubmitResult = S["SubmitResult"];
 export type Leaderboard = S["Leaderboard"];
 export type AttackCatalogItem = S["AttackCatalogItem"];
 export type AttackRun = S["AttackRunOut"];
+export type JobAccepted = S["JobAccepted"];
 export type TrafficProfile = S["TrafficProfile"];
 export type IdsAlert = S["IdsAlertOut"];
 
@@ -47,6 +48,7 @@ export type SandboxEvent = (
   | { type: "provision.failed"; ts: string }
   | { type: "attack.output"; run_id: string; line: string; ts: string }
   | { type: "attack.finished"; run_id: string; exit_code: number; ts: string }
+  | { type: "campaign.started"; attacks: string[]; ts: string }
   | { type: "check.result"; challenge: string; passed: boolean; ts: string }
   | { type: "challenge.solved"; challenge: string; ts: string }
   | { type: "ids.alert"; signature: string; src_ip: string; dest_ip: string; ts: string }

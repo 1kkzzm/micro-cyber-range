@@ -12,6 +12,7 @@ import type {
   ChallengeStatus,
   ChallengeCatalog,
   IdsAlert,
+  JobAccepted,
   Leaderboard,
   LearningLabEntry,
   LearningProgress,
@@ -280,4 +281,9 @@ export const useRunAttack = (id: string) =>
   useMutation({
     mutationFn: (key: string) =>
       api(`/sandboxes/${id}/attacks/${key}/run`, { method: "POST", body: { args_override: {} } }),
+  });
+
+export const useRunCampaign = (id: string) =>
+  useMutation({
+    mutationFn: () => api<JobAccepted>(`/sandboxes/${id}/campaign/run`, { method: "POST" }),
   });

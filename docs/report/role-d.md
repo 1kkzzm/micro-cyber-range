@@ -14,7 +14,7 @@ Mã nguồn hiện ở `44decac620a1737e7fc9aa196db2aca70aa7f0a8` cộng với c
 | D11–D12 — giao diện | Challenges/scoreboard, alert UI và panel instructor. | Chromium hiển thị alert live, challenge solved và score 200; attack/campaign output qua panel chưa nghiệm thu live. |
 | D14 — dữ liệu kiểm thử | Benchmark, acceptance matrix và hướng dẫn tái lập. | Historical CSV được kiểm lại; live UAT evidence có ở `data/`. UAT-01/05 và ngưỡng latency UAT-04 còn mở. |
 
-**Phần còn mở.** UAT-01 cần host Linux sạch; UAT-04 cần trace và rút ngắn latency; UAT-05 cần SID 9000002 cùng output instructor; UAT-09 cần bao phủ thêm endpoint. Managed runtime chưa nhận WAF/flag/port-check hoặc traffic topology. D15/D16 có phần attack/campaign chưa nghiệm thu. Hướng dẫn chạy và từng giới hạn ở [hướng dẫn Role D](../instructions-role-d.md).
+**Phần còn mở.** UAT-01 cần host Linux sạch; UAT-04 cần trace và rút ngắn latency; UAT-05 cần SID 9000002 cùng output instructor; UAT-09 cần bao phủ thêm endpoint. Managed runtime chưa nhận WAF/flag/port-check; traffic và attack/campaign đã có policy managed từ 08/12/2026 nhưng D15/D16 chưa có lượt nghiệm thu runtime. Hướng dẫn chạy và từng giới hạn ở [hướng dẫn Role D](../instructions-role-d.md), kết quả kiểm mới ở [09 §5.29](../09-testing-benchmarks.md#529-adversary-campaign-trên-luồng-managed-triển-khai-08122026).
 
 **Fixture bàn giao đang chạy.** Sinh viên `d-af2e02b5b32a-0`, sandbox `b2ce954c-a52c-4384-83a3-c2ccbad6b1e7`, scenario `e96482c3-7391-41cf-87a1-cf49d3662231`. Trên DB local, tài khoản này có 50 điểm và một alert fixture. Mật khẩu demo được cung cấp trong tin nhắn bàn giao. Có thể tạo fixture mới với mật khẩu tự chọn theo hướng dẫn.
 

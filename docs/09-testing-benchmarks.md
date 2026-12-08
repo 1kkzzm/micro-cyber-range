@@ -251,6 +251,7 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | UAT-08 | Destroy sandbox | Không còn container/veth/bridge |
 | UAT-09 | sv01 truy cập sandbox sv02 qua API | 403 |
 | UAT-10 | Student mở terminal node `srv1` (student_access=false) | WS đóng 4403 |
+| UAT-11 | Instructor bấm **Run campaign** trên bài Adversary Campaign | Ba payload chạy lần lượt; alert SID 9000001/9000002/9000003 trong lab; challenge `block-red-team` chỉ đạt khi chặn đúng nguồn |
 
 ## 5. Đối chiếu 10 bước của spec
 
@@ -264,10 +265,10 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm quản lý tài khoản qua Edge, giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms trong lượt đo đọc dữ liệu. Bản `08a2b40` có p95 đăng nhập Argon2id **148,7 ms** trong lượt thử bốn student đăng nhập đồng thời. Request đầu vào trang System mất **64,6 ms** sau khi API lên lại ở bản `813bdd9`. | Mẫu đăng nhập chuyển đổi lần đầu từ bcrypt sang Argon2id mất 334,1 ms. VPS còn 7 tài khoản bcrypt đang hoạt động trong lượt đối chiếu khi triển khai `2b66d83`. |
 | 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Node đổi màu sau 6,4–35,0 ms từ lúc nhận WebSocket trong bốn lượt. Trên VPS bản `74803ca`, chín thao tác Start/Stop/Restart qua Edge có xác nhận trên giao diện trong tối đa 562,8 ms. | |
 | 6. Console HTML5 | Đã mở Shell, VNC, SSH, RDP và serial QEMU qua trình duyệt. Shell echo p95 1,30 ms qua LAN. Image TigerVNC `dade020` đo 301 mẫu Edge desktop, input đến X11 tối đa 69,5 ms và canvas p95 54,9 ms. VPS ARM64 kiểm đủ VNC, RDP và SSH qua HTTPS. | 1/301 mẫu có canvas 178,2 ms, là phím VNC. Tiêu chí canvas dưới 150 ms còn mở. Xem mục 5.27. |
-| 7. Traffic và IDS | Đã kiểm Start/Stop qua REST, giao diện instructor và bắt gói lưu lượng nền trên VPS. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Bài `traffic-monitoring` có bài thực hành firewall chấm tự động. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
+| 7. Traffic và IDS | Đã kiểm Start/Stop qua REST, giao diện instructor và bắt gói lưu lượng nền trên VPS. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Bài `traffic-monitoring` có bài thực hành firewall chấm tự động. Từ 08/12/2026, policy managed nhận node `attacker` và khai báo `attacks`; scenario 10 chạy campaign nmap/hydra/hping3 qua API managed, scenario 11 gắn payload Metasploit sau `CR_MSF_ENABLED`. Panel Red Team có nút **Run campaign** và route ghi audit. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Chưa có lượt đo runtime sau thay đổi: cần chạy `scripts/e2e_managed_adversary.py` trên host linux-bridge để ghi thời gian campaign và SID 9000001/9000002/9000003 vào `report/data/managed-adversary-uat.json`. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. Bài VM phục hồi route chấm tự động 0, 100 và 200 điểm theo trạng thái kết nối. | |
 | 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Worker đọc RAM daemon chính qua proxy Unix giới hạn endpoint từ bản `c09d055`. Bản `08a2b40` đạt 88,36% coverage và RAM toàn VM tối đa 1.393,9 MiB trong lượt đo idle với năm node. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
-| 10. Đóng gói và bàn giao | Bản `009564a` cài trong **379 giây** trên Ubuntu sạch, gồm cài Docker và dựng PostgreSQL mới. Bản demo có mười bài khi bật GUI và VM. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. Thư mục nộp cục bộ có PDF và video desktop **10 phút 32 giây** quay lượt cài Ubuntu mới cùng các luồng managed đã nghiệm thu. Nhánh `deploy/vps` đã có trên GitHub. [Triển khai](11-deployment.md) | Repo vẫn private và tag giữa kỳ chưa phát hành trên GitHub. Video còn thiếu cảnh điều phối tấn công managed và cảnh báo tương ứng. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [Kịch bản](report/demo-script.md) |
+| 10. Đóng gói và bàn giao | Bản `009564a` cài trong **379 giây** trên Ubuntu sạch, gồm cài Docker và dựng PostgreSQL mới. Bản demo có mười bài khi bật GUI và VM. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. Thư mục nộp cục bộ có PDF và video desktop **10 phút 32 giây** quay lượt cài Ubuntu mới cùng các luồng managed đã nghiệm thu. Nhánh `deploy/vps` đã có trên GitHub. [Triển khai](11-deployment.md) | Repo vẫn private và tag giữa kỳ chưa phát hành trên GitHub. Video còn thiếu cảnh điều phối tấn công managed và cảnh báo tương ứng; scenario 10 và nút Run campaign đã sẵn sàng để quay bổ sung. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [Kịch bản](report/demo-script.md) |
 
 Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Tag `v0.5-alpha` được tạo cục bộ ở `c1fd933`, bản đã kiểm qua CLI và clone từ Git bundle. Release GitHub vẫn chưa có. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
 
@@ -710,3 +711,42 @@ nộp flag tăng 25 điểm và hủy bốn sandbox. Đối chiếu từng ID sa
 Bản MP4/H.264 1920 × 1080 dài **632,5 giây**, đã giải mã toàn bộ để kiểm lỗi
 và kiểm hình các cảnh chính. Video có phụ đề tiếng Việt. Phần mô phỏng điều phối
 tấn công tự động của spec vẫn là mục mở.
+
+### 5.29 Adversary campaign trên luồng managed (triển khai 08/12/2026)
+
+Lượt này ghi phần **triển khai** cho mục 7 của bảng đối chiếu: policy managed trước đây từ chối mọi
+topology khai báo `attacks` tại `backend/app/services/routing_policy.py`, nên panel Red Team chỉ dùng
+được khi gọi Orchestrator trực tiếp. Thay đổi gồm:
+
+- `routing_policy.py` nhận node `kind: attacker` với image allowlist (`cyberrange/attacker`,
+  `cyberrange/attacker-msf` khi bật `CR_MSF_ENABLED=1`), `student_access: false`, console `none` hoặc
+  `sh`/`bash`; kiểm `script` theo image, giá trị `args`, `mitre` và buộc `target`/`url` nằm trong
+  subnet của topology. Check `port_open`/`port_closed` nhận thêm nguồn attacker cho TCP 22 và 80.
+- `topologies/scenario-10-adversary-campaign`: 4 node managed, ba attack nmap/hydra/hping3 trên
+  segment có sensor; challenge `block-red-team` chặn có chọn lọc với check ẩn từ `canary`.
+- `topologies/scenario-11-msf-payload`: gắn payload Metasploit thật (`msf_ssh_login.sh`,
+  `timeout_seconds: 900`) vào scenario, chỉ publish/seed khi `CR_MSF_ENABLED=1`.
+- Panel Red Team có nút **Run campaign** gọi `POST /sandboxes/{id}/campaign/run`; route ghi audit
+  `attack.run` và `campaign.run`. Worker vẫn dựng `chain` theo thứ tự YAML và phát `campaign.started`.
+- `setup.sh` build image `attacker` trong chế độ managed và thêm `attacker-msf` khi bật biến msf.
+- `scripts/e2e_managed_adversary.py` là UAT qua API: import/publish, giao bài, tạo sandbox, chạy
+  campaign, đọc SID 9000001/9000002/9000003 rồi teardown và ghi JSON.
+
+Kiểm thử tự động trên Windows (Python 3.12, không có Docker/linux-bridge): backend **292 pass,
+1 skip, 78% coverage**; `routing_policy.py` đạt **87%** và 27 ca mới trong
+`backend/tests/test_managed_adversary.py`. Sáu lỗi còn lại đều thuộc fixture `tmp_path` vì sandbox của
+máy kiểm chặn thư mục tạm, không liên quan mã. Frontend **91 pass/14 file**, `tsc`, ESLint và build
+production đạt. Nhóm test topology của orchestrator **17 pass**, gồm 9 topology mẫu (hai mẫu mới được
+thêm vào danh sách).
+
+**Còn mở.** Chưa có lượt đo runtime sau thay đổi vì máy soạn thay đổi không chạy được Docker và
+linux-bridge. Trên host Ubuntu có IDS mirror, chạy:
+
+```bash
+uv run python scripts/e2e_managed_adversary.py \
+    --instructor teacher --instructor-password '...' \
+    --student sv01 --student-password '...'
+```
+
+Kết quả cần ghi vào `docs/report/data/managed-adversary-uat.json` gồm thời gian provision, tổng thời
+gian campaign, ba chữ ký IDS và teardown. Khi có file này, cập nhật lại cột 7 của bảng đối chiếu.

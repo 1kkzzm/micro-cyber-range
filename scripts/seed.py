@@ -21,6 +21,8 @@ WEB_FIXTURE = ("web-access-policy", "scenario-04-web-access-policy/topology.yaml
 EVIDENCE_FIXTURE = ("web-security-review", "scenario-05-web-security-evidence/topology.yaml")
 SOC_FIXTURE = ("soc-incident-triage", "scenario-06-soc-incident-triage/topology.yaml")
 TRAFFIC_FIXTURE = ("traffic-monitoring", "scenario-07-traffic-monitoring/topology.yaml")
+ADVERSARY_FIXTURE = ("adversary-campaign", "scenario-10-adversary-campaign/topology.yaml")
+MSF_FIXTURE = ("msf-ssh-payload", "scenario-11-msf-payload/topology.yaml")
 DESKTOP_FIXTURE = ("managed-desktop-protocols", "examples/managed-desktop-protocols.yaml")
 VM_FIXTURE = ("example-vm-node", "examples/vm-node.yaml")
 VM_ROUTE_FIXTURE = ("vm-route-recovery", "scenario-08-vm-route-recovery/topology.yaml")
@@ -64,7 +66,9 @@ async def seed() -> None:
             SOC_FIXTURE,
         )
         if settings.network_driver == "linux-bridge":
-            fixtures += (TRAFFIC_FIXTURE,)
+            fixtures += (TRAFFIC_FIXTURE, ADVERSARY_FIXTURE)
+        if settings.msf_enabled and settings.network_driver == "linux-bridge":
+            fixtures += (MSF_FIXTURE,)
         if settings.desktop_enabled and settings.network_driver == "linux-bridge":
             fixtures += (DESKTOP_FIXTURE,)
         if settings.vm_enabled and settings.network_driver == "linux-bridge":

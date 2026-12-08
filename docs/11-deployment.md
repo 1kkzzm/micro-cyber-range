@@ -34,7 +34,7 @@ git clone <repo> micro-cyber-range && cd micro-cyber-range
 7. Seed tài khoản và bài mẫu khi `CR_SEED_DEMO=1`.
 8. In URL + tài khoản admin.
 
-`./setup.sh --managed` cài cấu hình web mặc định với 5 image node `router`, `host`, `server`, `traffic` và `ids`. Lệnh dừng nếu một trong 5 image chưa build được. Tùy chọn khác gồm `--no-build` khi đã build, `--dev` để dùng `docker-compose.dev.yml`, và `--no-install` khi Docker đã sẵn sàng. Chạy lại `setup.sh` giữ nguyên secret trong `.env`.
+`./setup.sh --managed` cài cấu hình web mặc định với 6 image node `router`, `host`, `server`, `traffic`, `ids` và `attacker`. Lệnh dừng nếu một trong các image chưa build được. Tùy chọn khác gồm `--no-build` khi đã build, `--dev` để dùng `docker-compose.dev.yml`, và `--no-install` khi Docker đã sẵn sàng. Chạy lại `setup.sh` giữ nguyên secret trong `.env`.
 
 Các bài mẫu đi cùng image backend. Khi sửa file mẫu cho bản triển khai, build lại image backend.
 Chế độ `--dev` đọc topology trực tiếp từ checkout để thử thay đổi trong lúc phát triển.
@@ -45,6 +45,22 @@ Thêm [bài VM nhẹ](../topologies/examples/vm-node.yaml) với `CR_VM_ENABLED=
 Installer build và nạp image `cyberrange/vm` vào daemon lab. Trong bài VM, chọn `vm1` rồi bấm **Shell**
 để mở serial console của CirrOS. Chờ dấu nhắc đăng nhập của guest. **Restart** giữ đĩa guest trong
 cùng node. **Reset** cấp lại sandbox từ image. Guest x86_64 dùng TCG trên ARM hoặc khi KVM không dùng được.
+
+Payload Metasploit (D16) là image tùy chọn nặng ~3.6 GB. Build và nạp cùng lúc khi cài:
+
+```bash
+CR_MSF_ENABLED=1 CR_SEED_DEMO=1 ./setup.sh --managed
+# hoặc trên stack đã cài:
+./images/build-all.sh attacker-msf
+# nếu dùng daemon lab riêng (thay đường dẫn bằng CR_LAB_DOCKER_SOCKET trong .env):
+docker save cyberrange/attacker-msf:latest | sudo docker -H unix:///run/cyberrange-labs.sock load
+```
+
+`setup.sh` ghi `CR_MSF_ENABLED=1` vào `.env`, build `cyberrange/attacker-msf`, nạp sang daemon lab và
+seed thêm bài **Metasploit SSH Login Scanner**. Khi biến này tắt, publish topology dùng image msf trả
+HTTP 422 và bài không được seed; các bài khác không đổi. Lượt build đầu phải kéo base image ~3.6 GB;
+nếu mạng chậm, tăng `CR_BUILD_TIMEOUT` (mặc định 900 giây). UAT managed cho campaign nằm ở
+`scripts/e2e_managed_adversary.py` (xem [09-testing-benchmarks](09-testing-benchmarks.md)).
 
 Đã kiểm thử `git clone && ./setup.sh` trên VM Ubuntu **22.04.5** (kernel 5.15) và **24.04.5** (kernel
 6.8) sạch (6 GB RAM, 4 vCPU): lần đầu mất 27 phút (22.04) và 47 phút (24.04, 1 image phải thử lại),

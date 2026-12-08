@@ -41,11 +41,11 @@ chưa commit; chúng chưa được đẩy lên remote.
 | D9 | Xong | Copy file + flag kiểm được trên container thật, mode đã sửa |
 | D10 | Một phần | Race worker/chấm tay đã kiểm bằng PostgreSQL thật; sandbox live mất 28,32 giây, rồi 26,46 giây với lịch check 5 giây; mốc 15 giây chưa đạt |
 | D11 | Một phần | UI + WS + khôi phục sau mất kết nối kiểm được bằng Chromium; scoreboard live qua gateway C chưa kiểm được |
-| D12 | Một phần | Chromium nhận alert từ sensor/worker live; panel campaign và toàn bộ event attack cần nghiệm thu riêng |
+| D12 | Một phần | Panel instructor có nút **Run campaign** (08/12); output attack/campaign realtime trên managed lab chờ nghiệm thu browser |
 | D13 | Một phần | Firewall có chọn lọc PASS trên r3 thật (driver docker); phần mirror IDS + mở terminal qua C chưa xong |
 | D14 | Một phần | Có benchmark và UAT mới; UAT-01/05 còn mở, UAT-04 vẫn mất 26,46 giây với lịch check 5 giây; UAT-08 đạt trong phạm vi sandbox thử |
-| D15 | Một phần | Campaign + chain + Beat config xong; chạy chain/Beat thật chưa kiểm được |
-| D16 | Một phần | sqlmap đã gắn; image Metasploit đã build nhưng chưa gắn vào scenario, cần cả nhóm đồng ý |
+| D15 | Một phần | Policy managed đã nhận attack + campaign và có scenario 10; chain/Beat thật trên phần cứng lab chưa đo sau thay đổi |
+| D16 | Một phần | msf đã gắn vào scenario 11 (gate `CR_MSF_ENABLED`); nghiệm thu module trong lab cô lập còn mở |
 
 Kết quả kiểm thử mới nhất trên máy lab (30/11): backend **205 passed**,
 coverage **85.30%** (ngưỡng repo 70%); orchestrator **74 passed, 3 privileged
@@ -435,8 +435,9 @@ Script tạo flag tổng hợp riêng cho sandbox thử và tự teardown. Khôn
 - **Bằng chứng mới (30/11).** UAT passive-routing qua Beat và Chromium xác
   nhận alert IDS thật cùng kết quả check trong cùng sandbox; xem
   [artifact runtime](report/data/role-d-routing-monitor-uat.json).
-- **Còn thiếu.** Output attack/campaign realtime trên panel giảng viên và
-  từng workflow attack chưa được nghiệm thu trong browser.
+- **Còn thiếu.** Lượt nghiệm thu output attack/campaign realtime trên panel giảng viên của một
+  sandbox managed (cần host linux-bridge + image attacker). Nút **Run campaign** và nhãn "Campaign
+  queued" đã có từ 08/12/2026.
 - **Trạng thái: Một phần.**
 
 ## D13 — Phát hiện chia sẻ flag + check ẩn 'chặn có chọn lọc' cho scenario 2 (issue #83)
@@ -526,12 +527,26 @@ Script tạo flag tổng hợp riêng cho sandbox thử và tự teardown. Khôn
   3600). Campaign không tự cộng/trừ điểm — điểm phòng thủ do `run_checks`
   chấm sau đó, dùng check kind `attack_blocked` (xem D8).
   `POST /sandboxes/{id}/campaign/run`: giảng viên kích hoạt thủ công cho 1
-  sandbox (202, `JobAccepted`).
+  sandbox (202, `JobAccepted`). Panel Red Team có nút **Run campaign** gọi
+  endpoint này; route ghi audit `campaign.run`.
+  Từ 08/12/2026, luồng managed chấp nhận topology khai báo `attacks`:
+  `backend/app/services/routing_policy.py` kiểm node attacker (image allowlist,
+  `student_access: false`, console `none`/`sh`), script theo image, giá trị arg
+  an toàn và đích nằm trong subnet của topology (xem
+  [05-topology-dsl](05-topology-dsl.md#8-attacks)). Nhờ vậy scenario 10
+  (`topologies/scenario-10-adversary-campaign`) publish, cấp sandbox và chạy
+  campaign qua API managed; `scripts/e2e_managed_adversary.py` ghi bằng chứng
+  campaign + SID 9000001/9000002/9000003 ra JSON.
 - **Kiểm thử.** Test campaign tạo đủ 3 run scenario 2 theo thứ tự YAML,
-  gọi chain 1 lần, gọi lại trả rỗng (đã có run đang chờ). Thuộc bộ 205 test
-  backend. Chưa chạy chain/Beat thật trên Celery.
+  gọi chain 1 lần, gọi lại trả rỗng (đã có run đang chờ). Test
+  `test_managed_adversary.py` bổ sung 27 ca: policy nhận/từ chối attack sai
+  (script, đích ngoài sandbox, arg injection, MITRE sai, attacker mở cho
+  student, console/interface sai), publish + tạo sandbox + audit
+  `attack.run`/`campaign.run`, thứ tự 3 run của scenario 10, lệnh msf và gate
+  `CR_MSF_ENABLED`. Chưa chạy chain/Beat thật trên Celery.
 - **Còn thiếu.** Chạy thử chain Celery + Beat thật; nghiệm thu defensive
-  check sau campaign trên lab thật.
+  check sau campaign trên lab thật; ghi thời gian và chữ ký IDS vào
+  `docs/report/data/managed-adversary-uat.json` bằng script UAT.
 - **Trạng thái: Một phần.**
 
 ## D16 — Exploit payload thật: module Metasploit hoặc Atomic Red Team (issue #95)
@@ -555,12 +570,12 @@ Script tạo flag tổng hợp riêng cho sandbox thử và tự teardown. Khôn
   Version: 6.5.13-dev**. Lưu ý: `msfconsole` KHÔNG có trong PATH của image
   gốc (nằm ở `/usr/src/metasploit-framework/msfconsole`) — script dùng
   đường dẫn đầy đủ, có fallback `command -v msfconsole`.
-- **Còn thiếu.** Chưa gắn attack msf vào scenario 02: node attacker mặc
-  định không có msfconsole; thêm node thứ 8 sẽ phá test `node_count == 7`
-  trong `backend/tests/test_scenarios.py` (và UAT-02). README ghi 2 cách gắn
-  (thêm node `attacker-msf`, hoặc biến thể topology đổi image node attacker)
-  — cần cả nhóm đồng ý trước khi đổi. Chưa nghiệm thu module msf trong lab
-  cô lập.
+- **Còn thiếu.** Scenario 02 giữ 7 node nên không thêm node msf vào (tránh phá
+  `node_count == 7` của UAT-02). Thay vào đó image msf được gắn vào scenario 11
+  (`topologies/scenario-11-msf-payload`) với node `attacker-msf`, attack
+  `msf-ssh-login` (T1110.001, timeout 900) và sensor IDS. Policy managed chỉ nhận
+  image msf khi bật `CR_MSF_ENABLED=1`; setup build và nạp image, seed thêm bài.
+  Chưa nghiệm thu module msf trong lab cô lập trên phần cứng thật.
 - **Trạng thái: Một phần.**
 
 ---
@@ -660,6 +675,12 @@ Script tạo flag tổng hợp riêng cho sandbox thử và tự teardown. Khôn
   frontend: Node v22 tải được, `npm ci` đạt, build PASS sau khi cài binding
   rolldown bổ sung; Vitest **52/52 passed** với Node v22.21.0 (lỗi
   ERR_REQUIRE_ESM do Node v22.0.0 quá cũ cho jsdom).
+- 08/12/2026: mở policy managed cho Adversary Simulator (node attacker + attack
+  + `port_closed`/`port_open` từ attacker), thêm scenario 10 (campaign
+  nmap/hydra/hping3 + sensor) và scenario 11 (msf, gate `CR_MSF_ENABLED`), nút
+  **Run campaign** trên panel Red Team, audit `attack.run`/`campaign.run`,
+  setup build image attacker/msf, script UAT
+  `scripts/e2e_managed_adversary.py`. Lượt đo runtime trên lab thật còn mở.
 
 ### D10 — kiểm tra chấm đồng thời
 

@@ -21,6 +21,8 @@ mới, gồm cài đặt thật và video thao tác Edge desktop có phụ đề
 | 7 | 10:45–11:45 | Hủy lab | Dùng Destroy và kiểm trạng thái. Trên host, kiểm container theo label `cyberrange.sandbox=<sandbox-id>` tại daemon cấp lab và đối chiếu bridge/veth của từng sandbox demo. | A |
 | 8 | 11:45–13:30 | Kết quả định lượng | Chiếu biểu đồ cấp lab, RAM, số liệu cô lập và bảng đối chiếu. Nêu mẫu VNC vượt ngưỡng 150 ms và phạm vi IDS đã kiểm. | A + C + D |
 
-Phần quan sát IDS chứng minh luồng cảnh báo thụ động. Điều phối tấn công tự động qua panel
-managed và chữ ký tương ứng vẫn là mục mở trong Step 7 và Part C.
+Phần quan sát IDS chứng minh luồng cảnh báo thụ động. Từ 08/12/2026, luồng managed đã nhận bài
+**Adversary Campaign & Sensor Triage**: giảng viên bấm **Run campaign** trên panel Red Team, ba payload
+nmap → hydra → hping3 chạy trong node attacker và Suricata sinh SID 9000001/9000002/9000003. Bản quay
+nghiệm thu hiện tại chưa có cảnh này; cần quay bổ sung và ghi lại thời điểm alert.
 [Biên bản nghiệm thu](../09-testing-benchmarks.md#5-đối-chiếu-10-bước-của-spec)

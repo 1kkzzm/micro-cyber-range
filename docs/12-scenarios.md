@@ -106,6 +106,30 @@ route cho riêng `10.250.21.0/24` qua gateway `10.250.23.1`. Điểm phân vùng
 ping được guest và guest vẫn không trả lời ping của `tenant-client`. Bài demo được giao khi bật
 `CR_VM_ENABLED=1` trên Linux bridge và chạy seed.
 
+## Scenario 10 — Adversary Campaign & Sensor Triage
+
+[Topology](../topologies/scenario-10-adversary-campaign/topology.yaml) là bài managed đầu tiên dùng
+được panel Red Team: bốn node trên một segment được mirror sang sensor, gồm `attacker` (image
+`cyberrange/attacker`), `target` (server), `canary` và `ids`. Giảng viên bấm **Run campaign** để worker
+chạy lần lượt `recon-nmap` (T1046), `ssh-bruteforce` (T1110.001) và `syn-flood` (T1498) trong node
+attacker; output phát realtime và Suricata sinh SID 9000001/9000002/9000003.
+
+Sinh viên mở alert trên trang Lab, xác định nguồn tấn công rồi chặn riêng địa chỉ đó trên `target`
+(`nftables`/`iptables`). Challenge `block-red-team` (250 điểm) cần attacker không kết nối được TCP/22
+trong khi check ẩn từ `canary` vẫn mở — chứng minh chặn có chọn lọc. Bài được seed tự động trên
+linux-bridge; không có flag tĩnh vì địa chỉ nguồn đã hiện trên graph.
+
+## Scenario 11 — Metasploit SSH Login Scanner (D16)
+
+[Topology](../topologies/scenario-11-msf-payload/topology.yaml) dùng image `cyberrange/attacker-msf`
+(~3.6 GB) chạy `auxiliary/scanner/ssh/ssh_login` thật từ node `attacker-msf`. Cấu trúc segment,
+sensor và challenge `block-red-team` giống Scenario 10. Attack khai báo `timeout_seconds: 900` vì
+`msfconsole` khởi động chậm; đây là payload msf đầu tiên được gắn vào một scenario trong repo.
+
+Chỉ publish, seed và cấp sandbox được khi bật `CR_MSF_ENABLED=1` và đã build image
+(`./images/build-all.sh attacker-msf`). Chính sách managed vẫn giới hạn node attacker ở image
+allowlist, nên bật/tắt biến này là cách duy nhất thêm payload msf vào luồng managed.
+
 ## Ý tưởng scenario bổ sung (điểm cộng)
 - **BGP hijack** giữa 2 AS (FRR bgpd) — phát hiện & lọc prefix.
 - **DNS tunneling** — traffic generator + rule Suricata DNS.

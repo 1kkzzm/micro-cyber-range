@@ -14,6 +14,7 @@ from app.db.base import utcnow
 from app.models import AttackRun, IdsAlert, JobStatus, Sandbox, SandboxStatus, Scenario, UserRole
 from app.schemas.activity import AttackCatalogItem, AttackRunCreate, AttackRunOut, IdsAlertOut
 from app.schemas.common import JobAccepted, Page
+from app.services import audit
 from app.services.routing_policy import supports_configured_runtime
 from app.workers.tasks.attacks import apply_traffic_request, resolve_attack_args, run_campaign
 from app.workers.tasks.attacks import run_attack as run_attack_task
@@ -106,6 +107,14 @@ async def run_attack(
         celery_task_id=str(uuid.uuid4()),
     )
     db.add(run)
+    audit.record(
+        db,
+        action="attack.run",
+        user_id=user.id,
+        target_type="sandbox",
+        target_id=str(sandbox.id),
+        detail={"attack": attack_key, "args_override": dict(body.args_override)},
+    )
     await db.commit()
     try:
         run_attack_task.apply_async(args=[str(run.id)], task_id=run.celery_task_id)
@@ -131,6 +140,14 @@ async def run_campaign_now(sandbox_id: uuid.UUID, db: DbSession, user: StaffUser
     endpoint này là cách giảng viên kích hoạt thủ công cho 1 sandbox.
     """
     sandbox = await _load_running_sandbox(db, sandbox_id)
+    audit.record(
+        db,
+        action="campaign.run",
+        user_id=user.id,
+        target_type="sandbox",
+        target_id=str(sandbox.id),
+    )
+    await db.commit()
     try:
         job = await run_in_threadpool(run_campaign.delay, str(sandbox.id))
     except (OperationalError, RedisError, OSError) as exc:

@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     readiness_requires_docker: bool = True
     network_driver: Literal["linux-bridge", "docker"] = "linux-bridge"
     vm_enabled: bool = False
+    # D16: image cyberrange/attacker-msf (~3.6 GB) chạy module Metasploit thật.
+    # Bật CR_MSF_ENABLED=1 mới publish/seed được scenario dùng image này.
+    msf_enabled: bool = False
     # `name:` trong docker-compose.yml — trang System cộng RAM các container mang nhãn project này
     compose_project: str = "cyberrange"
     platform_docker_host: str = ""

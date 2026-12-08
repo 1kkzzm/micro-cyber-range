@@ -6,7 +6,7 @@ A fresh isolated stack built from main `44decac` with the local defensive check 
 
 The worker shared the test API's network namespace and used host PID access with network administration capabilities. This run used Docker Desktop on the current machine. The first configuration-to-alert-and-score observation took 28.32 seconds. A follow-up with a verified 5-second Beat schedule took 26.46 seconds, still above the 15-second UAT-04 target. [Runtime evidence](data/role-d-routing-monitor-uat.json) and [conditions](role-d.md#tích-hợp-lab-thụ-động-trên-docker-desktop).
 
-The D1–D16 implementation notes retain the earlier archive verification context. The Docker Desktop routing and WAF acceptance runs below were performed afterward. Managed routing provisioning is now implemented on main. Its policy covers the passive routing lab; the WAF/flag/port-check topology runs through direct Docker Orchestrator and still needs managed-policy integration.
+The D1–D16 implementation notes retain the earlier archive verification context. The Docker Desktop routing and WAF acceptance runs below were performed afterward. Managed routing provisioning is now implemented on main. Its policy covers the passive routing lab and, since 08/12/2026, attacker nodes with declared attacks/campaign; the WAF/flag/port-check topology runs through direct Docker Orchestrator and still needs managed-policy integration. The managed campaign UAT script exists but has not been run on lab hardware yet.
 
 The defensive code-review update was originally based on main snapshot `023ef52908605c944942f07cdd16af6d6d24edcc` from `micro-cyber-range-main (1).zip`; later Docker Desktop evidence uses source commit `44decac620a1737e7fc9aa196db2aca70aa7f0a8` plus documented local changes. These are source updates, not new Git commits. Earlier results remain identified as historical when not re-run.
 
@@ -49,8 +49,8 @@ Use the existing requirements in `../02-project-plan.md`, `../instructions-role-
 | D12 | Instructor and student UI authorization and realtime monitoring | Chromium displayed live IDS alert and score; attack/campaign event UAT remains |
 | D13 | Anti-sharing and selective defensive checks | Cross-sandbox flag audit and r3 firewall UAT passed through direct Docker Orchestrator; managed policy integration remains |
 | D14 | Fresh benchmark, UAT evidence and consolidated report | Historical CSV restored; remaining measurements pending |
-| D15 | Existing campaign integration and defensive verification | Pending authorized lab acceptance |
-| D16 | Team-approved existing module integration and acceptance | Pending; no new payload implementation |
+| D15 | Existing campaign integration and defensive verification | Managed policy and UI campaign integration added 08/12/2026; authorized lab acceptance pending |
+| D16 | Team-approved existing module integration and acceptance | msf payload attached to scenario 11 behind `CR_MSF_ENABLED`; authorized lab acceptance pending |
 
 ## Reproduce non-privileged checks on the project host
 

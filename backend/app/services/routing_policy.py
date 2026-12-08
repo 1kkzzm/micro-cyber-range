@@ -1,11 +1,13 @@
 """Capabilities permitted on the managed lab path."""
 
 import re
-from ipaddress import IPv4Address, IPv4Interface, IPv4Network, ip_interface
+from ipaddress import IPv4Address, IPv4Interface, IPv4Network, ip_interface, ip_network
+from urllib.parse import urlsplit
 
 from app.core.config import settings
 from orchestrator.topology.schema import (
     DESKTOP_PORTS,
+    AttackDef,
     CheckKind,
     CheckSpec,
     ConsoleType,
@@ -20,12 +22,36 @@ IMAGES = {
     NodeKind.HOST: "cyberrange/host:latest",
     NodeKind.ROUTER: "cyberrange/router:latest",
     NodeKind.SERVER: "cyberrange/server:latest",
+    NodeKind.ATTACKER: "cyberrange/attacker:latest",
     NodeKind.IDS: "cyberrange/ids:latest",
     NodeKind.TRAFFIC: "cyberrange/traffic:latest",
     NodeKind.DESKTOP: "cyberrange/desktop:latest",
     NodeKind.VM: "cyberrange/vm:latest",
     NodeKind.VPN: "cyberrange/vpn:latest",
 }
+
+# Optional Metasploit image (D16). ~3.6 GB on disk, so it is opt-in through
+# CR_MSF_ENABLED instead of being part of the default image set.
+MSF_IMAGE = "cyberrange/attacker-msf:latest"
+
+# Attack scripts shipped inside each managed attacker image. Keep in sync with
+# images/attacker*/scripts/; an unknown script would only fail at run time.
+ATTACK_SCRIPTS: dict[str, frozenset[str]] = {
+    "cyberrange/attacker:latest": frozenset(
+        {"hydra_ssh.sh", "nmap_scan.sh", "sqlmap_sqli.sh", "sqli_probe.sh", "syn_flood.sh"}
+    ),
+    MSF_IMAGE: frozenset({"msf_ssh_login.sh"}),
+}
+
+ATTACK_ARG_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,19}$")
+# Values become one argv element (`--key value`) and msf_ssh_login.sh interpolates
+# them into an msfconsole command, so forbid shell/console metacharacters.
+ATTACK_ARG_VALUE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/?=&%+@~,-]{0,199}$")
+ATTACK_KEYS_MAX = 16
+ATTACK_DESTINATION_KEYS = frozenset({"target", "url", "rhost", "rhosts", "host"})
+MITRE_RE = re.compile(r"^T\d{4}(\.\d{3})?$")
+MANAGED_CHECK_PORTS = frozenset({22, 80})
+ATTACKER_SHELLS = frozenset({"/bin/sh", "/bin/bash"})
 
 
 def _supports_vpn(node: Node, topo: Topology, endpoint: str) -> bool:
@@ -56,21 +82,114 @@ def _supports_vpn(node: Node, topo: Topology, endpoint: str) -> bool:
     )
 
 
-def _supports_check(check: CheckSpec, nodes: dict[str, Node]) -> bool:
+def _managed_attacker_images(msf_enabled: bool) -> frozenset[str]:
+    images = {IMAGES[NodeKind.ATTACKER]}
+    if msf_enabled:
+        images.add(MSF_IMAGE)
+    return frozenset(images)
+
+
+def _supports_attacker(node: Node, msf_enabled: bool) -> bool:
+    """An attacker node is the only source of attack traffic, so keep it operator-only."""
+    if node.image not in _managed_attacker_images(msf_enabled):
+        return False
+    if node.student_access or node.console.type not in {ConsoleType.NONE, ConsoleType.SHELL}:
+        return False
+    if node.console.type == ConsoleType.SHELL and (
+        node.console.user is not None or node.console.shell not in ATTACKER_SHELLS
+    ):
+        return False
+    if node.exec or node.env:
+        return False
+    if not node.interfaces or any(interface.ip is None for interface in node.interfaces):
+        return False
+    return all(
+        ip_interface(interface.ip).version == 4
+        for interface in node.interfaces
+        if interface.ip is not None
+    )
+
+
+def _sandbox_subnets(topo: Topology) -> list[IPv4Network]:
+    subnets: list[IPv4Network] = []
+    for network in topo.networks:
+        if not network.subnet:
+            continue
+        try:
+            parsed = ip_network(network.subnet)
+        except ValueError:
+            continue
+        if isinstance(parsed, IPv4Network):
+            subnets.append(parsed)
+    return subnets
+
+
+def _destination_inside_sandbox(value: str | int, subnets: list[IPv4Network]) -> bool:
+    """Attack destinations must be an address/URL inside a declared sandbox segment."""
+    text = str(value)
+    if "://" in text:
+        host = urlsplit(text).hostname
+        if host is None:
+            return False
+        try:
+            address = IPv4Address(host)
+        except ValueError:
+            return False
+        return any(address in subnet for subnet in subnets)
+    try:
+        network = IPv4Network(text, strict=False)
+    except ValueError:
+        return False
+    return any(network.subnet_of(subnet) for subnet in subnets)
+
+
+def _supports_attack(attack: AttackDef, nodes: dict[str, Node], subnets: list[IPv4Network]) -> bool:
+    source = nodes.get(attack.source)
+    if source is None or source.kind != NodeKind.ATTACKER:
+        return False
+    if attack.script not in ATTACK_SCRIPTS.get(source.image, frozenset()):
+        return False
+    if attack.mitre is not None and MITRE_RE.fullmatch(attack.mitre) is None:
+        return False
+    if len(attack.args) > ATTACK_KEYS_MAX:
+        return False
+    for key, value in attack.args.items():
+        if ATTACK_ARG_NAME_RE.fullmatch(key) is None:
+            return False
+        if ATTACK_ARG_VALUE_RE.fullmatch(str(value)) is None:
+            return False
+        if isinstance(value, int) and not 0 <= value <= 86_400:
+            return False
+        if key in ATTACK_DESTINATION_KEYS and not _destination_inside_sandbox(value, subnets):
+            return False
+    return True
+
+
+def _supports_check(
+    check: CheckSpec, nodes: dict[str, Node], attacker_images: frozenset[str]
+) -> bool:
     if check.kind in {CheckKind.PING, CheckKind.PING_BLOCKED}:
         return True
     if (
         check.kind not in {CheckKind.PORT_OPEN, CheckKind.PORT_CLOSED}
-        or check.port != 80
+        or check.port not in MANAGED_CHECK_PORTS
         or check.protocol != "tcp"
         or check.expect_regex is not None
         or check.forbidden_regex is not None
     ):
         return False
     source = nodes.get(check.source) if check.source else None
-    if source is None or source.kind != NodeKind.HOST or source.student_access:
+    if source is None or source.student_access:
         return False
-    if source.console.type != ConsoleType.NONE or not check.target:
+    if source.kind == NodeKind.HOST:
+        if source.console.type != ConsoleType.NONE:
+            return False
+    elif source.kind == NodeKind.ATTACKER:
+        if source.image not in attacker_images or source.console.type != ConsoleType.NONE:
+            return False
+    else:
+        return False
+    if not check.target:
         return False
     try:
         target = IPv4Address(check.target)
@@ -142,9 +261,8 @@ def supports_runtime(
     desktop_enabled: bool = False,
     vm_enabled: bool = False,
     vpn_endpoint: str | None = None,
+    msf_enabled: bool = False,
 ) -> bool:
-    if topo.attacks:
-        return False
     ids = topo.monitoring.ids
     if ids and (
         network_driver != "linux-bridge"
@@ -160,8 +278,12 @@ def supports_runtime(
         or not _supports_vpn(vpn_nodes[0], topo, vpn_endpoint)
     ):
         return False
+    attacker_images = _managed_attacker_images(msf_enabled)
     for node in topo.nodes:
-        if IMAGES.get(node.kind) != node.image or node.exec or node.env:
+        if node.kind == NodeKind.ATTACKER:
+            if not _supports_attacker(node, msf_enabled):
+                return False
+        elif IMAGES.get(node.kind) != node.image or node.exec or node.env:
             return False
         if node.kind == NodeKind.DESKTOP:
             if (
@@ -211,6 +333,9 @@ def supports_runtime(
     nodes = {node.name: node for node in topo.nodes}
     if not _supports_traffic(topo, nodes, network_driver):
         return False
+    subnets = _sandbox_subnets(topo)
+    if any(not _supports_attack(attack, nodes, subnets) for attack in topo.attacks):
+        return False
     for challenge in topo.challenges:
         if challenge.type == "flag" and challenge.flag is not None:
             injection = challenge.flag.inject
@@ -231,7 +356,7 @@ def supports_runtime(
             challenge.type != "check"
             or challenge.check is None
             or any(
-                not _supports_check(check, nodes)
+                not _supports_check(check, nodes, attacker_images)
                 for check in [challenge.check, *challenge.hidden_checks]
             )
         ):
@@ -246,4 +371,5 @@ def supports_configured_runtime(topo: Topology) -> bool:
         desktop_enabled=settings.desktop_enabled,
         vm_enabled=settings.vm_enabled,
         vpn_endpoint=settings.vpn_public_host if settings.vpn_enabled else None,
+        msf_enabled=settings.msf_enabled,
     )

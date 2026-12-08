@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { Crosshair, Play } from "lucide-react";
+import { Crosshair, Play, Radar } from "lucide-react";
 import { useEffect } from "react";
 import { api } from "../../api/client";
-import { useRunAttack } from "../../api/hooks";
+import { useRunAttack, useRunCampaign } from "../../api/hooks";
 import type { AttackCatalogItem, AttackRun, SandboxEvent } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 
 /**
  * Attack injection (Step 7) — chỉ instructor/admin. Bấm để chạy script trong node attacker;
  * Output từ WS được gắn với run_id. Lịch sử API cung cấp output đầy đủ khi đã hoàn tất.
+ * Nút **Run campaign** chạy toàn bộ attack của scenario theo thứ tự YAML (D15).
  */
 export default function AttackPanel({ sandboxId, events }: { sandboxId: string; events: SandboxEvent[] }) {
   const catalog = useQuery({
@@ -21,11 +22,13 @@ export default function AttackPanel({ sandboxId, events }: { sandboxId: string; 
     refetchInterval: 5000,
   });
   const run = useRunAttack(sandboxId);
+  const campaign = useRunCampaign(sandboxId);
   const { refetch: refreshHistory } = history;
-  const finishedRun = events.find(event => event.type === "attack.finished")?.run_id;
+  const finishedRuns = events.filter(event => event.type === "attack.finished").length;
+  const campaigns = events.filter(event => event.type === "campaign.started").length;
   useEffect(() => {
-    if (finishedRun) void refreshHistory();
-  }, [finishedRun, refreshHistory]);
+    if (finishedRuns > 0 || campaigns > 0) void refreshHistory();
+  }, [finishedRuns, campaigns, refreshHistory]);
 
   const liveOutput = new Map<string, string[]>();
   for (const event of events.slice().reverse()) {
@@ -36,13 +39,28 @@ export default function AttackPanel({ sandboxId, events }: { sandboxId: string; 
   }
   const savedIds = new Set(history.data?.map(item => item.id));
   const hasRuns = (history.data?.length ?? 0) > 0 || liveOutput.size > 0;
+  const hasCatalog = (catalog.data?.length ?? 0) > 0;
   return (
     <section className="card space-y-3">
-      <h3 className="panel-title text-bad">
-        <Crosshair size={16} aria-hidden="true" /> Red Team
-      </h3>
-      <ApiErrorBox error={catalog.error ?? run.error} />
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="panel-title text-bad">
+          <Crosshair size={16} aria-hidden="true" /> Red Team
+        </h3>
+        {hasCatalog && (
+          <button type="button" className="btn-ghost btn-sm"
+            disabled={campaign.isPending || run.isPending}
+            onClick={() => campaign.mutate()}>
+            <Radar size={13} aria-hidden="true" /> Run campaign
+          </button>
+        )}
+      </div>
+      <ApiErrorBox error={catalog.error ?? run.error ?? campaign.error} />
       <ApiErrorBox error={history.error} />
+      {campaign.isSuccess && (
+        <p className="text-xs text-muted" role="status">
+          Campaign queued. Each payload starts when the previous one finishes.
+        </p>
+      )}
       {catalog.data?.length === 0 && <p className="text-muted">No attacks are available for this lab.</p>}
       <ul className="divide-y divide-line">
         {catalog.data?.map((a) => (

@@ -14,6 +14,8 @@ SAMPLES = [
     ROOT / "topologies/scenario-02-routing-monitor/topology.yaml",
     ROOT / "topologies/scenario-01-waf-sqli/topology.yaml",
     ROOT / "topologies/scenario-02-ospf-ids/topology.yaml",
+    ROOT / "topologies/scenario-10-adversary-campaign/topology.yaml",
+    ROOT / "topologies/scenario-11-msf-payload/topology.yaml",
 ]
 
 MINIMAL = """

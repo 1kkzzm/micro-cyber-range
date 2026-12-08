@@ -172,6 +172,14 @@ case "${VM_ENABLED,,}" in
   *) c_err "CR_VM_ENABLED không hợp lệ. Dùng 0 hoặc 1." ;;
 esac
 env_set CR_VM_ENABLED "$VM_ENABLED"
+# Image Metasploit (~3.6GB, D16) chỉ dùng cho scenario adversary có payload msf.
+MSF_ENABLED=${CR_MSF_ENABLED:-$(sed -n 's/^CR_MSF_ENABLED=//p' .env | tail -n 1)}
+case "${MSF_ENABLED,,}" in
+  1|true|yes|on) MSF_ENABLED=1 ;;
+  0|false|no|off|'') MSF_ENABLED=0 ;;
+  *) c_err "CR_MSF_ENABLED không hợp lệ. Dùng 0 hoặc 1." ;;
+esac
+env_set CR_MSF_ENABLED "$MSF_ENABLED"
 # Cách mirror traffic sang IDS theo kết quả thử kernel ở bước 2 (tc | hub)
 env_set ORCH_IDS_MIRROR "$IDS_MIRROR"
 ADMIN_PW=$(grep ^CR_BOOTSTRAP_ADMIN_PASSWORD= .env | cut -d= -f2-)
@@ -198,12 +206,13 @@ if (( BUILD )); then
   # trên VM: `apk add` đứng 2 giờ, không còn kết nối TCP nào).
   BUILD_TIMEOUT=${CR_BUILD_TIMEOUT:-900}
   FAILED=()
-  MANAGED_IMAGES=(router host server traffic ids)
+  MANAGED_IMAGES=(router host server traffic ids attacker)
   (( GUI )) && MANAGED_IMAGES+=(desktop)
   (( VM_ENABLED )) && MANAGED_IMAGES+=(vm)
+  (( MSF_ENABLED )) && MANAGED_IMAGES+=(attacker-msf)
   NODE_IMAGES=("${MANAGED_IMAGES[@]}")
   if (( ! MANAGED )); then
-    NODE_IMAGES+=(attacker webapp waf)
+    NODE_IMAGES+=(webapp waf)
     (( VM_ENABLED )) || NODE_IMAGES+=(vm)
   fi
   for img in "${NODE_IMAGES[@]}"; do
