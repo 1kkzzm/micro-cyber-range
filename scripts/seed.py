@@ -30,12 +30,18 @@ FALLBACK_FIXTURE = ("ospf-routing", "examples/ospf-routing/topology.yaml")
 CTF_FIXTURE = ("ctf-fundamentals", "scenario-03-ctf-fundamentals/topology.yaml")
 CTF_LINUX_FIXTURE = ("linux-file-discovery", "ctf-linux-file-discovery/topology.yaml")
 CTF_TCP_FIXTURE = ("tcp-line-protocol", "ctf-tcp-line-protocol/topology.yaml")
-CTF_MODERN_FIXTURE = ("modern-ctf-crypto", "ctf-modern-crypto/topology.yaml")
+CTF_MODERN_CRYPTO_FIXTURE = ("modern-ctf-crypto", "ctf-modern-crypto/topology.yaml")
+CTF_MODERN_REVERSE_FIXTURE = ("modern-ctf-reverse", "ctf-modern-reverse/topology.yaml")
+CTF_MODERN_FORENSICS_FIXTURE = (
+    "modern-ctf-forensics",
+    "ctf-modern-forensics/topology.yaml",
+)
 WEB_FIXTURE = ("web-access-policy", "scenario-04-web-access-policy/topology.yaml")
 EVIDENCE_FIXTURE = ("web-security-review", "scenario-05-web-security-evidence/topology.yaml")
 SOC_FIXTURE = ("soc-incident-triage", "scenario-06-soc-incident-triage/topology.yaml")
 TRAFFIC_FIXTURE = ("traffic-monitoring", "scenario-07-traffic-monitoring/topology.yaml")
 ADVERSARY_FIXTURE = ("adversary-campaign", "scenario-10-adversary-campaign/topology.yaml")
+AD_WEB_FIXTURE = ("ad-web-service", "ad-web-service/topology.yaml")
 MSF_FIXTURE = ("msf-ssh-payload", "scenario-11-msf-payload/topology.yaml")
 DESKTOP_FIXTURE = ("managed-desktop-protocols", "examples/managed-desktop-protocols.yaml")
 VM_FIXTURE = ("example-vm-node", "examples/vm-node.yaml")
@@ -48,6 +54,8 @@ LEARNING_TOPICS = {
     "linux-file-discovery": ("Fundamentals", 21),
     "tcp-line-protocol": ("Fundamentals", 22),
     "modern-ctf-crypto": ("Crypto", 24),
+    "modern-ctf-reverse": ("Reverse", 25),
+    "modern-ctf-forensics": ("Forensics", 26),
     "web-access-policy": ("Web Security", 30),
     "web-security-review": ("Web Security", 40),
     "ospf-routing-monitor": ("Network", 50),
@@ -56,6 +64,7 @@ LEARNING_TOPICS = {
     "soc-incident-triage": ("Defense", 70),
     "traffic-monitoring": ("Defense", 80),
     "adversary-campaign": ("Defense", 90),
+    "ad-web-service": ("Defense", 92),
     "msf-ssh-payload": ("Defense", 95),
     "managed-desktop-protocols": ("Platform", 100),
     "example-vm-node": ("Platform", 110),
@@ -249,13 +258,15 @@ async def seed() -> None:
             CTF_FIXTURE,
             CTF_LINUX_FIXTURE,
             CTF_TCP_FIXTURE,
-            CTF_MODERN_FIXTURE,
+            CTF_MODERN_CRYPTO_FIXTURE,
+            CTF_MODERN_REVERSE_FIXTURE,
+            CTF_MODERN_FORENSICS_FIXTURE,
             WEB_FIXTURE,
             EVIDENCE_FIXTURE,
             SOC_FIXTURE,
         )
         if settings.network_driver == "linux-bridge":
-            fixtures += (TRAFFIC_FIXTURE, ADVERSARY_FIXTURE)
+            fixtures += (TRAFFIC_FIXTURE, ADVERSARY_FIXTURE, AD_WEB_FIXTURE)
         if settings.msf_enabled and settings.network_driver == "linux-bridge":
             fixtures += (MSF_FIXTURE,)
         if settings.desktop_enabled and settings.network_driver == "linux-bridge":

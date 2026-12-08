@@ -221,12 +221,13 @@ def _rule_defense(t: Topology) -> list[str]:
             errors.append(f"defense.{label}: node '{check.source}' không tồn tại")
     if defense.sla.source and defense.sla.source == defense.defense.source:
         errors.append("defense.sla và defense.defense phải dùng hai máy khác nhau")
-    if defense.sla.kind not in {CheckKind.PING, CheckKind.PORT_OPEN}:
+    if defense.sla.kind not in {CheckKind.PING, CheckKind.PORT_OPEN, CheckKind.HTTP_OK}:
         errors.append(f"defense.sla: kind '{defense.sla.kind}' không dùng để kiểm SLA")
     if defense.defense.kind not in {
         CheckKind.PING_BLOCKED,
         CheckKind.PORT_CLOSED,
         CheckKind.ATTACK_BLOCKED,
+        CheckKind.HTTP_EXPLOIT,
     }:
         errors.append(
             f"defense.defense: kind '{defense.defense.kind}' không dùng để kiểm phòng thủ"

@@ -206,7 +206,7 @@ if (( BUILD )); then
   # trên VM: `apk add` đứng 2 giờ, không còn kết nối TCP nào).
   BUILD_TIMEOUT=${CR_BUILD_TIMEOUT:-900}
   FAILED=()
-  MANAGED_IMAGES=(router host server traffic ids attacker)
+  MANAGED_IMAGES=(router host server webapp traffic ids attacker)
   (( GUI )) && MANAGED_IMAGES+=(desktop)
   (( VM_ENABLED )) && MANAGED_IMAGES+=(vm)
   (( MSF_ENABLED )) && MANAGED_IMAGES+=(attacker-msf)

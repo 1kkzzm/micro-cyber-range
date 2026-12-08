@@ -773,3 +773,21 @@ tiếp và API). Sáu lỗi còn lại vẫn chỉ do fixture `tmp_path` bị sa
 runtime**: cần stack có Celery worker + Beat và image attacker/target để xác nhận thời gian ba lượt,
 điểm SLA/Defense và panel trên trình duyệt.
 
+### 5.31 Challenge nâng cao và A/D web service (09/12/2026)
+
+- Bộ CTF nâng cao được tách thành ba scenario standalone: `modern-ctf-crypto` (RSA common modulus
+  + nonce reuse), `modern-ctf-reverse` (license checker), `modern-ctf-forensics` (nginx log). Mỗi
+  user nhận artifact sinh từ flag HMAC; generator nằm trong `orchestrator/topology/artifacts.py`.
+- A/D mới `ad-web-service`: target `cyberrange/webapp` có SQLi, attacker chạy `sqli_probe.sh`,
+  checker `http_ok` (canary) + `http_exploit` (attacker, fail nếu còn `CR{...}`). Ba lượt × 120
+  giây, 15 + 15 điểm/lượt; flag inject vào `/app/data/flag.txt`.
+- Lượt thử trên Docker Desktop (linux-bridge): sandbox A/D provision sang `RUNNING`; SQLi trả flag
+  `CR{...}`; sau khi chặn IP attacker bằng `iptables` trên target, canary vẫn nhận HTTP 200 và
+  check `protect-shop` chuyển `solved=true` (300 điểm). Lượt defense 1 ghi **SLA PASS + Defense
+  PASS = 30 điểm**; lượt 2 tự mở tiếp.
+- Kiểm thử: backend **315 pass, 1 skip, coverage 78%**. Bộ mới gồm `orchestrator/tests/test_artifacts.py`
+  (5 ca), `backend/tests/test_http_defense.py` (4 ca) và `backend/tests/test_advanced_ctf.py` (3
+  scenario). Chưa đo lại trên VPS Ubuntu; các số provision/latency của 5.29 vẫn giữ nguyên.
+
+
+

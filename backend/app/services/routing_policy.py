@@ -27,7 +27,14 @@ def supports_guided_practice(topology: Topology) -> bool:
         and topology.defense is None
         and not any(node.kind == NodeKind.ATTACKER or node.exec for node in topology.nodes)
         and not any(
-            check is not None and check.kind in {CheckKind.ATTACK_BLOCKED, CheckKind.COMMAND}
+            check is not None
+            and check.kind
+            in {
+                CheckKind.ATTACK_BLOCKED,
+                CheckKind.COMMAND,
+                CheckKind.HTTP_OK,
+                CheckKind.HTTP_EXPLOIT,
+            }
             for challenge in topology.challenges
             for check in [challenge.check, *challenge.hidden_checks]
         )
@@ -66,7 +73,11 @@ ATTACK_ARG_VALUE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/?=&%+@~,-]{0,199}$"
 ATTACK_KEYS_MAX = 16
 ATTACK_DESTINATION_KEYS = frozenset({"target", "url", "rhost", "rhosts", "host"})
 MITRE_RE = re.compile(r"^T\d{4}(\.\d{3})?$")
-MANAGED_CHECK_PORTS = frozenset({22, 80})
+MANAGED_CHECK_PORTS = frozenset({22, 80, 5000})
+WEBAPP_IMAGE = "cyberrange/webapp:latest"
+HTTP_CHECK_PORTS = frozenset({80, 5000})
+HTTP_OK_PATHS = frozenset({"/", "/about", "/health"})
+HTTP_EXPLOIT_PATHS = frozenset({"/products"})
 ATTACKER_SHELLS = frozenset({"/bin/sh", "/bin/bash"})
 
 
@@ -191,11 +202,68 @@ def _supports_defense(
     )
 
 
+def _supports_http_check(
+    check: CheckSpec, nodes: dict[str, Node], attacker_images: frozenset[str]
+) -> bool:
+    if (
+        check.kind not in {CheckKind.HTTP_OK, CheckKind.HTTP_EXPLOIT}
+        or check.port not in HTTP_CHECK_PORTS
+        or check.protocol != "tcp"
+        or check.command is not None
+    ):
+        return False
+    if check.kind == CheckKind.HTTP_OK:
+        if (
+            check.path not in HTTP_OK_PATHS
+            or check.query is not None
+            or check.forbidden_regex is not None
+            or (check.expect_regex is not None and len(check.expect_regex) > 128)
+        ):
+            return False
+    elif (
+        check.path not in HTTP_EXPLOIT_PATHS
+        or not check.query
+        or check.query.strip() != check.query
+        or len(check.query) > 512
+        or check.forbidden_regex != r"CR\{"
+        or check.expect_regex is not None
+    ):
+        return False
+    source = nodes.get(check.source) if check.source else None
+    if source is None or source.student_access:
+        return False
+    if check.kind == CheckKind.HTTP_OK:
+        if source.kind != NodeKind.HOST or source.console.type != ConsoleType.NONE:
+            return False
+    elif source.kind != NodeKind.ATTACKER or source.image not in attacker_images:
+        return False
+    elif source.console.type != ConsoleType.NONE:
+        return False
+    try:
+        target = IPv4Address(check.target or "")
+    except ValueError:
+        return False
+    segments = {interface.network for interface in source.interfaces if interface.ip}
+    for node in nodes.values():
+        if node.kind != NodeKind.SERVER or node.image != WEBAPP_IMAGE:
+            continue
+        for interface in node.interfaces:
+            if (
+                interface.network in segments
+                and interface.ip is not None
+                and interface.ip.partition("/")[0] == str(target)
+            ):
+                return True
+    return False
+
+
 def _supports_check(
     check: CheckSpec, nodes: dict[str, Node], attacker_images: frozenset[str]
 ) -> bool:
     if check.kind in {CheckKind.PING, CheckKind.PING_BLOCKED}:
         return True
+    if check.kind in {CheckKind.HTTP_OK, CheckKind.HTTP_EXPLOIT}:
+        return _supports_http_check(check, nodes, attacker_images)
     if (
         check.kind not in {CheckKind.PORT_OPEN, CheckKind.PORT_CLOSED}
         or check.port not in MANAGED_CHECK_PORTS
@@ -309,6 +377,10 @@ def supports_runtime(
         if node.kind == NodeKind.ATTACKER:
             if not _supports_attacker(node, msf_enabled):
                 return False
+        elif node.kind == NodeKind.SERVER and node.image == WEBAPP_IMAGE:
+            # A managed web-service A/D lab: only valid together with a defense block.
+            if topo.defense is None or node.exec or node.env or node.files:
+                return False
         elif IMAGES.get(node.kind) != node.image or node.exec or node.env:
             return False
         if node.kind == NodeKind.DESKTOP:
@@ -365,29 +437,35 @@ def supports_runtime(
     if not _supports_defense(topo.defense, nodes, attacker_images):
         return False
     for challenge in topo.challenges:
-        if challenge.type == "flag" and challenge.flag is not None:
-            injection = challenge.flag.inject
-            if injection is None:
-                continue
+        injection = challenge.flag.inject if challenge.flag is not None else None
+        if injection is not None:
             target = nodes.get(injection.node)
             artifact_path = rf"/home/student/\.?ctf-{challenge.key}\.[a-z0-9]{{1,8}}"
-            if (
-                target is None
-                or target.kind != NodeKind.HOST
-                or target.interfaces
-                or not target.student_access
-                or target.console.type != ConsoleType.SHELL
-                or re.fullmatch(artifact_path, injection.path) is None
-            ):
+            host_ok = (
+                target is not None
+                and target.kind == NodeKind.HOST
+                and not target.interfaces
+                and target.student_access
+                and target.console.type == ConsoleType.SHELL
+                and re.fullmatch(artifact_path, injection.path) is not None
+            )
+            webapp_ok = (
+                target is not None
+                and target.kind == NodeKind.SERVER
+                and target.image == WEBAPP_IMAGE
+                and target.student_access
+                and target.console.type == ConsoleType.SHELL
+                and injection.path == "/app/data/flag.txt"
+            )
+            if not (host_ok or webapp_ok):
                 return False
-        elif (
-            challenge.type != "check"
-            or challenge.check is None
-            or any(
+        if challenge.type == "check":
+            if challenge.check is None or any(
                 not _supports_check(check, nodes, attacker_images)
                 for check in [challenge.check, *challenge.hidden_checks]
-            )
-        ):
+            ):
+                return False
+        elif challenge.type != "flag":
             return False
     return True
 

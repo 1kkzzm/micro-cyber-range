@@ -218,6 +218,8 @@ Mỗi challenge có thể khai báo `category` (tối đa 80 ký tự), `difficu
 | `port_closed` | như trên | exit ≠ 0 |
 | `command` | `command` trên `node` | exit = `expect_exit_code` và khớp `expect_regex` |
 | `file_contains` | `cat <path>` trên `node` | khớp `expect_regex` |
+| `http_ok` | `curl -fsS http://<target>:<port><path>` trên `from` | HTTP 2xx và body khớp `expect_regex` |
+| `http_exploit` | `curl --get --data-urlencode <query> http://<target>:<port><path>` trên `from` | body không khớp `forbidden_regex` (kể cả khi bị chặn) |
 
 `flag.inject.encoding` mặc định là `text`, có thể đặt thành `base64`, `hex`, `rot13` hoặc `gzip`.
 `flag.inject.content` có thể chứa mẫu nội dung tối đa 16.384 ký tự, với đúng một `{flag}`.
@@ -264,7 +266,29 @@ Trong lab quản lý qua web, file flag phải có dạng `/home/student/ctf-<ke
 Managed lab cho phép `port_open` và `port_closed` khi kiểm tra TCP 80 từ một node `host`
 khóa console và quyền truy cập sinh viên tới IPv4 của node `server` trên cùng segment.
 
-## 10. Rule ngữ nghĩa (validator)
+### 9.2 HTTP checks cho lab Attack/Defense
+
+Lab A/D dùng `http_ok` cho SLA và `http_exploit` cho Defense. Managed policy chỉ cho phép:
+- `http_ok` từ node `host` ẩn console, path `/`, `/about`, `/health`, target là `cyberrange/webapp`
+  trong cùng segment, port 80/5000.
+- `http_exploit` từ node attacker, path `/products`, query tối đa 512 ký tự, `forbidden_regex`
+  đúng `CR\{`; checker bỏ qua lỗi kết nối (coi như đã chặn) và chỉ fail khi body còn lộ flag.
+
+```yaml
+sla: { kind: http_ok, from: canary, target: 10.250.40.10, port: 5000, path: /about, expect_regex: NetShop }
+defense:
+  kind: http_exploit
+  from: attacker
+  target: 10.250.40.10
+  port: 5000
+  path: /products
+  query: "id=1' UNION SELECT name,value,3 FROM secrets--"
+  forbidden_regex: "CR\\{"
+```
+
+`cyberrange/webapp` được phép cho node `server` khi topology có khối `defense`; flag có thể inject vào
+`/app/data/flag.txt` để checker phát hiện rò rỉ. Xem Scenario 12 trong `docs/12-scenarios.md`.
+
 
 Đã có: trùng tên (node/network/challenge/attack); interface trỏ network không tồn tại; IP ngoài
 subnet; IP trùng trong cùng network; tham chiếu node không tồn tại; attack phải từ node

@@ -312,6 +312,8 @@ class CheckKind(StrEnum):
     COMMAND = "command"  # exec trên node, so exit code / regex
     FILE_CONTAINS = "file_contains"
     ATTACK_BLOCKED = "attack_blocked"  # D15: chay probe tan cong, dat khi bi chan (vd: 403) va output KHONG chua flag
+    HTTP_OK = "http_ok"  # GET URL tu node, dat khi 2xx va body khop expect_regex
+    HTTP_EXPLOIT = "http_exploit"  # chay payload HTTP tu attacker, dat khi khong ro forbidden_regex
 
 
 class CheckSpec(StrictModel):
@@ -322,10 +324,27 @@ class CheckSpec(StrictModel):
     port: int | None = Field(default=None, ge=1, le=65535)
     protocol: Literal["tcp", "udp"] = "tcp"
     command: str | None = None
-    path: str | None = None
+    path: str | None = Field(default=None, max_length=128)
+    query: str | None = Field(default=None, max_length=512)
     expect_regex: str | None = None
     expect_exit_code: int | None = 0
     forbidden_regex: str | None = None  # D15: output chua pattern nay -> check FAIL (vd: CR\\{)
+
+    @model_validator(mode="after")
+    def validate_http(self) -> CheckSpec:
+        if self.kind not in {CheckKind.HTTP_OK, CheckKind.HTTP_EXPLOIT}:
+            return self
+        if not (self.source and self.target and self.port and self.path):
+            raise ValueError("HTTP check cần from/target/port/path")
+        if not self.path.startswith("/") or any(char in self.path for char in " \t\r\n"):
+            raise ValueError("HTTP path phải bắt đầu bằng / và không có khoảng trắng")
+        if self.kind == CheckKind.HTTP_OK and self.query is not None:
+            raise ValueError("http_ok không dùng query")
+        if self.kind == CheckKind.HTTP_EXPLOIT and (not self.query or not self.forbidden_regex):
+            raise ValueError("http_exploit cần query và forbidden_regex")
+        if self.query and any(char in self.query for char in "\r\n"):
+            raise ValueError("HTTP query không được chứa xuống dòng")
+        return self
 
 
 class Challenge(StrictModel):

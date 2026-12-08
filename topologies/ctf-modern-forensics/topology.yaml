@@ -1,0 +1,34 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: modern-ctf-forensics
+  title: "Modern CTF: Forensics"
+  description: >
+    An access log captured during an incident. Find the request carrying the
+    flag in its session cookie, decode it and submit the flag.
+  difficulty: medium
+  estimatedMinutes: 25
+  tags: [ctf, forensics]
+
+networks: []
+nodes: []
+
+challenges:
+  - key: nginx-forensics
+    delivery: file
+    title: Suspicious Session
+    description: >
+      An access log was captured during an incident. Find the request that
+      carries a base64 flag in its session cookie and decode it.
+    points: 150
+    category: Forensics
+    difficulty: medium
+    rating: 3
+    type: flag
+    hints:
+      - The artifact is gzip-compressed; decompress it first.
+      - Only one session cookie decodes to a CR{...} flag.
+    flag:
+      file:
+        filename: access.log.gz
+        generator: nginx-forensics

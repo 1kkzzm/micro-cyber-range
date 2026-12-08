@@ -3,17 +3,16 @@
 Tài liệu này ghi lại cách các bộ challenge công khai được dùng làm **tham chiếu ý tưởng** và
 những gì còn phải làm để đưa challenge Attack/Defense (A/D) thực thụ vào nền tảng.
 
-## 1. Đã bổ sung: bộ CTF nâng cao
+## 1. Đã bổ sung: bộ CTF nâng cao (3 scenario)
 
-`topologies/ctf-modern-crypto/topology.yaml` có bốn challenge standalone, mỗi user nhận artifact
-riêng (flag HMAC), không cần sandbox:
+Mỗi scenario standalone, mỗi user nhận artifact riêng (flag HMAC), không cần sandbox:
 
-| Challenge | Generator | Điểm | Kỹ thuật |
-|---|---|---:|---|
-| RSA Common Modulus | `rsa-common-modulus` | 300 | extended GCD, modular inverse |
-| Nonce Reuse | `stream-nonce-reuse` | 250 | XOR hai ciphertext + known plaintext |
-| License Checker | `license-vm` | 200 | reverse XOR, rotate, position-dependent add |
-| Suspicious Session | `nginx-forensics` | 150 | gzip + lọc cookie + base64 |
+| Scenario | Challenge | Generator | Điểm | Kỹ thuật |
+|---|---|---|---:|---|
+| `ctf-modern-crypto` | RSA Common Modulus | `rsa-common-modulus` | 300 | extended GCD, modular inverse |
+| | Nonce Reuse | `stream-nonce-reuse` | 250 | XOR hai ciphertext + known plaintext |
+| `ctf-modern-reverse` | License Checker | `license-vm` | 200 | reverse XOR, rotate, add |
+| `ctf-modern-forensics` | Suspicious Session | `nginx-forensics` | 150 | gzip + cookie + base64 |
 
 Generator nằm trong `orchestrator/orchestrator/topology/artifacts.py`; artifact được sinh tại
 `GET /learning/labs/{scenario}/challenges/{key}/file`. Đây là implementation gốc, không chứa
@@ -30,38 +29,29 @@ binary/service code của repo ngoài.
   kiểm tra điều kiện của challenge gốc. Cách an toàn là lấy **kỹ thuật** (RSA common modulus,
   nonce reuse, VM reversing, log forensics) rồi viết lại artifact.
 
-## 3. Vì sao A/D chưa thể “chỉ copy YAML”
+## 3. Đã bổ sung: checker HTTP và service A/D
 
-Defense hiện tại (`defense` trong topology, `backend/app/workers/tasks/defense.py`) đã có:
-- vòng đấu theo lượt, attack tự động, chấm SLA + Defense, lưu điểm từng lượt;
-- attacker image với các script nmap/hydra/hping3/sqlmap;
-- check `ping`, `port_open`, `port_closed`, `command`, `file_contains`.
+Defense (`defense` trong topology, `backend/app/workers/tasks/defense.py`) đã có vòng đấu, attack
+tự động, chấm SLA + Defense và lưu điểm từng lượt. Để làm A/D thật, repo bổ sung:
 
-Một challenge A/D thật cần thêm:
-1. **Service image** có lỗ hổng và có thể vá (web/PHP/Flask, pwn binary + socat).
-2. **Checker** kiểm tra dịch vụ hợp lệ (SLA) và kiểm tra exploit bị chặn (Defense), không chỉ
-   port mở/đóng.
-3. **Exploit script** chạy từ attacker node (hoặc sidecar) và được policy allowlist.
-4. **Build + compose** cho image mới (managed setup hiện chỉ build các image lõi).
-5. **Chấm điểm**: mỗi lượt giữ điểm cũ, nhưng cần cờ/trạng thái service để phân biệt “vá đúng”
-   với “tắt dịch vụ”.
+1. **Service image** `cyberrange/webapp` (Flask + SQLite, SQLi ở `/products`), được build trong
+   chế độ managed và có `iptables`/`nftables` để sinh viên chặn attacker.
+2. **Checker HTTP**: `http_ok` (SLA từ canary) và `http_exploit` (bắn payload SQLi từ attacker,
+   fail nếu body còn `CR{...}`; kết nối bị chặn được coi là pass).
+3. **Exploit script** `sqli_probe.sh` có sẵn trong attacker image và được policy allowlist.
+4. **Build + compose**: `setup.sh --managed` build thêm `webapp`.
+5. **Chấm điểm**: mỗi lượt giữ điểm cũ; tắt dịch vụ sẽ fail SLA, nên không thể “chặn bằng cách tắt”.
 
-## 4. Đề xuất phase 2 (một lab A/D mẫu)
+Lab mẫu: `topologies/ad-web-service/topology.yaml` — 3 lượt × 120 giây, 15 điểm SLA + 15 điểm
+Defense, challenge `protect-shop` 300 điểm. Flag được inject vào `/app/data/flag.txt` để checker
+phát hiện rò rỉ.
 
-Chọn một service nhỏ, tự viết (không copy code):
+## 4. Hướng mở rộng tiếp
 
-- **NoteVault** — Flask + SQLite, có SQLi ở `/search` và IDOR ở `/note/<id>`; source cho sinh viên
-  tải/patch trong container.
-- Image `cyberrange/chal-notevault` (non-root, read-only rootfs, tmpfs cho DB).
-- Node: `target` (service), `canary` (client hợp lệ), `attacker`, `ids`.
-- Checker:
-  - SLA: `GET /health` từ canary trả 200 và `GET /note/1` đúng nội dung.
-  - Defense: payload SQLi/IDOR từ attacker bị 403/không trả dữ liệu.
-- Attack scripts: `http_sqli.sh`, `http_idor.sh` trong attacker image, policy allowlist.
-- `defense` block: 3 lượt × 120 giây, 15 điểm SLA + 15 điểm Defense.
-- Test: unit cho checker; live test trên linux-bridge; lưu JSON nghiệm thu.
-
-Sau lab mẫu này mới mở rộng sang pwn (binary + socat, checker TCP) và các challenge A/D khác.
+- Thêm service pwn (binary + socat, checker TCP) và IDOR/file-upload để đa dạng A/D.
+- Có thể thêm checker `http_blocked` cho WAF/403 và checker nội dung response.
+- Khi có nhiều service, mỗi service nên có image riêng và test live trên linux-bridge trước khi
+  đưa vào seed.
 
 ## 5. Tiêu chí không copy
 

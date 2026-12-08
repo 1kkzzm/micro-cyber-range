@@ -1,0 +1,34 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: modern-ctf-reverse
+  title: "Modern CTF: Reversing"
+  description: >
+    A small offline license checker. Reverse the byte transformation, recover
+    the accepted key and submit it.
+  difficulty: medium
+  estimatedMinutes: 30
+  tags: [ctf, reverse]
+
+networks: []
+nodes: []
+
+challenges:
+  - key: license-vm
+    delivery: file
+    title: License Checker
+    description: >
+      A small offline license checker accepts one key. Reverse the byte
+      transformation and submit the accepted license key.
+    points: 200
+    category: Reverse
+    difficulty: medium
+    rating: 4
+    type: flag
+    hints:
+      - The checker applies XOR, a left rotate by 3, then a position-dependent add.
+      - Reverse the operations from the last byte back to the first.
+    flag:
+      file:
+        filename: license_check.py
+        generator: license-vm

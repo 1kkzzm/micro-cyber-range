@@ -62,6 +62,26 @@ def plan_check(spec: CheckSpec) -> CheckPlan:
                 spec.expect_exit_code,
                 spec.expect_regex,
             )
+        case CheckKind.HTTP_OK:
+            plan = CheckPlan(
+                _req(spec.source, "from"),
+                f"curl -fsS --max-time 3 {shlex.quote(_http_url(spec))}",
+                0,
+                spec.expect_regex,
+            )
+        case CheckKind.HTTP_EXPLOIT:
+            # --data-urlencode giữ payload SQLi nguyên vẹn; `|| true` biến việc
+            # bị firewall chặn (curl exit 7/28) thành output rỗng, không phải lỗi check.
+            # max-time 3 < timeout 5 của run_checks để curl kịp thoát trước wrapper.
+            plan = CheckPlan(
+                _req(spec.source, "from"),
+                (
+                    f"curl -sS --max-time 3 --get --data-urlencode {shlex.quote(_req(spec.query, 'query'))} "
+                    f"{shlex.quote(_http_url(spec))} || true"
+                ),
+                0,
+                None,
+            )
         case CheckKind.FILE_CONTAINS:
             plan = CheckPlan(
                 _req(spec.node, "node"),
@@ -120,3 +140,16 @@ def _target(value: str | None) -> str:
     if target.startswith("-"):
         raise ValueError("target không hợp lệ")
     return shlex.quote(target)
+
+
+def _http_url(spec: CheckSpec) -> str:
+    target = _req(spec.target, "target")
+    if target.startswith("-") or any(char in target for char in " \t\r\n"):
+        raise ValueError("HTTP target không hợp lệ")
+    port = spec.port
+    if port is None:
+        raise ValueError("check thiếu port")
+    path = _req(spec.path, "path")
+    if not path.startswith("/"):
+        raise ValueError("HTTP path phải bắt đầu bằng /")
+    return f"http://{target}:{port}{path}"

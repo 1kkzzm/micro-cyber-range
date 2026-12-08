@@ -2,14 +2,14 @@ apiVersion: cyberrange.io/v1
 kind: Lab
 metadata:
   name: modern-ctf-crypto
-  title: "Modern CTF: Crypto, Reversing & Forensics"
+  title: "Modern CTF: Crypto"
   description: >
-    Standalone file-based challenges for students who already know the basics.
-    Each challenge generates a different artifact from your own flag, so copying
-    another student's answer does not work.
+    Standalone crypto challenges for students who already know the basics.
+    Each artifact is generated from your own flag, so another student's answer
+    does not work.
   difficulty: hard
-  estimatedMinutes: 90
-  tags: [ctf, crypto, reverse, forensics]
+  estimatedMinutes: 60
+  tags: [ctf, crypto]
 
 networks: []
 nodes: []
@@ -52,41 +52,3 @@ challenges:
       file:
         filename: stream_cipher.txt
         generator: stream-nonce-reuse
-
-  - key: license-vm
-    delivery: file
-    title: License Checker
-    description: >
-      A small offline license checker accepts one key. Reverse the byte
-      transformation and submit the accepted license key.
-    points: 200
-    category: Reverse
-    difficulty: medium
-    rating: 4
-    type: flag
-    hints:
-      - The checker applies XOR, a left rotate by 3, then a position-dependent add.
-      - Reverse the operations from the last byte back to the first.
-    flag:
-      file:
-        filename: license_check.py
-        generator: license-vm
-
-  - key: nginx-forensics
-    delivery: file
-    title: Suspicious Session
-    description: >
-      An access log was captured during an incident. Find the request that
-      carries a base64 flag in its session cookie and decode it.
-    points: 150
-    category: Forensics
-    difficulty: medium
-    rating: 3
-    type: flag
-    hints:
-      - The artifact is gzip-compressed; decompress it first.
-      - Only one session cookie decodes to a CR{...} flag.
-    flag:
-      file:
-        filename: access.log.gz
-        generator: nginx-forensics

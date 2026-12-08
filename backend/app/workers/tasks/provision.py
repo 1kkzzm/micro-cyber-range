@@ -107,7 +107,7 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
         flags = {
             challenge.key: flag_service.generate_flag(sid, challenge.key)
             for challenge in topo.challenges
-            if challenge.type == "flag" and challenge.flag and challenge.flag.inject
+            if challenge.flag and challenge.flag.inject
         }
         state = engine.provision(
             sid,

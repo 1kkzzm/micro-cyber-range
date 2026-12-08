@@ -1,0 +1,104 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: ad-web-service
+  title: "Attack/Defense: NetShop Web Service"
+  description: >
+    A vulnerable shop service is under a SQL injection campaign. Keep the
+    legitimate canary served while blocking the attacker's payload, round after
+    round.
+  difficulty: hard
+  estimatedMinutes: 45
+  tags: [attack-defense, web, sqli, defense]
+
+networks:
+  - name: service
+    subnet: 10.250.40.0/24
+
+nodes:
+  - name: attacker
+    kind: attacker
+    image: cyberrange/attacker:latest
+    resources: { cpus: 0.5, memory: 192m, pids: 256 }
+    console: { type: none }
+    student_access: false
+    interfaces:
+      - { name: eth1, network: service, ip: 10.250.40.66/24 }
+
+  - name: target
+    kind: server
+    image: cyberrange/webapp:latest
+    resources: { cpus: 0.5, memory: 256m, pids: 256 }
+    # Student needs a root shell to add the firewall rule; the Flask process
+    # itself keeps running as the unprivileged web user.
+    console: { type: shell, shell: /bin/sh, user: root }
+    student_access: true
+    interfaces:
+      - { name: eth1, network: service, ip: 10.250.40.10/24 }
+
+  - name: canary
+    kind: host
+    image: cyberrange/host:latest
+    resources: { cpus: 0.1, memory: 48m, pids: 64 }
+    console: { type: none }
+    student_access: false
+    interfaces:
+      - { name: eth1, network: service, ip: 10.250.40.20/24 }
+
+attacks:
+  - key: sqli-probe
+    title: SQL injection against /products
+    from: attacker
+    script: sqli_probe.sh
+    args: { url: "http://10.250.40.10:5000/products" }
+    mitre: T1190
+    timeout_seconds: 60
+
+defense:
+  rounds: 3
+  round_seconds: 120
+  attack_keys: [sqli-probe]
+  sla: { kind: http_ok, from: canary, target: 10.250.40.10, port: 5000, path: /about, expect_regex: "NetShop" }
+  defense:
+    kind: http_exploit
+    from: attacker
+    target: 10.250.40.10
+    port: 5000
+    path: /products
+    query: "id=1' UNION SELECT name,value,3 FROM secrets--"
+    forbidden_regex: "CR\\{"
+  points: { sla: 15, defense: 15 }
+
+challenges:
+  - key: protect-shop
+    type: check
+    title: "Keep NetShop online, block the SQLi"
+    description: >
+      The checker first confirms the canary still receives the shop page, then
+      sends the SQL injection payload from the attacker. Keep the service
+      healthy for the canary while the payload no longer returns the secret.
+    points: 300
+    category: Defense
+    difficulty: hard
+    rating: 5
+    hints:
+      - The attacker source address is visible in the lab graph and in attack output.
+      - Block only the attacker; the canary must keep receiving HTTP 200 from /about.
+      - A patched query that no longer returns the secret also passes.
+    check:
+      kind: http_ok
+      from: canary
+      target: 10.250.40.10
+      port: 5000
+      path: /about
+      expect_regex: "NetShop"
+    hidden_checks:
+      - kind: http_exploit
+        from: attacker
+        target: 10.250.40.10
+        port: 5000
+        path: /products
+        query: "id=1' UNION SELECT name,value,3 FROM secrets--"
+        forbidden_regex: "CR\\{"
+    flag:
+      inject: { node: target, path: /app/data/flag.txt }

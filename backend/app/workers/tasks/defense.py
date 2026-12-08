@@ -166,7 +166,7 @@ def evaluate_defense_round(self, sandbox_id: str, round_id: str) -> None:
                 runtime.client.close()
     points = (config.points.sla if sla_ok else 0) + (config.points.defense if defense_ok else 0)
     if not detail:
-        detail = f"SLA {'PASS' if sla_ok else 'FAIL'} · Defense {'PASS' if defense_ok else 'FAIL'}"
+        detail = f"SLA {'PASS' if sla_ok else 'FAIL'} | Defense {'PASS' if defense_ok else 'FAIL'}"
 
     with sync_session() as db:
         row = db.get(DefenseRound, round_uuid)

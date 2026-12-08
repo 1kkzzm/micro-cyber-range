@@ -72,27 +72,42 @@ nhật ký JSONL, bảng CSV và nhật ký theo thời gian, đảo ngược m�
 flag trong mục Challenges. Mỗi sandbox nhận một bộ flag riêng (trừ bài reverse dùng đáp án tĩnh).
 Các bài được gắn category `Crypto`, `Forensics` và `Reverse` để lọc trong danh mục challenge.
 
-### Scenario 3b — Modern CTF: Crypto, Reversing & Forensics
+### Scenario 3b — Modern CTF (Crypto, Reversing, Forensics)
 
-[Topology](../topologies/ctf-modern-crypto/topology.yaml) là bộ challenge standalone nâng cao, không
-cần sandbox: bốn artifact được sinh riêng cho từng user từ flag HMAC. Sinh viên tải file tại tab
-**Files** rồi nộp flag:
+Ba scenario standalone nâng cao, không cần sandbox. Mỗi user tải artifact sinh riêng từ flag HMAC
+tại tab **Files** rồi nộp flag:
 
-| Bài | Điểm | Kỹ thuật |
-|---|---:|---|
-| RSA Common Modulus | 300 | hai exponent, extended GCD, modular inverse |
-| Nonce Reuse | 250 | XOR hai ciphertext, khôi phục known plaintext |
-| License Checker | 200 | reverse XOR + rotate + position-dependent add |
-| Suspicious Session | 150 | giải nén access.log.gz, lọc cookie base64 |
+| Scenario | Bài | Điểm | Kỹ thuật |
+|---|---|---:|---|
+| [Modern CTF: Crypto](../topologies/ctf-modern-crypto/topology.yaml) | RSA Common Modulus | 300 | hai exponent, extended GCD, modular inverse |
+| | Nonce Reuse | 250 | XOR hai ciphertext, khôi phục known plaintext |
+| [Modern CTF: Reversing](../topologies/ctf-modern-reverse/topology.yaml) | License Checker | 200 | reverse XOR + rotate + position-dependent add |
+| [Modern CTF: Forensics](../topologies/ctf-modern-forensics/topology.yaml) | Suspicious Session | 150 | giải nén access.log.gz, lọc cookie base64 |
 
 Các generator nằm trong `orchestrator/topology/artifacts.py`; không có binary hay service code lấy từ
 repo ngoài. Ý tưởng bài tham khảo các bộ sưu tập CTF công khai (SniperOJ/Attack-Defense-Challenges và
 sajjadium/ctf-archives), nhưng nội dung được viết lại cho định dạng và flag của nền tảng này. Seed tự
-tạo scenario và giao cho sinh viên demo khi chạy `CR_SEED_REFRESH=1` hoặc `CR_SEED_DEMO=1`.
+tạo cả ba scenario và giao cho sinh viên demo khi chạy `CR_SEED_REFRESH=1` hoặc `CR_SEED_DEMO=1`.
+
+## Scenario 12 — Attack/Defense: NetShop Web Service
+
+[Topology](../topologies/ad-web-service/topology.yaml) là lab A/D hoàn chỉnh thay cho bài chỉ chặn
+SSH của Scenario 10:
+
+- `target` chạy `cyberrange/webapp` với SQL injection ở `/products?id=`; flag được inject vào
+  `/app/data/flag.txt`.
+- `attacker` tự chạy `sqli_probe.sh` ở đầu mỗi lượt; `canary` đại diện client hợp lệ.
+- Checker chấm hai phần độc lập: **SLA** `http_ok` trên `/about` từ canary, **Defense**
+  `http_exploit` từ attacker (đạt khi payload không trả về `CR{...}`).
+- Ba lượt × 120 giây, 15 điểm SLA + 15 điểm Defense mỗi lượt; điểm các lượt trước được giữ.
+- Sinh viên mở shell root của `target`, chặn riêng IP attacker bằng `nft`/`iptables` (hoặc vá query);
+  canary vẫn phải nhận HTTP 200. Challenge `protect-shop` (300 điểm) chạy cùng hai check này.
+- Image `webapp` được build trong chế độ managed và có sẵn `iptables`/`nftables`.
 
 Để cài cùng dữ liệu demo, chạy `CR_SEED_DEMO=1 ./setup.sh`. Với stack đã cập nhật, chạy
-`docker compose exec -T api python /srv/scripts/seed.py`. Giảng viên cũng có thể import YAML,
-công bố bài và giao cho sinh viên từ giao diện web.
+`docker compose exec -T api python /srv/scripts/seed.py` (thêm `-e CR_SEED_REFRESH=1` để cập nhật
+scenario đã có). Giảng viên cũng có thể import YAML, công bố bài và giao cho sinh viên từ web.
+
 
 ## Scenario 4 — Bảo vệ dịch vụ web nội bộ
 

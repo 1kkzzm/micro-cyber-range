@@ -9,52 +9,61 @@ from app.models import Challenge
 from app.services import event_bus, flag_service
 
 API = "/api/v1"
-ADVANCED = Path(__file__).resolve().parents[2] / "topologies/ctf-modern-crypto/topology.yaml"
+ROOT = Path(__file__).resolve().parents[2] / "topologies"
+SCENARIOS = {
+    "ctf-modern-crypto": {
+        "rsa-common-modulus": "rsa_common_modulus.txt",
+        "stream-nonce-reuse": "stream_cipher.txt",
+    },
+    "ctf-modern-reverse": {"license-vm": "license_check.py"},
+    "ctf-modern-forensics": {"nginx-forensics": "access.log.gz"},
+}
 
 
-async def test_advanced_file_challenges_are_published_and_scored(
+async def test_split_advanced_challenges_are_published_and_scored(
     client, instructor_headers, student_headers, monkeypatch
 ):
     monkeypatch.setattr(event_bus.get_async_redis(), "eval", AsyncMock(return_value=1))
-    created = await client.post(
-        f"{API}/scenarios",
-        json={"is_published": True, "topology_yaml": ADVANCED.read_text(encoding="utf-8")},
-        headers=instructor_headers,
-    )
-    assert created.status_code == 201, created.text
-    scenario = created.json()["id"]
     student = (await client.get(f"{API}/auth/me", headers=student_headers)).json()["id"]
-    assigned = await client.post(
-        f"{API}/assignments",
-        headers=instructor_headers,
-        json={"scenario_id": scenario, "student_ids": [student]},
-    )
-    assert assigned.status_code == 201
-    root = f"{API}/learning/labs/{scenario}"
+    created: dict[str, str] = {}
+    for folder, expected in SCENARIOS.items():
+        response = await client.post(
+            f"{API}/scenarios",
+            json={
+                "is_published": True,
+                "topology_yaml": (ROOT / folder / "topology.yaml").read_text(encoding="utf-8"),
+            },
+            headers=instructor_headers,
+        )
+        assert response.status_code == 201, response.text
+        scenario = response.json()["id"]
+        created[folder] = scenario
+        assigned = await client.post(
+            f"{API}/assignments",
+            headers=instructor_headers,
+            json={"scenario_id": scenario, "student_ids": [student]},
+        )
+        assert assigned.status_code == 201
+        entry = (
+            await client.get(f"{API}/learning/labs/{scenario}", headers=student_headers)
+        ).json()
+        assert entry["mode"] == "files" and entry["sandbox_id"] is None
+        assert set(entry["standalone"]) == set(expected)
+        for key, filename in expected.items():
+            file = await client.get(
+                f"{API}/learning/labs/{scenario}/challenges/{key}/file",
+                headers=student_headers,
+            )
+            assert file.status_code == 200, file.text
+            assert file.content
+            assert file.headers["content-disposition"].endswith(filename)
 
-    entry = (await client.get(root, headers=student_headers)).json()
-    assert entry["mode"] == "files" and entry["sandbox_id"] is None
-    assert set(entry["standalone"]) == {
-        "rsa-common-modulus",
-        "stream-nonce-reuse",
-        "license-vm",
-        "nginx-forensics",
-    }
-    for key, filename in (
-        ("rsa-common-modulus", "rsa_common_modulus.txt"),
-        ("stream-nonce-reuse", "stream_cipher.txt"),
-        ("license-vm", "license_check.py"),
-        ("nginx-forensics", "access.log.gz"),
-    ):
-        response = await client.get(f"{root}/challenges/{key}/file", headers=student_headers)
-        assert response.status_code == 200, response.text
-        assert response.content
-        assert response.headers["content-disposition"].endswith(filename)
-
+    crypto = created["ctf-modern-crypto"]
+    root = f"{API}/learning/labs/{crypto}"
     with sync_session() as db:
         challenge = db.scalar(
             select(Challenge).where(
-                Challenge.scenario_id == uuid.UUID(scenario),
+                Challenge.scenario_id == uuid.UUID(crypto),
                 Challenge.key == "rsa-common-modulus",
             )
         )
