@@ -2,8 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   BookOpen,
+  Flag,
   LayoutDashboard,
   LogOut,
+  Map,
   Server,
   Shield,
   Trophy,
@@ -23,6 +25,8 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     heading: "Workspace",
     items: [
       { to: "/", label: "Dashboard", icon: LayoutDashboard },
+      { to: "/learning-path", label: "Learning path", icon: Map, roles: ["student"] },
+      { to: "/challenges", label: "Challenges", icon: Flag, roles: ["student"] },
       { to: "/scoreboard", label: "Scoreboard", icon: Trophy },
     ],
   },

@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -36,6 +37,11 @@ class Scenario(UUIDPk, Timestamped, Base):
     assets_dir: Mapped[str | None] = mapped_column(String(255), nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     is_published: Mapped[bool] = mapped_column(Boolean, default=False)
+    first_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    learning_topic: Mapped[str] = mapped_column(
+        String(80), default="General", server_default="General"
+    )
+    learning_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     author_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -66,6 +72,11 @@ class Challenge(UUIDPk, Base):
     )
     spec: Mapped[dict] = mapped_column(JSON, default=dict)  # flag.inject / check spec
     order: Mapped[int] = mapped_column(Integer, default=0)
+    category: Mapped[str | None] = mapped_column(String(80))
+    difficulty: Mapped[str | None] = mapped_column(String(10))
+    rating: Mapped[int | None] = mapped_column(Integer)
+    first_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    release_tracked: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
 
     scenario: Mapped[Scenario] = relationship(back_populates="challenges")
 

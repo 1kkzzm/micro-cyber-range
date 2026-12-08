@@ -27,12 +27,13 @@ let mockPreviewState: {
 
 const useScenariosMock = vi.fn();
 const useSandboxesMock = vi.fn();
+const useScenarioMock = vi.fn((): unknown => ({ data: undefined, isPending: false, error: null }));
 
 vi.mock("../api/hooks", () => ({
   qk: { scenarios: ["scenarios"], sandboxes: ["sandboxes"], users: ["users"] },
   useValidateYaml: () => ({ ...mockValidateState, mutate: mockValidateMutate }),
   usePreviewYaml: () => ({ ...mockPreviewState, mutate: mockPreviewMutate }),
-  useScenario: () => ({ data: undefined, isPending: false, error: null }),
+  useScenario: () => useScenarioMock(),
   useScenarios: (live?: boolean, offset?: number) => useScenariosMock(live, offset),
   useSandboxes: (filters?: string, offset?: number) => useSandboxesMock(filters, offset),
   useAssignmentStudents: () => ({ data: { items: [], total: 0, limit: 50, offset: 0 }, error: null }),
@@ -147,6 +148,47 @@ nodes:
     expect(screen.queryByText(/Valid — 2 node/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("mock-graph")).not.toBeInTheDocument();
   });
+});
+
+it("protects an open challenge form from either save action and sends a blank topic as a reset", async () => {
+  useScenarioMock.mockReturnValue({ data: { etag: '"revision"', scenario: {
+    id: "lab-id", slug: "workshop", title: "Workshop", learning_topic: "Custom topic",
+    topology_yaml: "metadata: {name: workshop, tags: [routing]}\n",
+  } } });
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ id: "lab-id" }));
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/instructor/scenarios/lab-id"]}>
+          <Routes>
+            <Route path="/instructor/scenarios/:scenarioId" element={<ScenarioEditorPage />} />
+            <Route path="/instructor/scenarios" element={<p>Scenario list</p>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add challenge" }));
+    fireEvent.change(screen.getByLabelText("Title", { exact: true }), { target: { value: "Draft exercise" } });
+    const save = screen.getByRole("button", { name: "Save" });
+    const copy = screen.getByRole("button", { name: "Save as new draft" });
+    expect(save).toBeDisabled();
+    expect(copy).toBeDisabled();
+    fireEvent.click(save);
+    fireEvent.click(copy);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Title", { exact: true })).toHaveValue("Draft exercise");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(save).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Learning topic"), { target: { value: "" } });
+    fireEvent.click(save);
+    expect(await screen.findByText("Scenario list")).toBeVisible();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ learning_topic: "" });
+  } finally {
+    useScenarioMock.mockReset();
+    vi.unstubAllGlobals();
+  }
 });
 
 describe("TablePagination and staff list pages", () => {

@@ -750,6 +750,70 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/scenarios/{scenario_id}/draft-copy:
+    post:
+      tags:
+      - scenarios
+      summary: Copy Scenario Draft
+      operationId: copy_scenario_draft_api_v1_scenarios__scenario_id__draft_copy_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: scenario_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Scenario Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          description: ETag theo phiên bản từ GET scenario; cần cho sửa và xóa
+          title: If-Match
+        description: ETag theo phiên bản từ GET scenario; cần cho sửa và xóa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioOut'
+          headers:
+            ETag:
+              description: Strong scenario entity tag
+              schema:
+                type: string
+            Location:
+              schema:
+                type: string
+        '400':
+          description: If-Match không hợp lệ
+        '412':
+          description: ETag không khớp phiên bản hiện tại
+        '428':
+          description: Cần If-Match với ETag của phiên bản
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/assignments:
     post:
       tags:
@@ -1687,6 +1751,149 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/learning/progress:
+    get:
+      tags:
+      - learning
+      summary: Progress
+      operationId: progress_api_v1_learning_progress_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningProgress'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/learning/labs/{scenario_id}:
+    get:
+      tags:
+      - learning
+      summary: Lab Entry
+      operationId: lab_entry_api_v1_learning_labs__scenario_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: scenario_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Scenario Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningLabEntry'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/challenges:
+    get:
+      tags:
+      - learning
+      summary: Catalog
+      operationId: catalog_api_v1_challenges_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+          default: ''
+          title: Q
+      - name: category
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 80
+          default: ''
+          title: Category
+      - name: difficulty
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - easy
+            - medium
+            - hard
+            type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Difficulty
+      - name: solved
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: boolean
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Solved
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 25
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChallengeCatalog'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/learning/path:
+    get:
+      tags:
+      - learning
+      summary: Path
+      operationId: path_api_v1_learning_path_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/LearningTopic'
+                type: array
+                title: Response Path Api V1 Learning Path Get
+      security:
+      - OAuth2PasswordBearer: []
   /api/v1/admin/system:
     get:
       tags:
@@ -2071,6 +2278,35 @@ components:
       - username
       - password
       title: Body_token_api_v1_auth_token_post
+    ChallengeCatalog:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/LearningChallenge'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+        categories:
+          items:
+            type: string
+          type: array
+          title: Categories
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      - categories
+      title: ChallengeCatalog
     ChallengeOut:
       properties:
         id:
@@ -2338,6 +2574,24 @@ components:
       - failed
       - cancelled
       title: JobStatus
+    LabProgress:
+      properties:
+        scenario_id:
+          type: string
+          format: uuid
+          title: Scenario Id
+        solved:
+          type: integer
+          title: Solved
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - scenario_id
+      - solved
+      - total
+      title: LabProgress
     Leaderboard:
       properties:
         scenario_id:
@@ -2400,6 +2654,172 @@ components:
       - solved
       - last_award_at
       title: LeaderboardEntry
+    LearningChallenge:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        key:
+          type: string
+          title: Key
+        title:
+          type: string
+          title: Title
+        category:
+          type: string
+          title: Category
+        difficulty:
+          type: string
+          title: Difficulty
+        rating:
+          anyOf:
+          - type: integer
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Rating
+        solves:
+          type: integer
+          title: Solves
+        release_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Release Date
+        solved:
+          type: boolean
+          title: Solved
+        scenario_id:
+          type: string
+          format: uuid
+          title: Scenario Id
+        scenario_title:
+          type: string
+          title: Scenario Title
+        sandbox_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Sandbox Id
+      type: object
+      required:
+      - id
+      - key
+      - title
+      - category
+      - difficulty
+      - rating
+      - solves
+      - release_date
+      - solved
+      - scenario_id
+      - scenario_title
+      - sandbox_id
+      title: LearningChallenge
+    LearningLab:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        title:
+          type: string
+          title: Title
+        sandbox_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Sandbox Id
+        challenges:
+          items:
+            $ref: '#/components/schemas/LearningChallenge'
+          type: array
+          title: Challenges
+      type: object
+      required:
+      - id
+      - title
+      - sandbox_id
+      - challenges
+      title: LearningLab
+    LearningLabEntry:
+      properties:
+        scenario:
+          $ref: '#/components/schemas/ScenarioPublic'
+        action:
+          type: string
+          enum:
+          - resume
+          - start
+          - cleanup
+          - waiting
+          title: Action
+        sandbox_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Sandbox Id
+      type: object
+      required:
+      - scenario
+      - action
+      title: LearningLabEntry
+    LearningProgress:
+      properties:
+        solved:
+          type: integer
+          title: Solved
+        points:
+          type: integer
+          title: Points
+        streak_days:
+          type: integer
+          title: Streak Days
+        labs:
+          items:
+            $ref: '#/components/schemas/LabProgress'
+          type: array
+          title: Labs
+      type: object
+      required:
+      - solved
+      - points
+      - streak_days
+      - labs
+      title: LearningProgress
+    LearningTopic:
+      properties:
+        title:
+          type: string
+          title: Title
+        labs:
+          items:
+            $ref: '#/components/schemas/LearningLab'
+          type: array
+          title: Labs
+      type: object
+      required:
+      - title
+      - labs
+      title: LearningTopic
     LoginRequest:
       properties:
         username:
@@ -2848,6 +3268,25 @@ components:
       description: Máy trạng thái sandbox — xem docs/03-architecture.md (State machine).
     ScenarioCreate:
       properties:
+        learning_topic:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Learning Topic
+        learning_order:
+          anyOf:
+          - type: integer
+            maximum: 10000.0
+            minimum: 0.0
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Learning Order
         topology_yaml:
           type: string
           maxLength: 5242880
@@ -2898,6 +3337,14 @@ components:
         topology_yaml:
           type: string
           title: Topology Yaml
+        learning_topic:
+          type: string
+          title: Learning Topic
+          default: General
+        learning_order:
+          type: integer
+          title: Learning Order
+          default: 0
       type: object
       required:
       - id
@@ -2992,6 +3439,25 @@ components:
       title: ScenarioSummary
     ScenarioUpdate:
       properties:
+        learning_topic:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Learning Topic
+        learning_order:
+          anyOf:
+          - type: integer
+            maximum: 10000.0
+            minimum: 0.0
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Learning Order
         topology_yaml:
           anyOf:
           - type: string

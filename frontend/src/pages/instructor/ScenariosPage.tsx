@@ -17,7 +17,10 @@ export default function ScenariosPage() {
   const qc = useQueryClient();
   const [assigning, setAssigning] = useState<string | null>(null);
   const assignmentScenario = q.data?.items.find((s) => s.id === assigning && s.is_published);
-  const refresh = () => qc.invalidateQueries({ queryKey: qk.scenarios });
+  const refresh = () => Promise.all([
+    qc.invalidateQueries({ queryKey: qk.scenarios }),
+    qc.invalidateQueries({ queryKey: qk.learning }),
+  ]);
   const write = useMutation({
     mutationFn: async (action: { scenario: ScenarioSummary; op: "publish" | "delete" }) => {
       const { etag, scenario } = await loadScenarioRevision(action.scenario.id);
@@ -140,6 +143,7 @@ function AssignmentPanel({ scenario, close }: { scenario: ScenarioSummary; close
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: ["assignments"] }),
     qc.invalidateQueries({ queryKey: qk.scenarios }),
+    qc.invalidateQueries({ queryKey: qk.learning }),
   ]);
   const write = useMutation({
     mutationFn: (assignmentId?: string) => assignmentId

@@ -5,12 +5,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { api, apiResponse } from "./client";
+import { useEventStream } from "../lib/ws";
 import type {
   Assignment,
   AssignmentStudent,
   ChallengeStatus,
+  ChallengeCatalog,
   IdsAlert,
   Leaderboard,
+  LearningLabEntry,
+  LearningProgress,
+  LearningTopic,
   Sandbox,
   SandboxAccepted,
   SandboxOperation,
@@ -34,7 +39,48 @@ export const qk = {
   topology: (id: string) => ["topology", id] as const,
   challenges: (id: string) => ["challenges", id] as const,
   scoreboard: (scenarioId?: string) => ["scoreboard", scenarioId] as const,
+  learning: ["learning"] as const,
 };
+
+export function useLearningUpdates(enabled = true) {
+  const qc = useQueryClient();
+  const refresh = () => { void qc.invalidateQueries({ queryKey: qk.learning }); };
+  useEventStream(enabled ? "/ws/scoreboard" : null, (event) => {
+    if (event.type === "score.updated") refresh();
+  }, { onReady: refresh });
+}
+
+export const useLearningProgress = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...qk.learning, "progress"],
+    queryFn: () => api<LearningProgress>("/learning/progress"),
+    enabled,
+    refetchOnWindowFocus: true,
+  });
+
+export const useChallengeCatalog = (search: string) =>
+  useQuery({
+    queryKey: [...qk.learning, "catalog", search],
+    queryFn: ({ signal }) => api<ChallengeCatalog>(`/challenges?${search}`, { signal }),
+    refetchOnWindowFocus: true,
+  });
+
+export const useLearningPath = () =>
+  useQuery({
+    queryKey: [...qk.learning, "path"],
+    queryFn: () => api<LearningTopic[]>("/learning/path"),
+    refetchOnWindowFocus: true,
+  });
+
+export const useLearningLabEntry = (id: string) =>
+  useQuery({
+    queryKey: [...qk.learning, "entry", id],
+    queryFn: ({ signal }) => api<LearningLabEntry>(`/learning/labs/${id}`, { signal }),
+    enabled: Boolean(id),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: ({ state }) => state.data?.action === "waiting" ? 2000 : false,
+  });
 
 export const useAlerts = (id: string) =>
   useQuery({
@@ -144,7 +190,10 @@ export function useCreateSandbox() {
         method: "POST",
         body: typeof value === "string" ? { scenario_id: value } : value,
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.sandboxes }),
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: qk.sandboxes }),
+      qc.invalidateQueries({ queryKey: qk.learning }),
+    ]),
   });
 }
 
@@ -155,6 +204,7 @@ function useLabAction<T>(
   const invalidate = useCallback(() => {
     void qc.invalidateQueries({ queryKey: qk.sandbox(sandboxId) });
     void qc.invalidateQueries({ queryKey: qk.sandboxes });
+    void qc.invalidateQueries({ queryKey: qk.learning });
   }, [qc, sandboxId]);
   const mutation = useMutation({ mutationFn: submit, onSuccess: invalidate });
   const jobId = mutation.data?.job_id;
@@ -208,6 +258,7 @@ export function useSubmitChallenge(id: string) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: qk.challenges(id) }),
         qc.invalidateQueries({ queryKey: ["scoreboard"] }),
+        qc.invalidateQueries({ queryKey: qk.learning }),
       ]);
     },
   });

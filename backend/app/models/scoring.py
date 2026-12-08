@@ -3,7 +3,17 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, UUIDPk, utcnow
@@ -48,7 +58,10 @@ class Award(UUIDPk, Base):
     """Điểm đã cộng. UNIQUE(sandbox, challenge) -> mỗi challenge chỉ cộng 1 lần."""
 
     __tablename__ = "awards"
-    __table_args__ = (UniqueConstraint("sandbox_id", "challenge_id"),)
+    __table_args__ = (
+        UniqueConstraint("sandbox_id", "challenge_id"),
+        Index("ix_awards_challenge_user", "challenge_id", "user_id"),
+    )
 
     sandbox_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("sandboxes.id", ondelete="CASCADE"), index=True

@@ -67,9 +67,10 @@ async def _award(db, sandbox, challenge, source) -> int | None:
     return max(0, challenge.points - (previous or 0))
 
 
-def _credited_awards(scenario_id, user_id=None):
+def credited_awards(scenario_id=None, user_id=None):
     query = select(
         Award.user_id,
+        Award.challenge_id,
         func.max(Award.points).label("points"),
         func.min(Award.awarded_at).label("first_award_at"),
     )
@@ -83,7 +84,7 @@ def _credited_awards(scenario_id, user_id=None):
 
 
 def score_query(sandbox):
-    credits = _credited_awards(sandbox.scenario_id, sandbox.owner_id)
+    credits = credited_awards(sandbox.scenario_id, sandbox.owner_id)
     return select(func.coalesce(func.sum(credits.c.points), 0))
 
 
@@ -235,7 +236,7 @@ async def award_check(db: AsyncSession, *, sandbox_id: uuid.UUID, challenge_id: 
 async def leaderboard(
     db: AsyncSession, scenario_id: uuid.UUID | None, limit: int = 50
 ) -> Leaderboard:
-    credits = _credited_awards(scenario_id)
+    credits = credited_awards(scenario_id)
     score = func.sum(credits.c.points).label("score")
     last = func.max(credits.c.first_award_at).label("last_award_at")
     query = select(

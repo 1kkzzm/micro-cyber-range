@@ -14,6 +14,9 @@ const ScenarioEditorPage = lazy(() => import("./pages/instructor/ScenarioEditorP
 const SandboxesPage = lazy(() => import("./pages/instructor/SandboxesPage"));
 const UsersPage = lazy(() => import("./pages/admin/UsersPage"));
 const SystemPage = lazy(() => import("./pages/admin/SystemPage"));
+const ChallengeCatalogPage = lazy(() => import("./pages/ChallengeCatalogPage"));
+const LearningPathPage = lazy(() => import("./pages/LearningPathPage"));
+const LearningLabPage = lazy(() => import("./pages/LearningLabPage"));
 
 /**
  * Bản đồ route (xem docs/03-architecture.md mục Frontend):
@@ -36,6 +39,11 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route path="labs/:sandboxId" element={<LabPage />} />
             <Route path="scoreboard" element={<ScoreboardPage />} />
+            <Route element={<RequireRole roles={["student"]} />}>
+              <Route path="challenges" element={<ChallengeCatalogPage />} />
+              <Route path="learning-path" element={<LearningPathPage />} />
+              <Route path="learning/labs/:scenarioId" element={<LearningLabPage />} />
+            </Route>
             <Route element={<RequireRole roles={["instructor", "admin"]} />}>
               <Route path="instructor/scenarios" element={<ScenariosPage />} />
               <Route path="instructor/scenarios/new" element={<ScenarioEditorPage />} />

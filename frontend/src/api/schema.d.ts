@@ -297,6 +297,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scenarios/{scenario_id}/draft-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy Scenario Draft */
+        post: operations["copy_scenario_draft_api_v1_scenarios__scenario_id__draft_copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assignments": {
         parameters: {
             query?: never;
@@ -686,6 +703,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learning/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Progress */
+        get: operations["progress_api_v1_learning_progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/labs/{scenario_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lab Entry */
+        get: operations["lab_entry_api_v1_learning_labs__scenario_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalog */
+        get: operations["catalog_api_v1_challenges_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Path */
+        get: operations["path_api_v1_learning_path_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/system": {
         parameters: {
             query?: never;
@@ -911,6 +996,19 @@ export interface components {
              */
             client_secret?: string | null;
         };
+        /** ChallengeCatalog */
+        ChallengeCatalog: {
+            /** Items */
+            items: components["schemas"]["LearningChallenge"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Categories */
+            categories: string[];
+        };
         /** ChallengeOut */
         ChallengeOut: {
             /**
@@ -1075,6 +1173,18 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        /** LabProgress */
+        LabProgress: {
+            /**
+             * Scenario Id
+             * Format: uuid
+             */
+            scenario_id: string;
+            /** Solved */
+            solved: number;
+            /** Total */
+            total: number;
+        };
         /** Leaderboard */
         Leaderboard: {
             /** Scenario Id */
@@ -1104,6 +1214,82 @@ export interface components {
             solved: number;
             /** Last Award At */
             last_award_at: string | null;
+        };
+        /** LearningChallenge */
+        LearningChallenge: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Category */
+            category: string;
+            /** Difficulty */
+            difficulty: string;
+            /** Rating */
+            rating: number | null;
+            /** Solves */
+            solves: number;
+            /** Release Date */
+            release_date: string | null;
+            /** Solved */
+            solved: boolean;
+            /**
+             * Scenario Id
+             * Format: uuid
+             */
+            scenario_id: string;
+            /** Scenario Title */
+            scenario_title: string;
+            /** Sandbox Id */
+            sandbox_id: string | null;
+        };
+        /** LearningLab */
+        LearningLab: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Sandbox Id */
+            sandbox_id: string | null;
+            /** Challenges */
+            challenges: components["schemas"]["LearningChallenge"][];
+        };
+        /** LearningLabEntry */
+        LearningLabEntry: {
+            scenario: components["schemas"]["ScenarioPublic"];
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "resume" | "start" | "cleanup" | "waiting";
+            /** Sandbox Id */
+            sandbox_id?: string | null;
+        };
+        /** LearningProgress */
+        LearningProgress: {
+            /** Solved */
+            solved: number;
+            /** Points */
+            points: number;
+            /** Streak Days */
+            streak_days: number;
+            /** Labs */
+            labs: components["schemas"]["LabProgress"][];
+        };
+        /** LearningTopic */
+        LearningTopic: {
+            /** Title */
+            title: string;
+            /** Labs */
+            labs: components["schemas"]["LearningLab"][];
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1352,6 +1538,10 @@ export interface components {
         SandboxStatus: "pending" | "provisioning" | "running" | "stopping" | "stopped" | "resetting" | "destroying" | "destroyed" | "error";
         /** ScenarioCreate */
         ScenarioCreate: {
+            /** Learning Topic */
+            learning_topic?: string | null;
+            /** Learning Order */
+            learning_order?: number | null;
             /**
              * Topology Yaml
              * @description Nội dung file topology (YAML)
@@ -1394,6 +1584,16 @@ export interface components {
             challenges: components["schemas"]["ChallengeOut"][];
             /** Topology Yaml */
             topology_yaml: string;
+            /**
+             * Learning Topic
+             * @default General
+             */
+            learning_topic: string;
+            /**
+             * Learning Order
+             * @default 0
+             */
+            learning_order: number;
         };
         /** ScenarioPublic */
         ScenarioPublic: {
@@ -1450,6 +1650,10 @@ export interface components {
         };
         /** ScenarioUpdate */
         ScenarioUpdate: {
+            /** Learning Topic */
+            learning_topic?: string | null;
+            /** Learning Order */
+            learning_order?: number | null;
             /** Topology Yaml */
             topology_yaml?: string | null;
             /** Is Published */
@@ -2461,6 +2665,68 @@ export interface operations {
             };
         };
     };
+    copy_scenario_draft_api_v1_scenarios__scenario_id__draft_copy_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag theo phiên bản từ GET scenario; cần cho sửa và xóa */
+                "If-Match"?: string[] | null;
+            };
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description Strong scenario entity tag */
+                    ETag?: string;
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioOut"];
+                };
+            };
+            /** @description If-Match không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ETag không khớp phiên bản hiện tại */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Cần If-Match với ETag của phiên bản */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_assignments_api_v1_assignments_get: {
         parameters: {
             query?: {
@@ -3271,6 +3537,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    progress_api_v1_learning_progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningProgress"];
+                };
+            };
+        };
+    };
+    lab_entry_api_v1_learning_labs__scenario_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningLabEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    catalog_api_v1_challenges_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                category?: string;
+                difficulty?: ("easy" | "medium" | "hard") | null;
+                solved?: boolean | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChallengeCatalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    path_api_v1_learning_path_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningTopic"][];
                 };
             };
         };

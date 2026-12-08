@@ -103,9 +103,7 @@ async def list_scenarios(
 async def create_scenario(
     body: ScenarioCreate, db: DbSession, user: StaffUser, request: Request, response: Response
 ):
-    scenario = await scenario_service.create_scenario(
-        db, topology_yaml=body.topology_yaml, author_id=user.id, is_published=body.is_published
-    )
+    scenario = await scenario_service.create_scenario(db, author_id=user.id, **body.model_dump())
     return _created(response, request, scenario)
 
 
@@ -186,11 +184,41 @@ async def update_scenario(
         scenario,
         topology_yaml=body.topology_yaml,
         is_published=body.is_published,
+        learning_topic=body.learning_topic,
+        learning_order=body.learning_order,
     )
     # The legacy PUT transforms a partial payload; RFC 9110 disallows a validator on that response.
     return _scenario_response(
         response, ScenarioOut.model_validate(scenario), etag=request.method == "PATCH"
     )
+
+
+@router.post(
+    "/{scenario_id}/draft-copy",
+    response_model=ScenarioOut,
+    status_code=201,
+    responses={201: {"headers": CREATED}, **PRECONDITIONS},
+)
+async def copy_scenario_draft(
+    scenario_id: uuid.UUID,
+    body: ScenarioCreate,
+    db: DbSession,
+    user: StaffUser,
+    request: Request,
+    response: Response,
+    if_match: IfMatch = None,
+):
+    source = await scenario_service.load_scenario(db, scenario_id, user, lock=True)
+    require_if_match(if_match, entity_tag(ScenarioOut.model_validate(source)))
+    draft = await scenario_service.fork_scenario(
+        db,
+        source,
+        topology_yaml=body.topology_yaml,
+        author_id=user.id,
+        learning_topic=body.learning_topic,
+        learning_order=body.learning_order,
+    )
+    return _created(response, request, draft)
 
 
 @router.delete("/{scenario_id}", status_code=status.HTTP_204_NO_CONTENT, responses=PRECONDITIONS)
