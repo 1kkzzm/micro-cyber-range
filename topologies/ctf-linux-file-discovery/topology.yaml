@@ -1,0 +1,29 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: linux-file-discovery
+  title: Linux File Discovery
+  description: Use the workstation shell to find a hidden file and recover its flag.
+  difficulty: easy
+  estimatedMinutes: 10
+  tags: [ctf, linux]
+
+networks: []
+nodes:
+  - name: workstation
+    kind: host
+    image: cyberrange/host:latest
+    console: {type: shell, user: student}
+
+challenges:
+  - key: hidden
+    title: Hidden in Plain Sight
+    description: Find the hidden note in /home/student and submit the flag it contains.
+    points: 25
+    category: Forensics
+    difficulty: easy
+    rating: 2
+    type: flag
+    hints: [Use ls -a to include filenames that start with a dot.]
+    flag:
+      inject: {node: workstation, path: /home/student/.ctf-hidden.txt}

@@ -75,7 +75,7 @@ async def create_sandbox(
     ):
         raise HTTPException(422, "Tài khoản nhận sandbox không hợp lệ")
     sandbox = await sandbox_service.create_sandbox(
-        db, scenario_id=body.scenario_id, owner=owner, requested_by=user
+        db, scenario_id=body.scenario_id, owner=owner, requested_by=user, practice=body.practice
     )
     job_id = uuid.UUID(sandbox.celery_task_id)
     return SandboxAccepted(

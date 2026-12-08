@@ -162,7 +162,7 @@ async def get_scenario(
 async def scenario_graph(scenario_id: uuid.UUID, db: DbSession, user: CurrentUser):
     scenario = await scenario_service.load_scenario(db, scenario_id, user)
     return graph_service.topology_to_graph(
-        parse_topology(scenario.topology_yaml),
+        parse_topology(scenario.authoring_yaml),
         hide_restricted=user.role == UserRole.STUDENT,
     )
 

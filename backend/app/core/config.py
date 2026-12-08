@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     flag_secret: str = "dev-only-flag-secret"
     flag_prefix: str = "CR"
     check_interval_seconds: int = Field(default=10, ge=1)
+    ctf_tcp_port: int = Field(default=0, ge=0, le=65535)
+    ctf_tcp_public_host: str = Field(default="127.0.0.1", pattern=r"^[a-zA-Z0-9.:-]+$")
+    ctf_tcp_public_port: int = Field(default=9100, ge=1, le=65535)
     campaign_enabled: bool = False  # D15: Beat tu chay campaign; mac dinh TAT
     campaign_interval_seconds: int = 3600
 

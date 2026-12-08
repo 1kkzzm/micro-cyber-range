@@ -192,6 +192,6 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   return (await apiResponse<T>(path, opts)).data;
 }
 
-export async function apiBlob(path: string, signal: AbortSignal): Promise<Blob> {
+export async function apiBlob(path: string, signal?: AbortSignal): Promise<Blob> {
   return (await request(path, { signal })).blob();
 }

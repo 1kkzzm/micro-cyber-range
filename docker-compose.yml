@@ -105,7 +105,11 @@ services:
       <<: *backend-env
       CR_DATABASE_URL: postgresql+psycopg://cyberrange:${POSTGRES_PASSWORD}@postgres:5432/cyberrange
       CR_REDIS_URL: redis://redis:6379/0
+      CR_CTF_TCP_PORT: 9100
+      CR_CTF_TCP_PUBLIC_HOST: ${CR_CTF_TCP_PUBLIC_HOST:-127.0.0.1}
+      CR_CTF_TCP_PUBLIC_PORT: ${CR_CTF_TCP_PUBLIC_PORT:-9100}
       DOCKER_HOST: tcp://docker-proxy:2375
+    ports: ["127.0.0.1:${CR_CTF_TCP_PUBLIC_PORT:-9100}:9100"]
     networks: [default, desktop-control]
     volumes:
       - scenario-bundles:/srv/scenario-bundles

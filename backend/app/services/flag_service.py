@@ -32,3 +32,7 @@ def verify_flag(
 
 def digest(value: str) -> str:
     return hashlib.sha256(value.strip().encode()).hexdigest()
+
+
+def standalone_flag(user_id, challenge_id) -> str:
+    return generate_flag(f"standalone:{user_id}", str(challenge_id))

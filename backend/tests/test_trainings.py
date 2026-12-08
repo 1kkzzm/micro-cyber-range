@@ -39,7 +39,7 @@ async def test_training_publish_grants_ordered_labs_and_keeps_progress(
     outsider_headers = {
         "Authorization": f"Bearer {create_token(str(outsider.id), 'student', 'access')}"
     }
-    ctf = await _create_scenario(client, instructor_headers, "scenario-03-ctf-fundamentals")
+    ctf = await _create_scenario(client, instructor_headers, "ctf-linux-file-discovery")
     defense = await _create_scenario(client, instructor_headers, "scenario-06-soc-incident-triage")
     labs = [
         {"scenario_id": ctf["id"], "mode": "ctf"},

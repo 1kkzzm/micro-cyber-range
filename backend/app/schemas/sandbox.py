@@ -14,6 +14,7 @@ from .common import ORMModel
 class SandboxCreate(BaseModel):
     scenario_id: uuid.UUID
     owner_id: uuid.UUID | None = None  # instructor tạo hộ student; student để trống
+    practice: bool = False
 
 
 class SandboxNodeOut(ORMModel):

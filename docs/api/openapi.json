@@ -2940,6 +2940,188 @@
         }
       }
     },
+    "/api/v1/learning/labs/{scenario_id}/challenges/{key}/file": {
+      "get": {
+        "tags": [
+          "learning"
+        ],
+        "summary": "Challenge File",
+        "operationId": "challenge_file_api_v1_learning_labs__scenario_id__challenges__key__file_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scenario Id"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learning/labs/{scenario_id}/challenges/{key}/instance": {
+      "post": {
+        "tags": [
+          "learning"
+        ],
+        "summary": "Challenge Instance",
+        "operationId": "challenge_instance_api_v1_learning_labs__scenario_id__challenges__key__instance_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scenario Id"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TcpInstance"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learning/labs/{scenario_id}/challenges/{key}/submissions": {
+      "post": {
+        "tags": [
+          "learning"
+        ],
+        "summary": "Challenge Submission",
+        "operationId": "challenge_submission_api_v1_learning_labs__scenario_id__challenges__key__submissions_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scenario Id"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StandaloneFlag"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/challenges": {
       "get": {
         "tags": [
@@ -4599,6 +4781,25 @@
             "type": "string",
             "title": "Title"
           },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "difficulty": {
+            "type": "string",
+            "title": "Difficulty"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "files",
+              "instance",
+              "network",
+              "defense",
+              "workspace"
+            ],
+            "title": "Mode"
+          },
           "sandbox_id": {
             "anyOf": [
               {
@@ -4623,6 +4824,9 @@
         "required": [
           "id",
           "title",
+          "description",
+          "difficulty",
+          "mode",
           "sandbox_id",
           "challenges"
         ],
@@ -4654,12 +4858,37 @@
               }
             ],
             "title": "Sandbox Id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "files",
+              "instance",
+              "network",
+              "defense",
+              "workspace"
+            ],
+            "title": "Mode"
+          },
+          "can_practice": {
+            "type": "boolean",
+            "title": "Can Practice",
+            "default": false
+          },
+          "standalone": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StandaloneChallenge"
+            },
+            "type": "object",
+            "title": "Standalone",
+            "default": {}
           }
         },
         "type": "object",
         "required": [
           "scenario",
-          "action"
+          "action",
+          "mode"
         ],
         "title": "LearningLabEntry"
       },
@@ -5072,6 +5301,11 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "practice": {
+            "type": "boolean",
+            "title": "Practice",
+            "default": false
           }
         },
         "type": "object",
@@ -5666,6 +5900,63 @@
         "type": "object",
         "title": "ScenarioUpdate"
       },
+      "StandaloneChallenge": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "file",
+              "prompt",
+              "tcp"
+            ],
+            "title": "Mode"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "hints": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hints",
+            "default": []
+          },
+          "solved": {
+            "type": "boolean",
+            "title": "Solved",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "StandaloneChallenge"
+      },
+      "StandaloneFlag": {
+        "properties": {
+          "flag": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Flag"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flag"
+        ],
+        "title": "StandaloneFlag"
+      },
       "SubmitResult": {
         "properties": {
           "correct": {
@@ -5827,6 +6118,34 @@
         ],
         "title": "SystemStats",
         "description": "Admin › System. CPU/load và mem_* đọc từ /proc (cả host); container/bridge/veth và app_mem_*\n(RAM riêng của Cyber Range) từ snapshot của worker (None khi chưa có hoặc snapshot quá hạn)."
+      },
+      "TcpInstance": {
+        "properties": {
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          }
+        },
+        "type": "object",
+        "required": [
+          "host",
+          "port",
+          "code",
+          "expires_in"
+        ],
+        "title": "TcpInstance"
       },
       "TopologyGraph": {
         "properties": {

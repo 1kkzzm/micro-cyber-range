@@ -200,7 +200,7 @@ export const useScoreboard = (scenarioId?: string) =>
 export function useCreateSandbox() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (value: string | { scenario_id: string; owner_id?: string }) =>
+    mutationFn: (value: string | { scenario_id: string; owner_id?: string; practice?: boolean }) =>
       api<SandboxAccepted>("/sandboxes", {
         method: "POST",
         body: typeof value === "string" ? { scenario_id: value } : value,

@@ -73,6 +73,7 @@ async def sandbox_challenges(sandbox_id: uuid.UUID, db: DbSession, user: Current
             last_detail=latest[c.id].detail if c.id in latest else None,
         )
         for c in challenges
+        if c.spec.get("delivery") != "tcp" or user.role != UserRole.STUDENT
     ]
 
 

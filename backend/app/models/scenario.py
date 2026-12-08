@@ -32,7 +32,7 @@ _LAB_CATEGORIES = {
     "defense": ("defense", "defence", "defense exercises", "soc", "incident-response", "traffic"),
 }
 _BUILTIN_LAB_CATEGORIES = {
-    "ctf": ("ctf-fundamentals", "ctf-modular-checksum"),
+    "ctf": ("ctf-fundamentals", "ctf-modular-checksum", "linux-file-discovery", "tcp-line-protocol"),
     "network": ("ospf-routing-monitor", "ospf-routing", "vm-route-recovery"),
     "defense": (
         "soc-incident-triage",
@@ -53,6 +53,7 @@ class Scenario(UUIDPk, Timestamped, Base):
     description: Mapped[str] = mapped_column(Text, default="")
     difficulty: Mapped[str] = mapped_column(String(10), default="medium")
     topology_yaml: Mapped[str] = mapped_column(Text)
+    source_yaml: Mapped[str | None] = mapped_column(Text)
     # Thư mục chứa file phụ (configs/...) trên volume topologies, tương đối với CR_TOPOLOGIES_DIR
     assets_dir: Mapped[str | None] = mapped_column(String(255), nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
@@ -73,6 +74,10 @@ class Scenario(UUIDPk, Timestamped, Base):
     challenges: Mapped[list[Challenge]] = relationship(
         back_populates="scenario", cascade="all, delete-orphan", order_by="Challenge.order"
     )
+
+    @property
+    def authoring_yaml(self) -> str:
+        return self.source_yaml if self.source_yaml is not None else self.topology_yaml
 
     @hybrid_property
     def lab_category(self) -> str:

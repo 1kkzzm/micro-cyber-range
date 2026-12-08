@@ -86,12 +86,26 @@ async def ensure_slot(db: AsyncSession, owner_id: uuid.UUID) -> list[uuid.UUID]:
 
 
 async def create_sandbox(
-    db: AsyncSession, *, scenario_id: uuid.UUID, owner: User, requested_by: User
+    db: AsyncSession,
+    *,
+    scenario_id: uuid.UUID,
+    owner: User,
+    requested_by: User,
+    practice: bool = False,
 ) -> Sandbox:
     await lock_admission(db)
     scenario = await scenario_service.load_scenario(db, scenario_id, requested_by, lock=True)
     if scenario.is_archived:
         raise HTTPException(409, "Restore the scenario before creating a sandbox.")
+    if practice and (requested_by.role != UserRole.ADMIN or owner.id != requested_by.id):
+        raise HTTPException(403, "Admin practice uses the admin's own sandbox.")
+    if scenario.challenges and all(
+        challenge.spec.get("delivery") in {"file", "prompt", "tcp"}
+        for challenge in scenario.challenges
+    ):
+        raise HTTPException(
+            409, "Open this scenario from the learning path to practice without a sandbox."
+        )
     if requested_by.role == UserRole.STUDENT and owner.id != requested_by.id:
         raise HTTPException(403, "Chỉ có thể tạo sandbox của mình")
     if owner.role == UserRole.STUDENT:
@@ -100,13 +114,17 @@ async def create_sandbox(
         )
         if not assigned or not scenario.is_published:
             raise HTTPException(404, "Không tìm thấy bài lab được giao")
-    occupied = {short_id(str(sid)) for sid in await ensure_slot(db, owner.id)}
     base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
     topo = await run_in_threadpool(
         scenario_service.parse_for_storage, scenario.topology_yaml, base_dir
     )
     if not routing_policy.supports_configured_runtime(topo):
         raise HTTPException(422, "Topology không thuộc cấu hình lab được hỗ trợ")
+    if practice and (
+        not scenario.is_published or not routing_policy.supports_guided_practice(topo)
+    ):
+        raise HTTPException(409, "This scenario is unavailable in admin practice.")
+    occupied = {short_id(str(sid)) for sid in await ensure_slot(db, owner.id)}
     sandbox_id = uuid.uuid4()
     while short_id(str(sandbox_id)) in occupied:
         sandbox_id = uuid.uuid4()

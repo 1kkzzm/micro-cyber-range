@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import DashboardPage from "../pages/DashboardPage";
+import LabsPage from "../pages/LabsPage";
 import { useAuth } from "../store/auth";
 
 const { loadScenarios } = vi.hoisted(() => ({ loadScenarios: vi.fn() }));
@@ -19,17 +20,16 @@ vi.mock("../api/hooks", () => ({
 }));
 vi.mock("../lib/ws", () => ({ useSandboxEvents: () => {} }));
 
-function renderDashboard(role: "student" | "admin") {
+function renderWorkspace(role: "student" | "admin", Page = LabsPage) {
   useAuth.getState().setUser({
     id: "qa-user", username: "learner", full_name: "QA user", email: "learner@example.com",
     role, is_active: true, created_at: "2026-12-01T00:00:00Z",
   });
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter><DashboardPage /></MemoryRouter>
+      <MemoryRouter><Page /></MemoryRouter>
     </QueryClientProvider>,
   );
-  return within(screen.getByRole("navigation", { name: "Lab categories" }));
 }
 
 beforeEach(() => {
@@ -52,7 +52,8 @@ beforeEach(() => {
 afterEach(() => { act(() => useAuth.getState().clear()); });
 
 it("filters a student's assigned labs when selecting a category", () => {
-  const categories = renderDashboard("student");
+  renderWorkspace("student");
+  const categories = within(screen.getByRole("navigation", { name: "Lab categories" }));
   expect(screen.getByRole("heading", { name: "CTF Fundamentals" })).toBeInTheDocument();
   fireEvent.click(categories.getByRole("link", { name: /Defense Exercises/ }));
   expect(loadScenarios).toHaveBeenLastCalledWith(true, 0, "defense");
@@ -60,8 +61,16 @@ it("filters a student's assigned labs when selecting a category", () => {
   expect(screen.queryByRole("heading", { name: "CTF Fundamentals" })).not.toBeInTheDocument();
 });
 
-it("links an administrator to the category in scenario management", () => {
-  const categories = renderDashboard("admin");
+it("keeps category navigation on the Labs page for an administrator", () => {
+  renderWorkspace("admin");
+  const categories = within(screen.getByRole("navigation", { name: "Lab categories" }));
   expect(categories.getByRole("link", { name: /Network Labs/ }))
-    .toHaveAttribute("href", "/instructor/scenarios?category=network");
+    .toHaveAttribute("href", "/labs?category=network");
+});
+
+it("shows progress and leaves lab management to the Labs page", () => {
+  renderWorkspace("student", DashboardPage);
+  expect(screen.getByText("Challenges solved")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "My sandboxes" })).not.toBeInTheDocument();
+  expect(loadScenarios).not.toHaveBeenCalled();
 });

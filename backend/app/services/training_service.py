@@ -13,6 +13,7 @@ from app.models import (
     Challenge,
     Sandbox,
     Scenario,
+    Submission,
     Training,
     TrainingEnrollment,
     TrainingLab,
@@ -26,10 +27,9 @@ from app.schemas.training import (
     TrainingStudentOut,
     TrainingSummary,
 )
-from app.services import audit
+from app.services import audit, routing_policy
 from orchestrator.exceptions import TopologyValidationError
 from orchestrator.topology import parse_topology
-from orchestrator.topology.schema import CheckKind, NodeKind
 
 
 def enrollment_access(student_id: uuid.UUID, scenario_id):
@@ -154,12 +154,20 @@ async def detail(db: AsyncSession, training: Training, user: User) -> TrainingOu
     solved = Counter(
         {(student_id, scenario_id): count for student_id, scenario_id, count in awards}
     )
-    sandbox_pairs = await db.execute(
-        select(Sandbox.owner_id, Sandbox.scenario_id)
-        .distinct()
-        .where(Sandbox.owner_id.in_(students), Sandbox.scenario_id.in_(scenarios))
+    runtime_attempts = select(Sandbox.owner_id, Sandbox.scenario_id).where(
+        Sandbox.owner_id.in_(students), Sandbox.scenario_id.in_(scenarios)
     )
-    attempts = {(student_id, scenario_id) for student_id, scenario_id in sandbox_pairs}
+    direct_attempts = (
+        select(Submission.user_id, Challenge.scenario_id)
+        .join(Challenge, Challenge.id == Submission.challenge_id)
+        .where(
+            Submission.sandbox_id.is_(None),
+            Submission.user_id.in_(students),
+            Challenge.scenario_id.in_(scenarios),
+        )
+    )
+    attempt_rows = await db.execute(runtime_attempts.union(direct_attempts))
+    attempts = {(student_id, scenario_id) for student_id, scenario_id in attempt_rows}
     return TrainingOut(
         **summary(training, len(labs)).model_dump(),
         labs=[
@@ -264,17 +272,7 @@ def _training_eligible(yaml: str) -> bool:
         topology = parse_topology(yaml)
     except TopologyValidationError:
         return False
-    return (
-        bool(topology.challenges)
-        and not topology.attacks
-        and not any(node.kind == NodeKind.ATTACKER for node in topology.nodes)
-        and not any(
-            check is not None and check.kind in {CheckKind.ATTACK_BLOCKED, CheckKind.COMMAND}
-            for challenge in topology.challenges
-            for check in [challenge.check, *challenge.hidden_checks]
-        )
-        and not any(node.exec for node in topology.nodes)
-    )
+    return routing_policy.supports_guided_practice(topology)
 
 
 async def publish(db: AsyncSession, training: Training, user: User) -> None:
@@ -303,7 +301,7 @@ async def publish(db: AsyncSession, training: Training, user: User) -> None:
         raise HTTPException(422, "Add at least one lab before publishing.")
     for scenario in scenarios:
         if not scenario.is_published or not await run_in_threadpool(
-            _training_eligible, scenario.topology_yaml
+            _training_eligible, scenario.authoring_yaml
         ):
             raise HTTPException(
                 422,

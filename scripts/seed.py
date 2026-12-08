@@ -13,8 +13,13 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.db.base import utcnow
 from app.db.session import AsyncSessionLocal
-from app.models import Assignment, Scenario, User, UserRole
-from app.services.scenario_service import challenges_from_topology, create_scenario
+from app.models import Assignment, Sandbox, Scenario, TrainingLab, User, UserRole
+from app.services import lab_operations
+from app.services.scenario_service import (
+    challenges_from_topology,
+    create_scenario,
+    set_topology_source,
+)
 from orchestrator.topology import parse_topology
 
 REFRESH = os.environ.get("CR_SEED_REFRESH") == "1"
@@ -23,6 +28,8 @@ STATIC_FIXTURE = ("example-3-node-ping", "examples/3-node-ping.yaml")
 LINUX_FIXTURE = ("ospf-routing-monitor", "scenario-02-routing-monitor/topology.yaml")
 FALLBACK_FIXTURE = ("ospf-routing", "examples/ospf-routing/topology.yaml")
 CTF_FIXTURE = ("ctf-fundamentals", "scenario-03-ctf-fundamentals/topology.yaml")
+CTF_LINUX_FIXTURE = ("linux-file-discovery", "ctf-linux-file-discovery/topology.yaml")
+CTF_TCP_FIXTURE = ("tcp-line-protocol", "ctf-tcp-line-protocol/topology.yaml")
 WEB_FIXTURE = ("web-access-policy", "scenario-04-web-access-policy/topology.yaml")
 EVIDENCE_FIXTURE = ("web-security-review", "scenario-05-web-security-evidence/topology.yaml")
 SOC_FIXTURE = ("soc-incident-triage", "scenario-06-soc-incident-triage/topology.yaml")
@@ -37,6 +44,8 @@ VM_ROUTE_FIXTURE = ("vm-route-recovery", "scenario-08-vm-route-recovery/topology
 LEARNING_TOPICS = {
     "example-3-node-ping": ("Fundamentals", 10),
     "ctf-fundamentals": ("Fundamentals", 20),
+    "linux-file-discovery": ("Fundamentals", 21),
+    "tcp-line-protocol": ("Fundamentals", 22),
     "web-access-policy": ("Web Security", 30),
     "web-security-review": ("Web Security", 40),
     "ospf-routing-monitor": ("Network", 50),
@@ -58,7 +67,7 @@ def _refresh_scenario(scenario: Scenario, topology_yaml: str, topic: str, order:
     awards stay attached because challenge rows are matched by key.
     """
     topo = parse_topology(topology_yaml)
-    scenario.topology_yaml = topology_yaml
+    set_topology_source(scenario, topology_yaml, topo)
     scenario.title = topo.metadata.title
     scenario.description = topo.metadata.description
     scenario.difficulty = topo.metadata.difficulty
@@ -84,6 +93,121 @@ def _refresh_scenario(scenario: Scenario, topology_yaml: str, topic: str, order:
             "rating",
         ):
             setattr(keep, attr, getattr(incoming, attr))
+
+
+async def split_ctf_demo(db) -> None:
+    """Upgrade the earlier demo layout without replacing challenge or assignment history."""
+    original = await db.scalar(
+        select(Scenario)
+        .where(Scenario.slug == CTF_FIXTURE[0])
+        .options(selectinload(Scenario.challenges))
+        .with_for_update()
+    )
+    if original is None or not any(item.key == "hidden" for item in original.challenges):
+        return
+    if await db.scalar(
+        select(Sandbox.id)
+        .where(Sandbox.scenario_id == original.id, lab_operations.reserves_runtime())
+        .limit(1)
+    ):
+        raise RuntimeError(
+            "Close the CTF Fundamentals workspace before updating the demo scenarios"
+        )
+
+    copies = []
+    original_challenges = {item.key: item for item in original.challenges}
+    assignments = (
+        await db.scalars(select(Assignment).where(Assignment.scenario_id == original.id))
+    ).all()
+    for (slug, relative_path), key in (
+        (CTF_LINUX_FIXTURE, "hidden"),
+        (CTF_TCP_FIXTURE, "tcp-frame"),
+    ):
+        fixture = settings.topologies_dir / relative_path
+        source = fixture.read_text(encoding="utf-8")
+        topic, order = LEARNING_TOPICS[slug]
+        target = await db.scalar(
+            select(Scenario).where(Scenario.slug == slug).options(selectinload(Scenario.challenges))
+        )
+        if target is None:
+            target = await create_scenario(
+                db,
+                topology_yaml=source,
+                author_id=original.author_id,
+                is_published=original.is_published,
+                base_dir=fixture.parent,
+                commit=False,
+                assets_dir=str(fixture.parent.relative_to(settings.topologies_dir)),
+                learning_topic=topic,
+                learning_order=order,
+            )
+        if target.authoring_yaml != source:
+            raise RuntimeError(f"Existing scenario {slug} does not match the demo fixture")
+        copies.append(target.id)
+        legacy = original_challenges.get(key)
+        if legacy:
+            target.challenges.clear()
+            await db.flush()
+            legacy.scenario = target
+            _refresh_scenario(target, source, topic, order)
+
+        existing_students = set(
+            await db.scalars(
+                select(Assignment.student_id).where(Assignment.scenario_id == target.id)
+            )
+        )
+        db.add_all(
+            [
+                Assignment(
+                    scenario_id=target.id,
+                    student_id=item.student_id,
+                    assigned_by=item.assigned_by,
+                    due_at=item.due_at,
+                )
+                for item in assignments
+                if item.student_id not in existing_students
+            ]
+        )
+
+    trainings = (
+        await db.scalars(
+            select(TrainingLab).where(TrainingLab.scenario_id == original.id).with_for_update()
+        )
+    ).all()
+    for entry in trainings:
+        entries = (
+            await db.scalars(
+                select(TrainingLab)
+                .where(TrainingLab.training_id == entry.training_id)
+                .order_by(TrainingLab.position.desc())
+                .with_for_update()
+            )
+        ).all()
+        existing = {step.scenario_id for step in entries}
+        missing = [scenario_id for scenario_id in copies if scenario_id not in existing]
+        for step in entries:
+            if step.position > entry.position:
+                step.position += len(missing)
+                await db.flush([step])
+        db.add_all(
+            [
+                TrainingLab(
+                    training_id=entry.training_id,
+                    scenario_id=scenario_id,
+                    mode="ctf",
+                    position=entry.position + index,
+                )
+                for index, scenario_id in enumerate(missing, start=1)
+            ]
+        )
+
+    slug, path = CTF_FIXTURE
+    _refresh_scenario(
+        original,
+        (settings.topologies_dir / path).read_text(encoding="utf-8"),
+        *LEARNING_TOPICS[slug],
+    )
+    await db.flush()
 
 
 async def seed() -> None:
@@ -112,6 +236,8 @@ async def seed() -> None:
             accounts[username] = account
         await db.flush()
         teacher = accounts.pop("teacher")
+        if REFRESH:
+            await split_ctf_demo(db)
         routing_fixture = (
             LINUX_FIXTURE if settings.network_driver == "linux-bridge" else FALLBACK_FIXTURE
         )
@@ -119,6 +245,8 @@ async def seed() -> None:
             STATIC_FIXTURE,
             routing_fixture,
             CTF_FIXTURE,
+            CTF_LINUX_FIXTURE,
+            CTF_TCP_FIXTURE,
             WEB_FIXTURE,
             EVIDENCE_FIXTURE,
             SOC_FIXTURE,
@@ -152,7 +280,7 @@ async def seed() -> None:
                     learning_topic=topic,
                     learning_order=order,
                 )
-            elif scenario.topology_yaml != topology_yaml or scenario.author_id != teacher.id:
+            elif scenario.authoring_yaml != topology_yaml or scenario.author_id != teacher.id:
                 if not REFRESH:
                     raise RuntimeError(f"Existing scenario {slug} does not match the demo fixture")
                 _refresh_scenario(scenario, topology_yaml, topic, order)

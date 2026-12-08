@@ -9,6 +9,7 @@ import ScoreboardPage from "./pages/ScoreboardPage";
 
 // Trang nặng (Cytoscape, xterm, CodeMirror) tách chunk riêng -> tải lần đầu nhanh hơn
 const LabPage = lazy(() => import("./pages/LabPage"));
+const LabsPage = lazy(() => import("./pages/LabsPage"));
 const ScenariosPage = lazy(() => import("./pages/instructor/ScenariosPage"));
 const ScenarioEditorPage = lazy(() => import("./pages/instructor/ScenarioEditorPage"));
 const SandboxesPage = lazy(() => import("./pages/instructor/SandboxesPage"));
@@ -41,14 +42,15 @@ export default function App() {
         <Route element={<RequireRole />}>
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />
+            <Route path="labs" element={<LabsPage />} />
             <Route path="labs/:sandboxId" element={<LabPage />} />
             <Route path="scoreboard" element={<ScoreboardPage />} />
             <Route path="learning-path" element={<LearningPathPage />} />
+            <Route path="learning/labs/:scenarioId" element={<LearningLabPage />} />
             <Route element={<RequireRole roles={["student"]} />}>
               <Route path="challenges" element={<ChallengeCatalogPage />} />
               <Route path="trainings" element={<TrainingsPage />} />
               <Route path="trainings/:trainingId" element={<TrainingDetailPage />} />
-              <Route path="learning/labs/:scenarioId" element={<LearningLabPage />} />
             </Route>
             <Route element={<RequireRole roles={["instructor", "admin"]} />}>
               <Route path="instructor/trainings" element={<TrainingsPage staff />} />

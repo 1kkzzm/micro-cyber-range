@@ -12,7 +12,7 @@ from app.workers.tasks import provision
 from orchestrator.engine import Orchestrator
 from orchestrator.topology import load_topology
 
-CTF = Path(__file__).resolve().parents[2] / "topologies/scenario-03-ctf-fundamentals/topology.yaml"
+CTF = Path(__file__).resolve().parents[2] / "topologies/ctf-linux-file-discovery/topology.yaml"
 WEB = CTF.parent.parent / "scenario-05-web-security-evidence/topology.yaml"
 SOC = CTF.parent.parent / "scenario-06-soc-incident-triage/topology.yaml"
 API = "/api/v1"
@@ -20,7 +20,7 @@ STATIC_REVERSE_ANSWER = "CR{reverse_101}"
 
 
 @pytest.mark.parametrize(
-    ("fixture", "count", "points"), [(CTF, 9, 775), (WEB, 6, 450), (SOC, 6, 525)]
+    ("fixture", "count", "points"), [(CTF, 1, 25), (WEB, 6, 450), (SOC, 6, 525)]
 )
 async def test_ctf_lab_provisions_and_scores_all_artifacts(
     client, instructor_headers, student_headers, monkeypatch, fixture, count, points
@@ -82,7 +82,7 @@ async def test_ctf_lab_provisions_and_scores_all_artifacts(
         "rot13": lambda data: codecs.decode(data.decode(), "rot_13"),
         "gzip": lambda data: gzip.decompress(data).decode(),
     }
-    challenges = load_topology(fixture).challenges
+    challenges = [item for item in load_topology(fixture).challenges if item.delivery != "tcp"]
     injected = [challenge for challenge in challenges if challenge.flag.inject]
     assert len(challenges) == count
     assert len(artifacts) == len(injected)
@@ -117,7 +117,7 @@ async def test_ctf_lab_provisions_and_scores_all_artifacts(
 
 
 def test_managed_flag_artifacts_require_a_challenge_specific_offline_path():
-    topology = load_topology(CTF)
+    topology = load_topology(WEB)
     assert routing_policy.supports_runtime(topology, network_driver="docker")
     injected = [challenge for challenge in topology.challenges if challenge.flag.inject]
     injected[0].flag.inject.path = injected[-1].flag.inject.path

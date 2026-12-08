@@ -65,7 +65,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   const mode = search.get("mode");
   const training = search.get("training");
   const user = useAuth((s) => s.user);
-  const isStaff = user?.role === "admin" || user?.role === "instructor";
+  const isStaff = (user?.role === "admin" || user?.role === "instructor") && search.get("practice") !== "1";
   const alerts = useAlerts(sandboxId);
   const challenges = useChallenges(sandboxId);
   const hasTarget = challenges.data?.some((challenge) => hash === `#challenge-${challenge.key}`);
@@ -161,7 +161,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         <PageHeader title="Lab workspace" description={`Sandbox ${sandboxId.slice(0, 8)}`} actions={(
           <>
             {sync.status && <StatusBadge status={sync.status} />}
-            <Link className="btn-ghost" to={training ? `/trainings/${encodeURIComponent(training)}` : isStaff ? "/instructor/sandboxes" : "/"}>
+            <Link className="btn-ghost" to={training ? `/trainings/${encodeURIComponent(training)}` : "/labs"}>
               {training ? "Back to training" : "Back to labs"}
             </Link>
           </>

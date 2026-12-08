@@ -53,6 +53,7 @@ def require_roles(*roles: UserRole):
 
 AdminUser = Annotated[User, Depends(require_roles(UserRole.ADMIN))]
 StaffUser = Annotated[User, Depends(require_roles(UserRole.ADMIN, UserRole.INSTRUCTOR))]
+PracticeUser = Annotated[User, Depends(require_roles(UserRole.STUDENT, UserRole.ADMIN))]
 
 
 def todo(step: str, owner: str, what: str) -> NoReturn:

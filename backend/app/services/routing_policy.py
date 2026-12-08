@@ -19,6 +19,21 @@ from orchestrator.topology.schema import (
 from orchestrator.traffic import traffic_command
 from orchestrator.wireguard import MANAGED_PEER_IPV4, MANAGED_SERVER_IPV4, validate_endpoint
 
+
+def supports_guided_practice(topology: Topology) -> bool:
+    return (
+        bool(topology.challenges)
+        and not topology.attacks
+        and topology.defense is None
+        and not any(node.kind == NodeKind.ATTACKER or node.exec for node in topology.nodes)
+        and not any(
+            check is not None and check.kind in {CheckKind.ATTACK_BLOCKED, CheckKind.COMMAND}
+            for challenge in topology.challenges
+            for check in [challenge.check, *challenge.hidden_checks]
+        )
+    )
+
+
 IMAGES = {
     NodeKind.HOST: "cyberrange/host:latest",
     NodeKind.ROUTER: "cyberrange/router:latest",

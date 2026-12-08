@@ -22,6 +22,32 @@ FIXTURE = Path(__file__).resolve().parents[2] / "topologies/examples/3-node-ping
 ANSWER = "CR{worksheet-test-data}"
 
 
+async def test_admin_can_start_a_personal_workspace(
+    client, admin_headers, instructor_headers, monkeypatch
+):
+    dispatched = []
+    monkeypatch.setattr(sandbox_service, "dispatch", dispatched.append)
+    created = await client.post(
+        f"{API}/scenarios",
+        headers=instructor_headers,
+        json={"topology_yaml": FIXTURE.read_text(encoding="utf-8"), "is_published": True},
+    )
+    assert created.status_code == 201, created.text
+    scenario_id = created.json()["id"]
+    entry = await client.get(f"{API}/learning/labs/{scenario_id}", headers=admin_headers)
+    assert entry.json()["can_practice"] and entry.json()["mode"] == "network"
+    preview = await client.get(f"{API}/learning/labs/{scenario_id}", headers=instructor_headers)
+    assert not preview.json()["can_practice"]
+    request = {"scenario_id": scenario_id, "practice": True}
+    forbidden = await client.post(f"{API}/sandboxes", headers=instructor_headers, json=request)
+    assert forbidden.status_code == 403
+    started = await client.post(f"{API}/sandboxes", headers=admin_headers, json=request)
+    assert started.status_code == 202, started.text
+    admin = (await client.get(f"{API}/auth/me", headers=admin_headers)).json()
+    assert started.json()["owner_id"] == admin["id"]
+    assert dispatched == [started.json()["job_id"]]
+
+
 async def test_expired_lab_waits_for_a_pending_node_operation(
     client, instructor_headers, student_headers, monkeypatch
 ):

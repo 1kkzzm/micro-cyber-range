@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import yaml
 from fastapi import HTTPException
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -41,6 +42,8 @@ def challenges_from_topology(topo: Topology) -> list[Challenge]:
     out: list[Challenge] = []
     for idx, ch in enumerate(topo.challenges):
         spec: dict = {"hints": ch.hints}
+        if ch.delivery != "workspace":
+            spec["delivery"] = ch.delivery
         if ch.flag:
             spec["flag"] = ch.flag.model_dump()
         if ch.check:
@@ -63,6 +66,24 @@ def challenges_from_topology(topo: Topology) -> list[Challenge]:
             )
         )
     return out
+
+
+def set_topology_source(scenario: Scenario, text: str, topology: Topology) -> None:
+    if topology.nodes and any(
+        challenge.delivery != "workspace" for challenge in topology.challenges
+    ):
+        # The worker still provisions the existing lab artifacts. TCP exercises run at the API.
+        runtime = yaml.safe_load(text)
+        runtime["challenges"] = [
+            {key: value for key, value in challenge.items() if key != "delivery"}
+            for challenge in runtime["challenges"]
+            if challenge.get("delivery") != "tcp" and not (challenge.get("flag") or {}).get("file")
+        ]
+        scenario.source_yaml = text
+        scenario.topology_yaml = yaml.safe_dump(runtime, sort_keys=False, allow_unicode=True)
+    else:
+        scenario.source_yaml = None
+        scenario.topology_yaml = text
 
 
 def student_can_access(student_id: uuid.UUID, scenario_id):
@@ -141,7 +162,7 @@ def _record_challenge_releases(scenario: Scenario, published_at: datetime) -> No
 
 
 def _require_publishable(topo: Topology) -> None:
-    if not routing_policy.supports_configured_runtime(topo):
+    if topo.nodes and not routing_policy.supports_configured_runtime(topo):
         raise HTTPException(422, "Topology hợp lệ nhưng cấu hình hiện tại chưa hỗ trợ chạy lab này")
 
 
@@ -164,7 +185,6 @@ async def create_scenario(
     scenario = Scenario(
         id=uuid.uuid4(),
         slug=topo.metadata.name,
-        topology_yaml=topology_yaml,
         author_id=author_id,
         is_published=is_published,
         first_published_at=published_at,
@@ -173,6 +193,7 @@ async def create_scenario(
         assets_dir=assets_dir,
         challenges=challenges_from_topology(topo),
     )
+    set_topology_source(scenario, topology_yaml, topo)
     _set_metadata(scenario, topo)
     if published_at is not None:
         _record_challenge_releases(scenario, published_at)
@@ -302,7 +323,7 @@ async def update_scenario(
     was_published = scenario.is_published
     topo = None
     published = scenario.is_published if is_published is None else is_published
-    if topology_yaml is not None and topology_yaml != scenario.topology_yaml:
+    if topology_yaml is not None and topology_yaml != scenario.authoring_yaml:
         if await was_used(db, scenario.id):
             raise HTTPException(
                 409, "Scenario đã có sandbox hoặc thuộc training đã xuất bản; hãy tạo bản mới"
@@ -332,14 +353,14 @@ async def update_scenario(
                     setattr(keep, attr, getattr(incoming, attr))
             revised.append(keep or incoming)
         scenario.challenges = revised
-        scenario.topology_yaml = topology_yaml
+        set_topology_source(scenario, topology_yaml, topo)
         _set_metadata(scenario, topo)
         scenario.version += 1
     if is_published is not None and is_published != scenario.is_published:
         if is_published and topo is None:
             base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
             _require_publishable(
-                await run_in_threadpool(parse_for_storage, scenario.topology_yaml, base_dir)
+                await run_in_threadpool(parse_for_storage, scenario.authoring_yaml, base_dir)
             )
         scenario.is_published = is_published
         if scenario.version == original_version:

@@ -42,24 +42,29 @@ def score_owner_lock(user_id):
     return select(User.id).where(User.id == user_id).with_for_update(key_share=True)
 
 
-async def _award(db, sandbox, challenge, source) -> int | None:
+async def _award(db, user_id, sandbox_id, challenge, source) -> int | None:
     # Serialize official credit for different attempts belonging to the same learner.
-    await db.execute(score_owner_lock(sandbox.owner_id))
+    await db.execute(score_owner_lock(user_id))
     previous = await db.scalar(
         select(func.max(Award.points)).where(
-            Award.user_id == sandbox.owner_id, Award.challenge_id == challenge.id
+            Award.user_id == user_id, Award.challenge_id == challenge.id
         )
+    )
+    conflict = (
+        {"index_elements": ["user_id", "challenge_id"], "index_where": Award.sandbox_id.is_(None)}
+        if sandbox_id is None
+        else {"index_elements": ["sandbox_id", "challenge_id"]}
     )
     statement = (
         insert(Award)
         .values(
-            sandbox_id=sandbox.id,
-            user_id=sandbox.owner_id,
+            sandbox_id=sandbox_id,
+            user_id=user_id,
             challenge_id=challenge.id,
             points=challenge.points,
             source=source,
         )
-        .on_conflict_do_nothing(index_elements=["sandbox_id", "challenge_id"])
+        .on_conflict_do_nothing(**conflict)
         .returning(Award.id)
     )
     if await db.scalar(statement) is None:
@@ -75,8 +80,8 @@ def credited_awards(scenario_id=None, user_id=None):
         func.min(Award.awarded_at).label("first_award_at"),
     )
     if scenario_id is not None:
-        query = query.join(Sandbox, Sandbox.id == Award.sandbox_id).where(
-            Sandbox.scenario_id == scenario_id
+        query = query.join(Challenge, Challenge.id == Award.challenge_id).where(
+            Challenge.scenario_id == scenario_id
         )
     if user_id is not None:
         query = query.where(Award.user_id == user_id)
@@ -88,22 +93,25 @@ def score_query(sandbox):
     return select(func.coalesce(func.sum(credits.c.points), 0))
 
 
-async def _notify(sandbox, challenge_key, score):
-    notifications = (
-        (
-            event_bus.sandbox_channel(str(sandbox.id)),
-            {"type": "challenge.solved", "challenge": challenge_key},
-        ),
+async def _notify(scenario_id, user_id, sandbox_id, challenge_key, score):
+    notifications = [
         (
             event_bus.SCOREBOARD_CHANNEL,
             {
                 "type": "score.updated",
-                "scenario_id": sandbox.scenario_id,
-                "user_id": sandbox.owner_id,
+                "scenario_id": scenario_id,
+                "user_id": user_id,
                 "score": score,
             },
         ),
-    )
+    ]
+    if sandbox_id is not None:
+        notifications.append(
+            (
+                event_bus.sandbox_channel(str(sandbox_id)),
+                {"type": "challenge.solved", "challenge": challenge_key},
+            )
+        )
     for channel, event in notifications:
         try:
             await event_bus.publish(channel, event)
@@ -113,20 +121,54 @@ async def _notify(sandbox, challenge_key, score):
             )
 
 
-async def submit_flag(
-    db: AsyncSession, *, sandbox: Sandbox, user: User, challenge_key: str, flag: str
-) -> SubmitResult:
-    if user.id != sandbox.owner_id:
-        raise HTTPException(403, "Sandbox thuộc người dùng khác")
+async def _limit_flag_attempts(key: str) -> None:
     try:
         async with asyncio.timeout(1.0):
             allowed = await event_bus.get_async_redis().eval(
-                _LIMIT, 1, f"flag-attempts:{sandbox.id}", str(uuid.uuid4())
+                _LIMIT, 1, f"flag-attempts:{key}", str(uuid.uuid4())
             )
     except (RedisError, RuntimeError, TimeoutError) as exc:
         raise HTTPException(503, "Không kiểm tra được giới hạn nộp flag, thử lại sau") from exc
     if not allowed:
         raise HTTPException(429, "Tối đa 10 lượt nộp mỗi phút")
+
+
+async def submit_standalone_flag(db: AsyncSession, challenge: Challenge, user: User, flag: str):
+    await _limit_flag_attempts(f"standalone:{user.id}")
+    correct = flag_service.verify_flag(
+        f"standalone:{user.id}",
+        str(challenge.id),
+        flag,
+        static_digest=challenge.spec["flag"].get("sha256"),
+    )
+    db.add(
+        Submission(
+            user_id=user.id,
+            challenge_id=challenge.id,
+            submitted_digest=flag_service.digest(flag),
+            is_correct=correct,
+        )
+    )
+    credited = await _award(db, user.id, None, challenge, AwardSource.FLAG) if correct else None
+    await db.commit()
+    credits = credited_awards(challenge.scenario_id, user.id)
+    total = await db.scalar(select(func.coalesce(func.sum(credits.c.points), 0)))
+    if credited:
+        await _notify(challenge.scenario_id, user.id, None, challenge.key, total)
+    return SubmitResult(
+        correct=correct,
+        points_awarded=credited or 0,
+        already_solved=correct and not credited,
+        total_score=total,
+    )
+
+
+async def submit_flag(
+    db: AsyncSession, *, sandbox: Sandbox, user: User, challenge_key: str, flag: str
+) -> SubmitResult:
+    if user.id != sandbox.owner_id:
+        raise HTTPException(403, "Sandbox thuộc người dùng khác")
+    await _limit_flag_attempts(str(sandbox.id))
     challenge = await db.scalar(
         select(Challenge).where(
             Challenge.scenario_id == sandbox.scenario_id,
@@ -134,7 +176,7 @@ async def submit_flag(
             Challenge.type == ChallengeType.FLAG,
         )
     )
-    if challenge is None:
+    if challenge is None or challenge.spec.get("delivery") == "tcp":
         raise HTTPException(404, "Không tìm thấy challenge flag")
     static_digest = (challenge.spec.get("flag") or {}).get("sha256")
     correct = flag_service.verify_flag(
@@ -167,11 +209,15 @@ async def submit_flag(
                     )
                 )
                 break
-    credited = await _award(db, sandbox, challenge, AwardSource.FLAG) if correct else None
+    credited = (
+        await _award(db, sandbox.owner_id, sandbox.id, challenge, AwardSource.FLAG)
+        if correct
+        else None
+    )
     await db.commit()
     total = await db.scalar(score_query(sandbox))
     if credited:
-        await _notify(sandbox, challenge.key, total)
+        await _notify(sandbox.scenario_id, sandbox.owner_id, sandbox.id, challenge.key, total)
     return SubmitResult(
         correct=correct,
         points_awarded=credited or 0,
@@ -193,7 +239,7 @@ async def manual_grade(
     )
     if challenge is None:
         raise HTTPException(404, "Không tìm thấy challenge trong scenario")
-    credited = await _award(db, sandbox, challenge, AwardSource.MANUAL)
+    credited = await _award(db, sandbox.owner_id, sandbox.id, challenge, AwardSource.MANUAL)
     if credited is not None:
         db.add(
             AuditLog(
@@ -207,7 +253,7 @@ async def manual_grade(
     await db.commit()
     total = await db.scalar(score_query(sandbox))
     if credited:
-        await _notify(sandbox, challenge.key, total)
+        await _notify(sandbox.scenario_id, sandbox.owner_id, sandbox.id, challenge.key, total)
     return SubmitResult(
         correct=True,
         already_solved=not credited,
@@ -226,10 +272,16 @@ async def award_check(db: AsyncSession, *, sandbox_id: uuid.UUID, challenge_id: 
         or challenge.type != ChallengeType.CHECK
     ):
         raise ValueError("Challenge check không thuộc scenario của sandbox")
-    credited = await _award(db, sandbox, challenge, AwardSource.CHECK)
+    credited = await _award(db, sandbox.owner_id, sandbox.id, challenge, AwardSource.CHECK)
     await db.commit()
     if credited is not None:
-        await _notify(sandbox, challenge.key, await db.scalar(score_query(sandbox)))
+        await _notify(
+            sandbox.scenario_id,
+            sandbox.owner_id,
+            sandbox.id,
+            challenge.key,
+            await db.scalar(score_query(sandbox)),
+        )
     return credited is not None
 
 

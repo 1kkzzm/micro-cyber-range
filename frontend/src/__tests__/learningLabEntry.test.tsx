@@ -3,10 +3,12 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { learningLabLink } from "../lib/learningLinks";
 import LearningLabPage from "../pages/LearningLabPage";
+import { useAuth } from "../store/auth";
 
 afterEach(() => {
   onlineManager.setOnline(true);
   vi.unstubAllGlobals();
+  act(() => useAuth.getState().clear());
 });
 
 const scenario = { id: "workshop", title: "Workshop", challenges: [{ key: "worksheet", title: "Worksheet" }] };
@@ -16,7 +18,11 @@ function LabTarget() {
   return <p>{location.pathname}{location.hash}</p>;
 }
 
-function renderCachedEntry() {
+function renderCachedEntry(role: "student" | "admin" = "student") {
+  useAuth.getState().setUser({
+    id: "learner", username: "learner", full_name: "Learner", email: "learner@example.com",
+    role, is_active: true, created_at: "2026-12-01T00:00:00Z",
+  });
   const query = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 5000 } } });
   query.setQueryData(["learning", "entry", scenario.id], { scenario, action: "resume", sandbox_id: "closed-id" });
   render(
@@ -45,6 +51,22 @@ it.each([
   await act(async () => reply(Response.json({ scenario, action, sandbox_id })));
   expect(await screen.findByRole("button", { name: button })).toBeEnabled();
   expect(screen.getByText("Worksheet")).toBeVisible();
+});
+
+it("creates an admin-owned practice workspace for an eligible scenario", async () => {
+  const fetch = vi.fn(async (_url: string, options?: RequestInit) => {
+    if (options?.method === "POST") return Response.json({ id: "admin-practice" });
+    return Response.json({ scenario, action: "start", mode: "network", can_practice: true });
+  });
+  vi.stubGlobal("fetch", fetch);
+  renderCachedEntry("admin");
+
+  const start = await screen.findByRole("button", { name: "Start practice" });
+  act(() => start.click());
+  expect(await screen.findByText("/labs/admin-practice#challenge-worksheet")).toBeVisible();
+  expect(fetch).toHaveBeenCalledWith("/api/v1/sandboxes", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ scenario_id: scenario.id, practice: true }),
+  }));
 });
 
 it("opens the current sandbox and keeps the targeted challenge when the old ID changed", async () => {

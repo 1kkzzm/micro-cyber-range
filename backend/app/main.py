@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 import structlog
 from fastapi import FastAPI
@@ -24,6 +24,7 @@ from app.core.logging import setup_logging
 from app.core.security import hash_password
 from app.db.session import AsyncSessionLocal
 from app.models import User, UserRole
+from app.services import tcp_challenge
 
 log = structlog.get_logger()
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -99,7 +100,10 @@ async def lifespan(_: FastAPI):
     setup_logging()
     if not settings.is_test:
         await bootstrap_admin()
-    yield
+    async with AsyncExitStack() as stack:
+        if settings.ctf_tcp_port and not settings.is_test:
+            await stack.enter_async_context(await tcp_challenge.start_listener())
+        yield
 
 
 def create_app() -> FastAPI:

@@ -12,6 +12,9 @@ Quy ước: field YAML dùng camelCase ở metadata, snake_case ở phần còn 
 
 from __future__ import annotations
 
+import base64
+import codecs
+import gzip
 import ipaddress
 import re
 from enum import StrEnum
@@ -223,10 +226,8 @@ class AttackDef(StrictModel):
     timeout_seconds: int = Field(default=120, ge=5, le=1800)
 
 
-class FlagInjection(StrictModel):
-    node: Name
-    path: str  # file trong container chứa flag (flag sinh per-sandbox bằng HMAC)
-    encoding: Literal["text", "base64", "hex", "rot13", "gzip"] = "text"
+class FlagPayload(StrictModel):
+    encoding: Literal["text", "base64", "hex", "rot13", "reverse-rot13", "gzip"] = "text"
     content: str | None = Field(default=None, max_length=16_384)
 
     @field_validator("content")
@@ -236,15 +237,45 @@ class FlagInjection(StrictModel):
             raise ValueError("content phải chứa đúng một {flag}")
         return value
 
+    def render(self, flag: str) -> bytes:
+        content = (self.content or "{flag}").replace("{flag}", flag)
+        data = content.encode()
+        match self.encoding:
+            case "base64":
+                return base64.b64encode(data)
+            case "hex":
+                return data.hex().encode()
+            case "rot13":
+                return codecs.encode(content, "rot_13").encode()
+            case "reverse-rot13":
+                return codecs.encode(content, "rot_13")[::-1].encode()
+            case "gzip":
+                return gzip.compress(data, mtime=0)
+        return data
+
+
+class FlagInjection(FlagPayload):
+    node: Name
+    path: str
+
+
+class FlagArtifact(FlagPayload):
+    filename: str = Field(pattern=r"^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$")
+
 
 class FlagChallenge(StrictModel):
     inject: FlagInjection | None = None
+    file: FlagArtifact | None = None
     sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    service: Literal["reverse-line"] | None = None
 
     @model_validator(mode="after")
     def require_one_flag_source(self) -> FlagChallenge:
-        if (self.inject is None) == (self.sha256 is None):
-            raise ValueError("flag cần đúng một trong 'inject' hoặc 'sha256'")
+        if (
+            sum(value is not None for value in (self.inject, self.file, self.sha256, self.service))
+            != 1
+        ):
+            raise ValueError("flag cần đúng một nguồn")
         return self
 
 
@@ -279,6 +310,7 @@ class Challenge(StrictModel):
     points: int = Field(ge=0, le=1000)
     type: Literal["flag", "check"]
     flag: FlagChallenge | None = None
+    delivery: Literal["workspace", "file", "prompt", "tcp"] = "workspace"
     check: CheckSpec | None = None
     hidden_checks: list[CheckSpec] = Field(default_factory=list)
     hints: list[str] = []
@@ -287,6 +319,26 @@ class Challenge(StrictModel):
     ) = None
     difficulty: Literal["easy", "medium", "hard"] | None = None
     rating: int | None = Field(default=None, ge=1, le=5)
+
+    @model_validator(mode="after")
+    def validate_delivery(self) -> Challenge:
+        source = {
+            "prompt": "sha256",
+            "tcp": "service",
+        }.get(self.delivery)
+        if source and (
+            self.type != "flag" or self.flag is None or getattr(self.flag, source) is None
+        ):
+            raise ValueError(f"delivery '{self.delivery}' cần flag.{source}")
+        if self.delivery != "tcp" and self.flag and self.flag.service:
+            raise ValueError("flag.service cần delivery 'tcp'")
+        if self.delivery == "file" and (
+            self.type != "flag" or self.flag is None or not (self.flag.file or self.flag.inject)
+        ):
+            raise ValueError("delivery 'file' cần flag.file")
+        if self.delivery != "file" and self.flag and self.flag.file:
+            raise ValueError("flag.file cần delivery 'file'")
+        return self
 
 
 class DefensePoints(StrictModel):
@@ -314,12 +366,26 @@ class Topology(StrictModel):
     metadata: Metadata
     defaults: Defaults = Defaults()
     networks: list[Network]
-    nodes: Annotated[list[Node], Field(min_length=1, max_length=MAX_NODES_PER_SANDBOX)]
+    nodes: Annotated[list[Node], Field(max_length=MAX_NODES_PER_SANDBOX)]
     monitoring: Monitoring = Monitoring()
     traffic: list[TrafficProfile] = []
     attacks: list[AttackDef] = []
     defense: DefenseConfig | None = None
     challenges: list[Challenge] = []
+
+    @model_validator(mode="after")
+    def validate_scenario_mode(self) -> Topology:
+        modes = {challenge.delivery for challenge in self.challenges}
+        direct = modes - {"workspace"}
+        if direct and modes != {"tcp"} and not modes <= {"file", "prompt"}:
+            raise ValueError("Use one delivery mode per scenario: files, TCP, or workspace")
+        if direct and (
+            self.networks or self.attacks or self.traffic or self.monitoring.ids or self.defense
+        ):
+            raise ValueError("File and TCP scenarios cannot include network or defense resources")
+        if not self.nodes and not direct:
+            raise ValueError("Workspace scenarios require at least one node")
+        return self
 
     # ---- helpers dùng chung --------------------------------------------- #
     def node(self, name: str) -> Node:

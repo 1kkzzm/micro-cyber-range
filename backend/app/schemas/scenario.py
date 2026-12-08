@@ -59,7 +59,7 @@ class ScenarioPublic(ScenarioSummary):
 
 
 class ScenarioOut(ScenarioPublic):
-    topology_yaml: str
+    topology_yaml: str = Field(validation_alias="authoring_yaml")
     learning_topic: str = "General"
     learning_order: int = 0
 

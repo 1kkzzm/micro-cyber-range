@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,7 +27,7 @@ class Submission(UUIDPk, Base):
 
     __tablename__ = "submissions"
 
-    sandbox_id: Mapped[uuid.UUID] = mapped_column(
+    sandbox_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("sandboxes.id", ondelete="CASCADE"), index=True
     )
     challenge_id: Mapped[uuid.UUID] = mapped_column(
@@ -61,9 +62,17 @@ class Award(UUIDPk, Base):
     __table_args__ = (
         UniqueConstraint("sandbox_id", "challenge_id"),
         Index("ix_awards_challenge_user", "challenge_id", "user_id"),
+        Index(
+            "uq_awards_standalone",
+            "user_id",
+            "challenge_id",
+            unique=True,
+            postgresql_where=text("sandbox_id IS NULL"),
+            sqlite_where=text("sandbox_id IS NULL"),
+        ),
     )
 
-    sandbox_id: Mapped[uuid.UUID] = mapped_column(
+    sandbox_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("sandboxes.id", ondelete="CASCADE"), index=True
     )
     challenge_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("challenges.id", ondelete="CASCADE"))

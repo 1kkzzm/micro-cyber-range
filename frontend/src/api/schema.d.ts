@@ -757,6 +757,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learning/labs/{scenario_id}/challenges/{key}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Challenge File */
+        get: operations["challenge_file_api_v1_learning_labs__scenario_id__challenges__key__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/labs/{scenario_id}/challenges/{key}/instance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Challenge Instance */
+        post: operations["challenge_instance_api_v1_learning_labs__scenario_id__challenges__key__instance_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/labs/{scenario_id}/challenges/{key}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Challenge Submission */
+        post: operations["challenge_submission_api_v1_learning_labs__scenario_id__challenges__key__submissions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/challenges": {
         parameters: {
             query?: never;
@@ -1387,6 +1438,15 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /** Description */
+            description: string;
+            /** Difficulty */
+            difficulty: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "files" | "instance" | "network" | "defense" | "workspace";
             /** Sandbox Id */
             sandbox_id: string | null;
             /** Challenges */
@@ -1402,6 +1462,23 @@ export interface components {
             action: "resume" | "start" | "cleanup" | "waiting";
             /** Sandbox Id */
             sandbox_id?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "files" | "instance" | "network" | "defense" | "workspace";
+            /**
+             * Can Practice
+             * @default false
+             */
+            can_practice: boolean;
+            /**
+             * Standalone
+             * @default {}
+             */
+            standalone: {
+                [key: string]: components["schemas"]["StandaloneChallenge"];
+            };
         };
         /** LearningProgress */
         LearningProgress: {
@@ -1564,6 +1641,11 @@ export interface components {
             scenario_id: string;
             /** Owner Id */
             owner_id?: string | null;
+            /**
+             * Practice
+             * @default false
+             */
+            practice: boolean;
         };
         /** SandboxNodeOut */
         SandboxNodeOut: {
@@ -1823,6 +1905,31 @@ export interface components {
             /** Is Archived */
             is_archived?: boolean | null;
         };
+        /** StandaloneChallenge */
+        StandaloneChallenge: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "file" | "prompt" | "tcp";
+            /** Filename */
+            filename?: string | null;
+            /**
+             * Hints
+             * @default []
+             */
+            hints: string[];
+            /**
+             * Solved
+             * @default false
+             */
+            solved: boolean;
+        };
+        /** StandaloneFlag */
+        StandaloneFlag: {
+            /** Flag */
+            flag: string;
+        };
         /** SubmitResult */
         SubmitResult: {
             /** Correct */
@@ -1876,6 +1983,17 @@ export interface components {
             app_mem_sandboxes_mb?: number | null;
             /** Snapshot Age S */
             snapshot_age_s: number | null;
+        };
+        /** TcpInstance */
+        TcpInstance: {
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            /** Code */
+            code: string;
+            /** Expires In */
+            expires_in: number;
         };
         /** TopologyGraph */
         TopologyGraph: {
@@ -3888,6 +4006,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearningLabEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    challenge_file_api_v1_learning_labs__scenario_id__challenges__key__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    challenge_instance_api_v1_learning_labs__scenario_id__challenges__key__instance_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TcpInstance"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    challenge_submission_api_v1_learning_labs__scenario_id__challenges__key__submissions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandaloneFlag"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmitResult"];
                 };
             };
             /** @description Validation Error */

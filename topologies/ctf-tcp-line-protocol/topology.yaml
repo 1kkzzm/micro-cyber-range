@@ -1,0 +1,24 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: tcp-line-protocol
+  title: TCP Line Protocol
+  description: Connect to a practice service and complete its line-based exchange to earn a flag.
+  difficulty: easy
+  estimatedMinutes: 10
+  tags: [ctf, protocols]
+
+networks: []
+nodes: []
+challenges:
+  - key: tcp-frame
+    delivery: tcp
+    title: TCP Line Protocol
+    description: Open an instance, connect to its address, and enter your instance code. Follow the server's instructions to recover your flag.
+    points: 50
+    category: General Skills
+    difficulty: easy
+    rating: 2
+    type: flag
+    flag:
+      service: reverse-line

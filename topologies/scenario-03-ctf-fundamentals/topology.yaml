@@ -2,35 +2,20 @@ apiVersion: cyberrange.io/v1
 kind: Lab
 metadata:
   name: ctf-fundamentals
-  title: CTF Fundamentals
-  description: Recover nine flags from files, synthetic records and an obfuscated token on an offline workstation.
+  title: "CTF Fundamentals: File Analysis"
+  description: Investigate downloadable notes, logs and records from a workstation. Recover eight flags while practicing encoding, file formats and evidence correlation.
   difficulty: easy
   estimatedMinutes: 35
-  tags: [ctf, linux, encoding, forensics]
+  tags: [ctf, encoding, forensics]
 
 networks: []
-nodes:
-  - name: workstation
-    kind: host
-    image: cyberrange/host:latest
-    console: {type: shell, user: student}
+nodes: []
 
 challenges:
-  - key: hidden
-    title: Hidden in Plain Sight
-    description: Find the hidden note in /home/student and submit the flag it contains.
-    points: 25
-    category: Forensics
-    difficulty: easy
-    rating: 2
-    type: flag
-    hints: [Use ls -a to include filenames that start with a dot.]
-    flag:
-      inject: {node: workstation, path: /home/student/.ctf-hidden.txt}
-
   - key: dispatch
+    delivery: file
     title: Encoded Dispatch
-    description: Decode /home/student/ctf-dispatch.b64 to recover the dispatch reference.
+    description: Decode ctf-dispatch.b64 to recover the dispatch reference.
     points: 50
     category: Crypto
     difficulty: easy
@@ -38,11 +23,12 @@ challenges:
     type: flag
     hints: [Base64 is an encoding. Try base64 -d.]
     flag:
-      inject: {node: workstation, path: /home/student/ctf-dispatch.b64, encoding: base64}
+      file: {filename: ctf-dispatch.b64, encoding: base64}
 
   - key: hex-note
+    delivery: file
     title: Two Digits per Byte
-    description: Convert the hexadecimal bytes in /home/student/ctf-hex-note.hex back to text.
+    description: Convert the hexadecimal bytes in ctf-hex-note.hex back to text.
     points: 75
     category: Crypto
     difficulty: easy
@@ -50,11 +36,12 @@ challenges:
     type: flag
     hints: [Python has a bytes.fromhex method.]
     flag:
-      inject: {node: workstation, path: /home/student/ctf-hex-note.hex, encoding: hex}
+      file: {filename: ctf-hex-note.hex, encoding: hex}
 
   - key: shifted
+    delivery: file
     title: Thirteen Places
-    description: The letters in /home/student/ctf-shifted.txt were shifted by 13 positions. Recover the original message.
+    description: The letters in ctf-shifted.txt were shifted by 13 positions. Recover the original message.
     points: 75
     category: Crypto
     difficulty: medium
@@ -62,11 +49,12 @@ challenges:
     type: flag
     hints: [ROT13 only changes letters. Apply the same shift a second time.]
     flag:
-      inject: {node: workstation, path: /home/student/ctf-shifted.txt, encoding: rot13}
+      file: {filename: ctf-shifted.txt, encoding: rot13}
 
   - key: backup
+    delivery: file
     title: Backup Manifest
-    description: Open the compressed manifest at /home/student/ctf-backup.gz and find the verification reference.
+    description: Open the compressed manifest at ctf-backup.gz and find the verification reference.
     points: 75
     category: Forensics
     difficulty: easy
@@ -74,9 +62,8 @@ challenges:
     type: flag
     hints: [zcat prints gzip content to the terminal.]
     flag:
-      inject:
-        node: workstation
-        path: /home/student/ctf-backup.gz
+      file:
+        filename: ctf-backup.gz
         encoding: gzip
         content: |
           snapshot=training-042
@@ -84,8 +71,9 @@ challenges:
           reference={flag}
 
   - key: audit
+    delivery: file
     title: Correlate the Audit Events
-    description: In /home/student/ctf-audit.jsonl, find the reference for the completed review by Linh. Match the case ID across records.
+    description: In ctf-audit.jsonl, find the reference for the completed review by Linh. Match the case ID across records.
     points: 100
     category: Forensics
     difficulty: medium
@@ -93,9 +81,8 @@ challenges:
     type: flag
     hints: [Find the case opened by Linh and use that ID to locate its completion record.]
     flag:
-      inject:
-        node: workstation
-        path: /home/student/ctf-audit.jsonl
+      file:
+        filename: ctf-audit.jsonl
         content: |
           {"event":"opened","actor":"linh","case":"R-38"}
           {"event":"opened","actor":"minh","case":"R-39"}
@@ -104,8 +91,9 @@ challenges:
           {"event":"completed","case":"R-38","ref":"{flag}"}
 
   - key: inventory
+    delivery: file
     title: Inventory Reconciliation
-    description: In /home/student/ctf-inventory.csv, locate the east site workstation with retired status and recover its record reference.
+    description: In ctf-inventory.csv, locate the east site workstation with retired status and recover its record reference.
     points: 100
     category: Forensics
     difficulty: medium
@@ -113,9 +101,8 @@ challenges:
     type: flag
     hints: ["Filter rows on the site, category and status columns."]
     flag:
-      inject:
-        node: workstation
-        path: /home/student/ctf-inventory.csv
+      file:
+        filename: ctf-inventory.csv
         content: |
           site,category,status,reference
           east,workstation,active,demo-140
@@ -124,8 +111,9 @@ challenges:
           east,workstation,retired,{flag}
 
   - key: timeline
+    delivery: file
     title: Out of Order
-    description: Decode the hex-encoded log at /home/student/ctf-timeline.log, then find the reference for the latest successful east-site restore. The lines are out of order.
+    description: Decode the hex-encoded log at ctf-timeline.log, then find the reference for the latest successful east-site restore. The lines are out of order.
     points: 150
     category: Forensics
     difficulty: hard
@@ -133,9 +121,8 @@ challenges:
     type: flag
     hints: ["Decode the file, filter by site and result, then sort the matching lines by timestamp."]
     flag:
-      inject:
-        node: workstation
-        path: /home/student/ctf-timeline.log
+      file:
+        filename: ctf-timeline.log
         encoding: hex
         content: |
           15:04 site=east event=restore result=ok ref=demo-239
@@ -144,10 +131,9 @@ challenges:
           15:10 site=east event=restore result=failed ref=demo-245
 
   - key: reversed
+    delivery: file
     title: Reverse the Token
-    description: >
-      A build token was rotated thirteen letters and then written backwards.
-      Recover the original flag from this artefact: }101_rferire{EP
+    description: The attached build token was rotated thirteen letters and then written backwards. Recover the original flag.
     points: 125
     category: Reverse
     difficulty: medium
@@ -155,4 +141,4 @@ challenges:
     type: flag
     hints: ["Undo the reversal first, then apply ROT13."]
     flag:
-      sha256: 43d8f1ed646c3d0d47a50717ec1bee39624bdf1e1a1a5be5e7d663defd439947
+      file: {filename: ctf-reversed.txt, encoding: reverse-rot13}

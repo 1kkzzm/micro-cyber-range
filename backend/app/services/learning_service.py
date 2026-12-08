@@ -3,12 +3,17 @@ from __future__ import annotations
 import uuid
 from collections import Counter
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import PurePosixPath
 
+import yaml
+from fastapi import HTTPException
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+from starlette.concurrency import run_in_threadpool
 
 from app.db.base import utcnow
-from app.models import Award, Challenge, LabOperation, Sandbox, Scenario, User
+from app.models import Award, Challenge, LabOperation, Sandbox, Scenario, User, UserRole
 from app.models.enums import ACTIVE_SANDBOX_STATUSES
 from app.schemas.learning import (
     ChallengeCatalog,
@@ -18,11 +23,15 @@ from app.schemas.learning import (
     LearningLabEntry,
     LearningProgress,
     LearningTopic,
+    PracticeMode,
+    StandaloneChallenge,
 )
 from app.schemas.scenario import ScenarioPublic
-from app.services import lab_operations
+from app.services import lab_operations, routing_policy
 from app.services.scenario_service import load_scenario, visible_scenarios
 from app.services.scoring_service import credited_awards
+from orchestrator.exceptions import TopologyValidationError
+from orchestrator.topology import parse_topology
 
 _VIETNAM_TIME = timezone(timedelta(hours=7))
 _DAY = timedelta(days=1)
@@ -84,8 +93,92 @@ def _resumable_sandbox():
     )
 
 
+def _standalone(challenge: Challenge) -> StandaloneChallenge | None:
+    mode = challenge.spec.get("delivery")
+    if mode not in {"file", "prompt", "tcp"}:
+        return None
+    filename = None
+    if mode == "file":
+        flag = challenge.spec["flag"]
+        attachment = flag.get("file")
+        filename = (
+            attachment["filename"] if attachment else PurePosixPath(flag["inject"]["path"]).name
+        )
+    return StandaloneChallenge(mode=mode, filename=filename, hints=challenge.spec.get("hints", []))
+
+
+def _practice_mode(scenario: Scenario) -> PracticeMode:
+    modes = {challenge.spec.get("delivery", "workspace") for challenge in scenario.challenges}
+    if modes == {"tcp"}:
+        return "instance"
+    if modes and modes <= {"file", "prompt"}:
+        return "files"
+    try:
+        topology = yaml.safe_load(scenario.topology_yaml) or {}
+    except (yaml.YAMLError, RecursionError):
+        topology = {}
+    if not isinstance(topology, dict):
+        topology = {}
+    if scenario.lab_category == "defense" or topology.get("defense"):
+        return "defense"
+    if scenario.lab_category == "network" or topology.get("networks"):
+        return "network"
+    return "workspace"
+
+
+def _admin_can_practice(scenario: Scenario, mode: PracticeMode) -> bool:
+    if not scenario.is_published or scenario.is_archived:
+        return False
+    if mode in {"files", "instance"}:
+        return True
+    try:
+        return routing_policy.supports_guided_practice(parse_topology(scenario.authoring_yaml))
+    except TopologyValidationError:
+        return False
+
+
+async def load_standalone(db, user, scenario_id, challenge_key, mode=None):
+    scenario = await load_scenario(db, scenario_id, user)
+    if scenario.is_published and not scenario.is_archived:
+        for challenge in scenario.challenges:
+            if challenge.key == challenge_key:
+                delivery = _standalone(challenge)
+                if delivery and (mode is None or delivery.mode == mode):
+                    return challenge, delivery
+    raise HTTPException(404, "Challenge unavailable")
+
+
 async def lab_entry(db: AsyncSession, user: User, scenario_id: uuid.UUID) -> LearningLabEntry:
-    scenario = ScenarioPublic.model_validate(await load_scenario(db, scenario_id, user))
+    row = await load_scenario(db, scenario_id, user)
+    scenario = ScenarioPublic.model_validate(row)
+    standalone = {
+        challenge.key: delivery
+        for challenge in row.challenges
+        if (delivery := _standalone(challenge)) is not None
+    }
+    if standalone:
+        solved = set(
+            await db.scalars(
+                select(Challenge.key)
+                .join(Award, Award.challenge_id == Challenge.id)
+                .where(Award.user_id == user.id, Challenge.scenario_id == scenario_id)
+            )
+        )
+        for key in solved.intersection(standalone):
+            standalone[key].solved = True
+    mode = await run_in_threadpool(_practice_mode, row)
+    can_practice = user.role == UserRole.STUDENT or (
+        user.role == UserRole.ADMIN and await run_in_threadpool(_admin_can_practice, row, mode)
+    )
+    entry = LearningLabEntry(
+        scenario=scenario,
+        action="start",
+        standalone=standalone,
+        mode=mode,
+        can_practice=can_practice,
+    )
+    if mode in {"files", "instance"}:
+        return entry
     resumable = _resumable_sandbox()
     pending_status = (
         lab_operations.pending_for(Sandbox.id)
@@ -112,15 +205,18 @@ async def lab_entry(db: AsyncSession, user: User, scenario_id: uuid.UUID) -> Lea
         )
     ).one_or_none()
     if current is None:
-        return LearningLabEntry(scenario=scenario, action="start")
+        return entry
+    entry.sandbox_id = current.id
     if current.resumable:
-        return LearningLabEntry(scenario=scenario, action="resume", sandbox_id=current.id)
-    if current.status in lab_operations.OPERATION_TRANSITIONS["destroy"][0] and (
+        entry.action = "resume"
+    elif current.status in lab_operations.OPERATION_TRANSITIONS["destroy"][0] and (
         current.pending_status is None
         or lab_operations.can_cancel_for_destroy(current.status, current.pending_status)
     ):
-        return LearningLabEntry(scenario=scenario, action="cleanup", sandbox_id=current.id)
-    return LearningLabEntry(scenario=scenario, action="waiting", sandbox_id=current.id)
+        entry.action = "cleanup"
+    else:
+        entry.action = "waiting"
+    return entry
 
 
 def _catalog_query(user: User):
@@ -218,32 +314,42 @@ async def challenge_catalog(
 
 
 async def learning_path(db: AsyncSession, user: User) -> list[LearningTopic]:
-    catalog = _catalog_query(user).subquery()
-    rows = await db.execute(
-        select(catalog).order_by(
-            func.lower(catalog.c.learning_topic),
-            catalog.c.learning_topic,
-            catalog.c.learning_order,
-            catalog.c.scenario_title,
-            catalog.c.scenario_id,
-            catalog.c.challenge_order,
-            catalog.c.id,
+    scenarios = await db.scalars(
+        select(Scenario)
+        .where(Scenario.id.in_(_published_scenarios(user)), Scenario.challenges.any())
+        .options(selectinload(Scenario.challenges))
+        .order_by(
+            func.lower(Scenario.learning_topic),
+            Scenario.learning_topic,
+            Scenario.learning_order,
+            Scenario.title,
+            Scenario.id,
         )
     )
-    topics: dict[str, LearningTopic] = {}
-    labs = {}
+    ordered = scenarios.all()
+    modes = await run_in_threadpool(lambda: {row.id: _practice_mode(row) for row in ordered})
+    catalog = _catalog_query(user).subquery()
+    rows = await db.execute(select(catalog).order_by(catalog.c.challenge_order, catalog.c.id))
+    objectives: dict[uuid.UUID, list[LearningChallenge]] = {}
     for row in rows.mappings():
-        title = row["learning_topic"]
+        objectives.setdefault(row["scenario_id"], []).append(_challenge(row))
+    topics: dict[str, LearningTopic] = {}
+    for scenario in ordered:
+        title = scenario.learning_topic
         topic = topics.setdefault(title, LearningTopic(title=title, labs=[]))
-        scenario_id = row["scenario_id"]
-        if scenario_id not in labs:
-            lab = LearningLab(
-                id=scenario_id,
-                title=row["scenario_title"],
-                sandbox_id=row["sandbox_id"],
-                challenges=[],
+        challenges = objectives.get(scenario.id, [])
+        mode = modes[scenario.id]
+        topic.labs.append(
+            LearningLab(
+                id=scenario.id,
+                title=scenario.title,
+                description=scenario.description,
+                difficulty=scenario.difficulty,
+                mode=mode,
+                sandbox_id=challenges[0].sandbox_id
+                if challenges and mode not in {"files", "instance"}
+                else None,
+                challenges=challenges,
             )
-            labs[scenario_id] = lab
-            topic.labs.append(lab)
-        labs[scenario_id].challenges.append(_challenge(row))
+        )
     return list(topics.values())

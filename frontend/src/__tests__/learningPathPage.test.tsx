@@ -5,44 +5,39 @@ import { useAuth } from "../store/auth";
 
 vi.mock("../api/hooks", () => ({
   useLearningUpdates: () => {},
-  useLearningLabEntry: () => ({
-    data: { scenario: { challenges: [{ id: "challenge", description: "Read the note in the workstation.", points: 25 }] } },
-  }),
   useLearningPath: () => ({
     data: [{
-      title: "General", labs: [{
-        id: "scenario", title: "CTF Fundamentals", sandbox_id: null,
-        challenges: [{ id: "challenge", key: "hidden", title: "Hidden note", category: "CTF", difficulty: "easy", solved: false, scenario_id: "scenario" }],
-      }],
+      title: "Fundamentals",
+      labs: [
+        { id: "files", title: "File Analysis", description: "Investigate an archive.", difficulty: "easy",
+          mode: "files", challenges: [{ title: "Decode note", solved: true }, { title: "Find reference", solved: false }] },
+        { id: "tcp", title: "TCP Line Protocol", mode: "instance", difficulty: "easy",
+          challenges: [{ title: "Use the service", solved: false }] },
+      ],
+    }, {
+      title: "Crypto",
+      labs: [{ id: "cipher", title: "Cipher Notes", mode: "files", difficulty: "easy", challenges: [] }],
     }],
   }),
 }));
 
-function renderPath(role: "student" | "admin") {
-  useAuth.getState().setUser({
-    id: "account", username: "qa-user", full_name: "QA user", email: "qa@example.com",
-    role, is_active: true, created_at: "2026-12-01T00:00:00Z",
-  });
-  render(<MemoryRouter><LearningPathPage /></MemoryRouter>);
-}
-
 afterEach(() => { act(() => useAuth.getState().clear()); });
 
-it("shows the challenge in its category and opens its prompt inline for staff", () => {
-  renderPath("admin");
-  const topic = screen.getByRole("region", { name: "CTF" });
-  fireEvent.click(within(topic).getByRole("button", { name: /Hidden note/ }));
-  expect(screen.getByText("Read the note in the workstation.")).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: /scenario|lab/i })).not.toBeInTheDocument();
-  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-});
-
-it("filters by challenge title and separates reading the challenge from opening the lab", () => {
-  renderPath("student");
-  expect(screen.queryByRole("link", { name: "Go to lab" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /Hidden note/ }));
-  expect(screen.getByRole("link", { name: "Go to lab" })).toHaveAttribute("href", "/learning/labs/scenario?challenge=hidden");
-  expect(screen.getByRole("progressbar", { name: "CTF progress" })).toBeInTheDocument();
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search challenges" }), { target: { value: "absent" } });
-  expect(screen.getByText("No matching challenges")).toBeInTheDocument();
+it("links to complete scenarios and shows student progress at scenario level", () => {
+  useAuth.getState().setUser({
+    id: "account", username: "qa-user", full_name: "QA user", email: "qa@example.com",
+    role: "student", is_active: true, created_at: "2026-12-01T00:00:00Z",
+  });
+  render(<MemoryRouter><LearningPathPage /></MemoryRouter>);
+  const fundamentals = screen.getByRole("region", { name: "Fundamentals" });
+  expect(within(fundamentals).getByRole("link", { name: /File Analysis/ })).toHaveAttribute("href", "/learning/labs/files");
+  expect(within(fundamentals).getByText("1/2 objectives")).toBeInTheDocument();
+  expect(within(fundamentals).queryByText("Decode note")).not.toBeInTheDocument();
+  expect(within(fundamentals).getByRole("link", { name: /TCP Line Protocol.*Instance/ })).toBeInTheDocument();
+  const nav = screen.getByRole("navigation", { name: "Learning topics" });
+  fireEvent.click(within(nav).getByRole("link", { name: /Crypto/ }));
+  expect(screen.queryByRole("link", { name: /File Analysis/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Cipher Notes/ })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search scenarios" }), { target: { value: "absent" } });
+  expect(screen.getByText("No matching scenarios")).toBeInTheDocument();
 });
