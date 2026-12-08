@@ -60,7 +60,7 @@ Field lạ → **lỗi** (`extra="forbid"`), để bắt lỗi gõ sai tên.
 | `files[]` | `{src, dst, mode="0644"}` | `[]` | `src` tương đối với thư mục chứa YAML |
 | `exec[]` | list[string] | `[]` | chạy theo thứ tự SAU khi mạng sẵn sàng |
 | `env` | map | `{}` | |
-| `console` | `{type: shell\|vnc\|none, shell="/bin/sh", user?}` | shell | |
+| `console` | `{type: shell\|vnc\|none, shell?, user?}` | shell | Mặc định `/bin/bash` với image host và server tích hợp khi mở console qua web. Các image khác mặc định `/bin/sh`. |
 | `student_access` | bool | `true` | `false` = student thấy trên graph nhưng không mở được console |
 | `vm` | `{memory="256m", vcpus=1}` | — | chỉ cho `kind: vm`: RAM guest (64m–512m), số vCPU (1–2) |
 
@@ -116,6 +116,8 @@ monitoring:
 | `rate` | `N/s` hoặc `N/m` |
 | `autostart` | `true` = chạy ngay khi sandbox RUNNING |
 
+Trên runtime managed dùng Linux bridge, mỗi sandbox dùng tối đa một profile cho mỗi giao thức HTTP, DNS và ICMP. `from` trỏ đến node `kind: traffic` với image `cyberrange/traffic:latest`, `console.type: none`, `student_access: false` và một interface IPv4 không có route tĩnh. `target` là tên node host/server có một interface IPv4 trên cùng segment. `rate` dùng số nguyên dương và giới hạn 2 lượt/giây cho mỗi profile. Profile DNS gửi truy vấn tới IP của node đích và cần dịch vụ DNS trên node đó để nhận trả lời.
+
 ## 8. `attacks[]`
 
 | Field | Ghi chú |
@@ -165,6 +167,19 @@ monitoring:
 | `command` | `command` trên `node` | exit = `expect_exit_code` và khớp `expect_regex` |
 | `file_contains` | `cat <path>` trên `node` | khớp `expect_regex` |
 
+`flag.inject.encoding` mặc định là `text`, có thể đặt thành `base64`, `hex`, `rot13` hoặc `gzip`.
+`flag.inject.content` có thể chứa mẫu nội dung tối đa 16.384 ký tự, với đúng một `{flag}`.
+Worker thay `{flag}` bằng flag của sandbox trước khi mã hóa toàn bộ nội dung.
+Với câu đố dùng đáp án cố định, khai báo `flag.sha256` là digest SHA-256 (64 ký tự hex thường)
+của flag sau khi bỏ khoảng trắng ở hai đầu. Instructor cung cấp đề hoặc artifact chứa manh mối.
+Mỗi challenge dùng đúng một nguồn flag. `sha256` chấm cùng một đáp án ở mọi sandbox và worker
+chỉ chèn file flag cho cấu hình `inject`. Phát hiện gửi nhầm flag từ sandbox khác áp dụng cho flag HMAC.
+
+Trong lab quản lý qua web, file flag phải có dạng `/home/student/ctf-<key>.<ext>` hoặc
+`/home/student/.ctf-<key>.<ext>` trên node `host` có shell dành cho sinh viên và không có interface mạng.
+Managed lab cho phép `port_open` và `port_closed` khi kiểm tra TCP 80 từ một node `host`
+khóa console và quyền truy cập sinh viên tới IPv4 của node `server` trên cùng segment.
+
 ## 10. Rule ngữ nghĩa (validator)
 
 Đã có: trùng tên (node/network/challenge/attack); interface trỏ network không tồn tại; IP ngoài
@@ -174,6 +189,7 @@ cho `kind: vm` và node VM không dùng `files`/`exec`/flag/check/traffic (§5.1
 
 Các lỗi sau chặn validate, preview, lưu và dựng lab:
 
+- Các subnet khai báo trong cùng topology không được chồng lấn. Prefix của interface phải nằm trong subnet của segment nếu segment có khai báo CIDR. Các sandbox khác nhau vẫn có thể dùng cùng CIDR.
 - Node `kind: router` phải khai báo ít nhất 2 interface logic. Dùng `kind: host` nếu node chỉ là một đầu cuối.
 - Route tĩnh chỉ hỗ trợ IPv4. `route.dst` phải là CIDR hợp lệ hoặc `default`; `route.via` phải cùng subnet với một interface và khác IP của node đó.
 - Tổng giới hạn RAM theo Docker, kể cả phần overhead cho VM, không vượt 2560 MiB; mỗi node cần ít nhất 6 MiB.

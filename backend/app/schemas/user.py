@@ -13,14 +13,14 @@ from .common import ORMModel
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_.-]+$")
     email: EmailStr
-    full_name: str = ""
+    full_name: str = Field(default="", max_length=120)
     password: str = Field(min_length=8, max_length=128)
     role: UserRole = UserRole.STUDENT
 
 
 class UserUpdate(BaseModel):
     email: EmailStr | None = None
-    full_name: str | None = None
+    full_name: str | None = Field(default=None, max_length=120)
     password: str | None = Field(default=None, min_length=8, max_length=128)
     role: UserRole | None = None
     is_active: bool | None = None

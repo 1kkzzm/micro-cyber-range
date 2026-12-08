@@ -1,0 +1,47 @@
+name: UI preview
+
+on:
+  workflow_call:
+  push:
+    branches: [deploy/vps, "ui/**"]
+    paths:
+      - "frontend/**"
+      - "docs/api/**"
+      - ".github/workflows/frontend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    name: Test and package UI
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Check generated API types
+        run: npm run gen:api && git diff --exit-code src/api/schema.d.ts
+      - run: npm run lint
+      - run: npm test -- --run
+      - run: npm run build
+      - name: Serve the production build
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --strictPort &
+          preview=$!
+          trap 'kill "$preview" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:4173/login | grep -F '<div id="root"></div>'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-preview-${{ github.run_attempt }}
+          path: frontend/dist/
+          if-no-files-found: error
+          retention-days: 7

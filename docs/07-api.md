@@ -15,7 +15,7 @@
 | Phân trang | `?limit=&offset=` → `{items, total, limit, offset}` |
 | Tác vụ dài | trả **202** + `{job_id}` hoặc resource ở trạng thái trung gian; tiến độ qua WS |
 | Lỗi | `{"detail": "..."}` hoặc `{"detail": [...]}`; 401 chưa đăng nhập, 403 sai role, 404, 409 xung đột trạng thái/trùng, 422 validate, 429 quota/rate-limit, **501 = endpoint còn TODO** |
-| Phiên bản OpenAPI | FastAPI sinh **3.1.0** (superset của 3.0, nullable dạng `anyOf: [.., null]`). Nếu GV bắt buộc 3.0, convert bằng `npx @apiture/openapi-down-convert` |
+| Phiên bản OpenAPI | FastAPI sinh **3.1.0**. Bản [3.0.3 dùng cho hồ sơ nộp](api/openapi-3.0.yaml) đã qua validator và có cùng 40 đường dẫn REST. |
 
 ## 2. RBAC
 
@@ -96,6 +96,7 @@ Server → client, mỗi message 1 JSON có `type` và `ts` (ISO-8601):
 | `attack.output` | `run_id`, `line` | run_attack |
 | `attack.finished` | `run_id`, `exit_code` | run_attack |
 | `check.result` | `challenge`, `passed` | run_checks |
+| `challenge.solved` | `challenge` | Chấm tay hoặc chấm flag thành công |
 | `ids.alert` | `signature`, `src_ip`, `dest_ip`, … | ingest_ids_alerts |
 | `sandbox.destroyed` | `lifecycle_revision` | Worker sau commit destroy |
 
@@ -121,6 +122,6 @@ Client có thể gửi `"ping"` để giữ kết nối. Đóng với code `4401
 ## 5. Quy trình thay đổi API
 
 1. Sửa schema (`backend/app/schemas`) + route.
-2. `make openapi` → commit `docs/api/openapi.{json,yaml}`.
+2. `make openapi` → commit các bản OpenAPI 3.1 và 3.0.3 trong `docs/api/`.
 3. `cd frontend && npm run gen:api` → commit `src/api/schema.d.ts`.
 4. CI fail nếu quên bước 2 hoặc 3.

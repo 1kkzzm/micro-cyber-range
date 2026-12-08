@@ -13,9 +13,15 @@ from __future__ import annotations
 import asyncio
 import functools
 import json
+import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
+
+import docker
+from requests import RequestException
+
+logger = logging.getLogger(__name__)
 
 SNAPSHOT_KEY = "system:snapshot"
 SNAPSHOT_TTL_SECONDS = 60  # worker chết -> snapshot hết hạn -> UI hiện "—" thay vì số cũ
@@ -67,7 +73,8 @@ def cpu_percent_between(a: CpuTimes, b: CpuTimes) -> float:
 _last_cpu: tuple[float, CpuTimes] | None = None
 
 
-async def cpu_percent(proc: Path = PROC, sample_seconds: float = 0.25) -> float:
+# ponytail: bound the cold sample to 50 ms. Sample periodically if small hosts need a smoother first reading.
+async def cpu_percent(proc: Path = PROC, sample_seconds: float = 0.05) -> float:
     """% CPU từ lần gọi trước (UI poll 5 s) hoặc lấy mẫu `sample_seconds` nếu chưa có / quá cũ."""
     global _last_cpu
     now = time.monotonic()
@@ -117,17 +124,20 @@ def container_mem_bytes(stats: dict) -> int:
 
 def _mem_mb(client, containers) -> int:
     """Tổng RAM (MB) của các container đang chạy. Container biến mất giữa chừng thì bỏ qua."""
-    from docker.errors import APIError, NotFound
-
     total = 0
     for c in containers:
         if c.status != "running":
             continue
         try:
             total += container_mem_bytes(client.api.stats(c.id, stream=False, one_shot=True))
-        except (APIError, NotFound):
+        except docker.errors.APIError:
             continue
     return total // (1024 * 1024)
+
+
+@functools.cache
+def _platform_client(host: str) -> docker.DockerClient:
+    return docker.DockerClient(base_url=host, timeout=3)
 
 
 def take_snapshot() -> dict:
@@ -140,9 +150,17 @@ def take_snapshot() -> dict:
 
     runtime, driver = _snapshot_backends()
     containers = runtime.list_managed()
-    platform = runtime.client.containers.list(
-        filters={"label": f"com.docker.compose.project={settings.compose_project}"}
-    )
+    mem_platform_mb = None
+    try:
+        client = runtime.client
+        if settings.platform_docker_host:
+            client = _platform_client(settings.platform_docker_host)
+        platform = client.containers.list(
+            filters={"label": f"com.docker.compose.project={settings.compose_project}"}, sparse=True
+        )
+        mem_platform_mb = _mem_mb(client, platform)
+    except (docker.errors.DockerException, RequestException) as exc:
+        logger.warning("Cannot collect platform memory: %s", exc)
     try:
         managed = driver.list_managed()
     except NotImplementedError:  # driver chưa hỗ trợ liệt kê (vd docker fallback) -> UI hiện "—"
@@ -153,7 +171,7 @@ def take_snapshot() -> dict:
         "containers_running": sum(1 for c in containers if c.status == "running"),
         "bridges": len(managed["bridges"]) if managed else None,
         "veths": len(managed["veths"]) if managed else None,
-        "mem_platform_mb": _mem_mb(runtime.client, platform),
+        "mem_platform_mb": mem_platform_mb,
         "mem_sandboxes_mb": _mem_mb(runtime.client, containers),
     }
 

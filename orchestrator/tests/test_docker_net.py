@@ -388,6 +388,9 @@ class FakeDockerRuntime:
         self._lock = threading.Lock()
         self._pid = 1000
 
+    def require_apparmor(self):
+        pass
+
     def create_and_start(self, sandbox_id, node, resources, extra_env):
         with self._lock:
             self._pid += 1

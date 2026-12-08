@@ -3,6 +3,8 @@
 #  Micro Cyber Range — one-command setup (Spec 3.8 / Step 10)
 #
 #    ./setup.sh              # cài Docker nếu thiếu -> kiểm tra host -> .env -> build -> up -> seed
+#    ./setup.sh --managed    # build image cần cho cấu hình web managed mặc định
+#    ./setup.sh --gui        # build desktop và bật Guacamole
 #    ./setup.sh --no-build   # bỏ qua build (đã build trước)
 #    ./setup.sh --dev        # dùng thêm docker-compose.dev.yml
 #    ./setup.sh --no-install # KHÔNG tự cài Docker (báo lỗi nếu thiếu)
@@ -13,10 +15,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUILD=1; DEV=0; INSTALL=1
+BUILD=1; DEV=0; INSTALL=1; MANAGED=0; GUI=0
 for a in "$@"; do
   case "$a" in
     --no-build) BUILD=0 ;;
+    --managed) MANAGED=1 ;;
+    --gui) GUI=1 ;;
     --dev) DEV=1 ;;
     --no-install) INSTALL=0 ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
@@ -32,6 +36,7 @@ env_set() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else ech
 
 COMPOSE=(docker compose -f docker-compose.yml)
 (( DEV )) && COMPOSE+=(-f docker-compose.dev.yml)
+(( GUI )) && COMPOSE+=(--profile gui)
 
 echo "== 1/7 Kiểm tra môi trường =="
 [[ "$(uname -s)" == "Linux" ]] || c_err "Cần Linux (Ubuntu 22.04/24.04 hoặc WSL2)"
@@ -83,7 +88,13 @@ if docker info --format '{{.OperatingSystem}}' 2>/dev/null | grep -qi "docker de
 fi
 
 [[ -f /sys/fs/cgroup/cgroup.controllers ]] && c_ok "cgroup v2" || c_warn "Không phải cgroup v2 — giới hạn CPU/RAM có thể sai"
-[[ -e /dev/kvm ]] && c_ok "KVM khả dụng" || c_warn "Không thấy /dev/kvm — node VM (kind: vm) sẽ chạy TCG, chậm hơn (VMware: bật Virtualize VT-x)"
+if [[ $(uname -m) == x86_64 && -c /dev/kvm ]]; then
+  VM_KVM=1
+  c_ok "KVM khả dụng cho guest x86_64"
+else
+  VM_KVM=0
+  c_warn "Guest x86_64 sẽ chạy TCG trên host này"
+fi
 MEM_GB=$(awk '/MemTotal/ {printf "%.0f", $2/1024/1024}' /proc/meminfo)
 (( MEM_GB >= 8 )) && c_ok "RAM ${MEM_GB}GB" || c_warn "RAM ${MEM_GB}GB (< 8GB, khuyến nghị 16GB)"
 for t in curl openssl; do command -v "$t" >/dev/null || sudo apt-get install -y -qq "$t" >/dev/null; done
@@ -147,15 +158,38 @@ if [[ ! -f .env ]]; then
 else
   c_ok ".env đã tồn tại — giữ nguyên secret"
 fi
+if (( GUI )) && ! grep -q '^CR_DESKTOP_VNC_SECRET=.' .env; then
+  env_set CR_DESKTOP_VNC_SECRET "$(openssl rand -hex 32)"
+fi
 # Worker chạy trong container không đọc được danh sách profile AppArmor của host -> truyền qua .env
 env_set ORCH_APPARMOR_PROFILE "$APPARMOR"
 # Node VM (kind: vm) dùng /dev/kvm nếu host có; worker trong container không tự thấy -> ghi vào .env
-if [[ -e /dev/kvm ]]; then env_set ORCH_VM_KVM 1; else env_set ORCH_VM_KVM 0; fi
+env_set ORCH_VM_KVM "$VM_KVM"
+VM_ENABLED=${CR_VM_ENABLED:-$(sed -n 's/^CR_VM_ENABLED=//p' .env | tail -n 1)}
+case "${VM_ENABLED,,}" in
+  1|true|yes|on) VM_ENABLED=1 ;;
+  0|false|no|off|'') VM_ENABLED=0 ;;
+  *) c_err "CR_VM_ENABLED không hợp lệ. Dùng 0 hoặc 1." ;;
+esac
+env_set CR_VM_ENABLED "$VM_ENABLED"
 # Cách mirror traffic sang IDS theo kết quả thử kernel ở bước 2 (tc | hub)
 env_set ORCH_IDS_MIRROR "$IDS_MIRROR"
 ADMIN_PW=$(grep ^CR_BOOTSTRAP_ADMIN_PASSWORD= .env | cut -d= -f2-)
 HTTP_PORT=$(grep ^CR_HTTP_PORT= .env | cut -d= -f2- || true)
 HTTP_PORT=${HTTP_PORT:-8080}
+
+LAB_SOCKET=$("${COMPOSE[@]}" config --format json | python3 -c '
+import json, sys
+volumes = json.load(sys.stdin)["services"]["worker"]["volumes"]
+print(next(volume["source"] for volume in volumes if volume["target"] == "/var/run/docker.sock"))
+')
+[[ -S "$LAB_SOCKET" ]] || c_err "Không tìm thấy socket Docker của lab: $LAB_SOCKET"
+if [[ "$APPARMOR" != none ]]; then
+  LAB_SECURITY=$(sudo docker -H "unix://$LAB_SOCKET" info --format '{{range .SecurityOptions}}{{println .}}{{end}}') \
+    || c_err "Không thể kiểm tra daemon Docker của lab: $LAB_SOCKET"
+  grep -Eq '^name=apparmor(,|$)' <<< "$LAB_SECURITY" \
+    || c_err "Daemon Docker của lab không hỗ trợ AppArmor: $LAB_SOCKET (cần profile $APPARMOR)"
+fi
 
 if (( BUILD )); then
   echo "== 4/7 Build image node sandbox =="
@@ -164,7 +198,15 @@ if (( BUILD )); then
   # trên VM: `apk add` đứng 2 giờ, không còn kết nối TCP nào).
   BUILD_TIMEOUT=${CR_BUILD_TIMEOUT:-900}
   FAILED=()
-  for img in router host server attacker traffic ids webapp waf vm; do
+  MANAGED_IMAGES=(router host server traffic ids)
+  (( GUI )) && MANAGED_IMAGES+=(desktop)
+  (( VM_ENABLED )) && MANAGED_IMAGES+=(vm)
+  NODE_IMAGES=("${MANAGED_IMAGES[@]}")
+  if (( ! MANAGED )); then
+    NODE_IMAGES+=(attacker webapp waf)
+    (( VM_ENABLED )) || NODE_IMAGES+=(vm)
+  fi
+  for img in "${NODE_IMAGES[@]}"; do
     ok=0
     for try in 1 2; do
       if timeout "$BUILD_TIMEOUT" ./images/build-all.sh "$img" >/dev/null 2>"/tmp/cr-build-$img.log"; then
@@ -173,9 +215,19 @@ if (( BUILD )); then
       (( try == 1 )) && c_warn "cyberrange/$img lỗi/quá ${BUILD_TIMEOUT}s — thử lại"
     done
     if (( ok )); then c_ok "cyberrange/$img"
+    elif [[ "$img" == desktop ]]; then c_err "Desktop build lỗi — xem /tmp/cr-build-desktop.log"
     else FAILED+=("$img"); c_warn "cyberrange/$img build lỗi — xem /tmp/cr-build-$img.log"; fi
   done
-  ((${#FAILED[@]} == 0)) || c_warn "Image lỗi: ${FAILED[*]} — scenario dùng các image này sẽ không chạy được"
+  if ((${#FAILED[@]})); then
+    (( ! MANAGED )) || c_err "Image managed lỗi: ${FAILED[*]} — xem /tmp/cr-build-<image>.log"
+    c_warn "Image lỗi: ${FAILED[*]} — scenario dùng các image này sẽ không chạy được"
+  fi
+  if [[ ! "$LAB_SOCKET" -ef /var/run/docker.sock ]]; then
+    LAB_TAGS=()
+    for img in "${MANAGED_IMAGES[@]}"; do LAB_TAGS+=("cyberrange/$img:latest"); done
+    docker save "${LAB_TAGS[@]}" | sudo docker -H "unix://$LAB_SOCKET" load \
+      || c_err "Không thể cập nhật image trên daemon Docker của lab"
+  fi
   echo "== 5/7 Build & pull service images =="
   "${COMPOSE[@]}" pull -q --ignore-buildable postgres redis docker-proxy
   "${COMPOSE[@]}" build
@@ -184,7 +236,13 @@ else
 fi
 
 echo "== 6/7 Khởi động (migration chạy tự động trong container api) =="
-"${COMPOSE[@]}" up -d
+UP=(up -d)
+if (( GUI )); then
+  docker image inspect cyberrange/desktop:latest >/dev/null 2>&1 \
+    || c_err "Thiếu image cyberrange/desktop:latest (bỏ --no-build để build)"
+  UP+=(--wait --wait-timeout 180)
+fi
+"${COMPOSE[@]}" "${UP[@]}"
 printf "Chờ API healthy"
 HEALTHY=0
 for _ in $(seq 1 90); do
@@ -207,7 +265,7 @@ LOGIN=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/jso
 
 echo "== 7/7 Seed dữ liệu mẫu =="
 if [[ "${CR_SEED_DEMO:-0}" == 1 ]]; then
-  "${COMPOSE[@]}" exec -T api python /srv/scripts/seed.py
+  "${COMPOSE[@]}" exec -T api python /srv/scripts/seed.py </dev/null
 else
   echo "   Bỏ qua tài khoản demo (CR_SEED_DEMO=1 để bật)."
 fi

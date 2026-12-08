@@ -35,7 +35,7 @@ flowchart LR
 | T3 | Container breakout ra host | `cap_drop: ALL` + cap tối thiểu theo kind; `no-new-privileges`; seccomp tùy biến; AppArmor `cyberrange-node`; không `--privileged`; không mount socket/host path | `docker_runtime.py`, `deploy/security/` |
 | T4 | DoS host (fork bomb, RAM, CPU, flood) | `pids_limit`, `mem_limit`=`memswap_limit`, `nano_cpus`; `syn_flood.sh` giới hạn 60 s + `--faster`; quota sandbox/người & toàn hệ thống | runtime, settings |
 | T5 | Lạm dụng API Docker qua `api` | `api` không có socket — dùng `docker-socket-proxy` (CONTAINERS, EXEC, INFO) | compose |
-| T6 | Leo thang quyền trong web (student → instructor) | RBAC bằng dependency `require_roles`; kiểm tra owner sandbox ở service; test RBAC | `api/deps.py`, tests |
+| T6 | Leo thang quyền trong web (student → instructor) | RBAC bằng dependency `require_roles`, kiểm tra owner sandbox ở service. WebSocket kiểm trạng thái tài khoản và vai trò mỗi 5 giây để thu hồi cả phiên đang mở. | `api/deps.py`, `api/ws/routes.py`, [UAT-09/10](09-testing-benchmarks.md#27-phân-quyền-sandbox-và-thu-hồi-phiên-đang-mở) |
 | T7 | Đánh cắp/chia sẻ flag | Flag HMAC theo sandbox; so sánh constant-time; rate-limit 10/phút; phát hiện flag của sandbox khác | `flag_service.py`, `scoring_service.py` |
 | T8 | Lộ JWT qua URL WebSocket | WS ticket dùng 1 lần, 30 s | `/auth/ws-ticket` |
 | T8b | Refresh token bị đánh cắp và dùng lại | Rotation: commit hash `jti` vào PostgreSQL trước khi cấp token mới; khóa chính chặn dùng lại và refresh đồng thời. Redis restart không xóa dấu vết thu hồi. Token refresh cũ thiếu `refresh_version=1` phải đăng nhập lại. Logout lỗi DB vẫn chỉ xóa cookie theo hợp đồng C12; xem [ADR-0008](adr/0008-durable-refresh-revocation.md) | `services/refresh_tokens.py`, `core/security.py` |
@@ -49,13 +49,11 @@ flowchart LR
 
 Tạo veth/bridge/tc/iptables trong **host netns** và đẩy interface vào netns container **bắt buộc**
 `CAP_NET_ADMIN` (+ `CAP_SYS_ADMIN` để `setns`, `CAP_SYS_PTRACE` để mở `/proc/<pid>/ns/net`).
-Không có cách làm rootless tương đương. Vì vậy:
+Driver Linux bridge hiện tại thực hiện các thao tác này qua worker có đặc quyền:
 
 - **Chỉ duy nhất** worker có đặc quyền; nó **không mở cổng mạng nào** (chỉ kéo job từ Redis).
 - Input của worker là ID (sandbox, attack run) — dữ liệu thật đọc từ DB đã được API validate.
 - Mọi tên tài nguyên kernel sinh từ `naming.py` (regex-safe), không lấy chuỗi tự do từ người dùng.
-- Ghi trong báo cáo như một **trade-off có ý thức** (đúng tinh thần "non-root Docker execution":
-  API + mọi node sandbox đều non-root/giảm quyền).
 
 ## 4. Hardening container node (mặc định trong `DockerRuntime.build_create_kwargs`)
 
@@ -90,17 +88,28 @@ rồi thử mount, `unshare -U`, `unshare(CLONE_NEWUSER)`, `nsenter`, modprobe/i
 Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` → profile node phải có
 `signal (receive) peer=runc` (thiếu thì `docker rm -f` chờ timeout, teardown 30 s).
 
-### 4.3 Non-root & `userns-remap` — trade-off
-- **Bên trong node vẫn là root** cho router/host/attacker/ids: entrypoint FRR cần root rồi tự hạ quyền
-  xuống `frr`; Suricata cần raw socket; sinh viên cần cấu hình `ip`/`iptables` trong node. Giảm rủi ro bằng
-  `cap_drop=ALL` + cap tối thiểu, `no-new-privileges`, seccomp, AppArmor, rootfs chỉ đọc cho ids/traffic.
-  Node không cần root chạy user thường (webapp: `USER web`); shell của sinh viên có thể dùng
-  `console.user` trong DSL.
-- **`userns-remap` (chưa bật):** root trong container sẽ ánh xạ sang UID không đặc quyền trên host — lớp
-  phòng thủ mạnh nếu thoát được container. Nhưng là cấu hình **toàn daemon**: worker (privileged,
-  `pid: host`, `network_mode: host`) phải chạy `--userns=host`; image phải tải lại vào storage riêng; file
-  bind-mount đổi owner. Với lab đơn máy, các lớp seccomp/AppArmor/cap đã chặn các primitive thoát phổ biến
-  nên nhóm chọn **không bật mặc định**, ghi nhận đây là hướng mở rộng.
+### 4.3 Non-root và `userns-remap`
+- API chạy UID 10001. Từ bản `500a41d`, workstation offline dùng image host có sẵn và shell `student`,
+  không có interface, route, file mount, lệnh khởi tạo hay biến môi trường riêng, chạy cả PID 1 lẫn shell
+  với UID 1000 và `CapBnd=0`. Đã xác nhận trên VM và VPS ở cả ba bài CTF offline.
+- Worker chạy UID 0 để cấu hình mạng. Host trong bài routing/firewall giữ quyền cấu hình `ip` và
+  `iptables`. FRR bootstrap với UID 0 rồi hạ quyền xuống `frr`. Suricata cần raw socket. Launcher desktop
+  dùng UID 0 để tách X11 (UID 1000) và VNC (UID 1001) và quản lý quyền đọc secret.
+- **`userns-remap`:** daemon riêng ánh xạ UID 0 của node sandbox sang UID 165536 trên VPS. Worker
+  và Docker proxy dùng socket `/run/cyberrange-labs.sock` để quản lý node. API, PostgreSQL, Redis và
+  gateway chạy trên daemon chính. Ở cấu hình tách daemon, worker đọc RAM của các service Compose
+  qua socket Unix của `platform-metrics`. Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host.
+- Trên VM Ubuntu, UID 0 trong node ánh xạ thành UID 100000, bảy test mạng cần quyền đặc biệt chạy đạt.
+  Đã kiểm routing, firewall, IDS, VNC/RDP, CTF và hai tunnel WireGuard. Daemon lab gắn bridge riêng
+  `cr-lab0`. Phép thử khởi động và restart daemon giữ nguyên `docker0` trên cả VM lẫn VPS.
+  [Cách triển khai](11-deployment.md#daemon-riêng-có-ánh-xạ-uid-cho-lab)
+- Docker 29.1.3 chạy rootless dưới UID 1000 trên Ubuntu thử. Khi truyền
+  `apparmor=cyberrange-node`, tiến trình node báo `runc (unconfined)`. Daemon lab dùng
+  `userns-remap` cho `cyberrange-node (enforce)` trong lượt đối chứng. `setup.sh` kiểm
+  khả năng AppArmor của daemon lab trước khi build hoặc khởi động Compose nếu profile đã được nạp.
+  Worker và CLI cũng kiểm daemon trước khi tạo lab hoặc khởi động node nếu đã cấu hình profile.
+  Khi kiểm tra thất bại, worker để lại runtime của lab cũ để operator có thể dọn tài nguyên.
+  [Giới hạn của Docker rootless](https://docs.docker.com/engine/security/rootless/troubleshoot/#known-limitations)
 
 ## 5. Checklist nghiệm thu Step 9
 
@@ -116,7 +125,7 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
 - [x] `docker inspect` mọi node: `CapDrop=[ALL]`, `NetworkMode=none`, `SecurityOpt` đủ (`scripts/test_hardening.sh`)
 - [x] Coverage backend ≥ 70% (`fail_under = 70` trong `backend/pyproject.toml`, CI chặn nếu thấp hơn):
   84.8% (233 test, 01/12/2026)
-- [x] RAM idle 1 sandbox 5 node + platform < 2.5 GB: 619.2 MB ± 0.5 (`scripts/bench_resources.sh`)
+- [x] RAM toàn host với một sandbox 5 node đang idle dưới 2,5 GB, tối đa 1.155,2 MiB trên VM. [Biên bản đo](09-testing-benchmarks.md)
 
 Lần chạy gần nhất (02/12/2026, VPS Ubuntu 24.04.5 ARM64 Neoverse-N1 4 nhân, 24 GB, kernel
 7.0.0-1017-oracle, Docker 29.10.0): `test_isolation.sh`, `test_resource_limits.sh`, `test_hardening.sh`
@@ -148,3 +157,13 @@ docker compose exec -T api python - < scripts/check_docker_proxy_acl.py
 Lệnh chỉ đọc mã HTTP. Bài thử terminal riêng dùng một container Alpine và DB
 tạm, qua đường API bình thường. Xác nhận lại trên lab do B8 provision trước khi
 nghiệm thu bản tích hợp.
+
+### 6.1 Quyền đọc số liệu daemon chính
+
+`platform-metrics` chạy với `network_mode: none`, bỏ toàn bộ Linux capability và nghe trên socket
+Unix quyền `0600`. ACL chỉ cho phép GET phiên bản Docker, danh sách container và thống kê tài nguyên
+theo ID. Worker lọc container theo nhãn Compose và lấy thống kê RAM cho trang System.
+
+```bash
+docker compose exec -T worker python - < scripts/check_platform_metrics.py
+```

@@ -122,6 +122,15 @@ async def test_download_vpn_config_is_owner_only_and_generation_bound(
     assert (await client.get(path + "/vpn-config", headers=student_headers)).status_code == 409
 
 
+def test_remove_tunnel_tolerates_empty_link_records(monkeypatch):
+    inside = Mock(return_value='[{}, {"ifname":"wg0"}]')
+    monkeypatch.setattr(vpn_runtime, "_inside", inside)
+
+    vpn_runtime._remove_tunnel(7)
+
+    inside.assert_called_with(7, "ip", "link", "del", "dev", "wg0")
+
+
 def test_activation_rolls_back_a_partial_tunnel_if_firewall_fails(monkeypatch):
     monkeypatch.setattr(settings, "vpn_peer_secret", SecretStr("fixture" * 5))
     spec = parse_topology(SAMPLE.read_text()).node("vpn")

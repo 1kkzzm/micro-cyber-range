@@ -31,6 +31,7 @@ export type SubmitResult = S["SubmitResult"];
 export type Leaderboard = S["Leaderboard"];
 export type AttackCatalogItem = S["AttackCatalogItem"];
 export type AttackRun = S["AttackRunOut"];
+export type TrafficProfile = S["TrafficProfile"];
 export type IdsAlert = S["IdsAlertOut"];
 
 /** Event đẩy qua WS /ws/sandboxes/{id}/events (xem docs/07-api.md mục WebSocket). */
@@ -42,6 +43,7 @@ export type SandboxEvent = (
   | { type: "attack.output"; run_id: string; line: string; ts: string }
   | { type: "attack.finished"; run_id: string; exit_code: number; ts: string }
   | { type: "check.result"; challenge: string; passed: boolean; ts: string }
+  | { type: "challenge.solved"; challenge: string; ts: string }
   | { type: "ids.alert"; signature: string; src_ip: string; dest_ip: string; ts: string }
   | { type: "sandbox.destroyed"; ts: string }
   | {

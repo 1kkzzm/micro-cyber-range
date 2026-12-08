@@ -17,6 +17,7 @@ x-backend-env: &backend-env
   CR_FLAG_SECRET: ${CR_FLAG_SECRET:?Chạy ./setup.sh hoặc đặt CR_FLAG_SECRET trong .env}
   CR_BOOTSTRAP_ADMIN_PASSWORD: ${CR_BOOTSTRAP_ADMIN_PASSWORD:-}
   CR_NETWORK_DRIVER: ${CR_NETWORK_DRIVER:-linux-bridge}
+  CR_VM_ENABLED: ${CR_VM_ENABLED:-0}
   CR_DOCKER_NET_DRIVER: ${CR_DOCKER_NET_DRIVER:-macvlan}   # chỉ dùng khi CR_NETWORK_DRIVER=docker
   CR_TOPOLOGIES_DIR: /srv/topologies
   CR_SCENARIO_BUNDLES_DIR: /srv/scenario-bundles
@@ -25,6 +26,12 @@ x-backend-env: &backend-env
   CR_VPN_PUBLIC_HOST: ${CR_VPN_PUBLIC_HOST:-}
   CR_VPN_PEER_SECRET: ${CR_VPN_PEER_SECRET:-}
   CR_DESKTOP_VNC_SECRET: ${CR_DESKTOP_VNC_SECRET:-}
+
+x-lab-docker-socket: &lab-docker-socket
+  type: bind
+  source: ${CR_LAB_DOCKER_SOCKET:-/var/run/docker.sock}
+  target: /var/run/docker.sock
+  bind: { create_host_path: false }
 
 services:
   postgres:
@@ -60,8 +67,28 @@ services:
     image: tecnativa/docker-socket-proxy:0.3
     restart: unless-stopped
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - <<: *lab-docker-socket
+        read_only: true
       - ./deploy/docker-proxy/haproxy.cfg.template:/usr/local/etc/haproxy/haproxy.cfg.template:ro
+    mem_limit: 32m
+
+  platform-metrics:
+    build: { context: ./deploy/docker-proxy, dockerfile: platform-metrics.Dockerfile }
+    image: cyberrange/platform-metrics:latest
+    restart: unless-stopped
+    entrypoint: [haproxy, -db, -f, /etc/platform-metrics.cfg]
+    command: []
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        read_only: true
+        bind: { create_host_path: false }
+      - platform-metrics:/run/platform-metrics
     mem_limit: 32m
 
   api:
@@ -75,7 +102,6 @@ services:
       DOCKER_HOST: tcp://docker-proxy:2375
     networks: [default, desktop-control]
     volumes:
-      - ./topologies:/srv/topologies:ro
       - scenario-bundles:/srv/scenario-bundles
     depends_on:
       postgres: { condition: service_healthy }
@@ -84,7 +110,7 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
+    mem_limit: 320m
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
       interval: 10s
@@ -105,17 +131,20 @@ services:
       <<: *backend-env
       CR_DATABASE_URL: postgresql+psycopg://cyberrange:${POSTGRES_PASSWORD}@127.0.0.1:5432/cyberrange
       CR_REDIS_URL: redis://127.0.0.1:6379/0
+      CR_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-cyberrange}
+      CR_PLATFORM_DOCKER_HOST: unix:///run/platform-metrics/docker.sock
       # setup.sh ghi: cyberrange-node nếu host đã nạp AppArmor profile, ngược lại none
       ORCH_APPARMOR_PROFILE: ${ORCH_APPARMOR_PROFILE:-none}
       ORCH_VM_KVM: ${ORCH_VM_KVM:-0}   # 1 = node VM chạy KVM (setup.sh tự đặt theo /dev/kvm)
       ORCH_IDS_MIRROR: ${ORCH_IDS_MIRROR:-auto}   # tc | hub | auto (setup.sh thử kernel rồi đặt)
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./topologies:/srv/topologies:ro
+      - *lab-docker-socket
+      - platform-metrics:/run/platform-metrics:ro
       - scenario-bundles:/srv/scenario-bundles:ro
       - ./deploy/security/seccomp:/srv/seccomp:ro
     depends_on:
       api: { condition: service_healthy }
+      platform-metrics: { condition: service_started }
     # 6 tiến trình Celery (main + beat + 4 child) ~370 MB khi rảnh (đo VPS 02/12/2026); 384m làm worker
     # chạm trần liên tục (memory.events max) -> chừa chỗ cho lúc provision / chạy attack song song.
     mem_limit: 640m
@@ -148,5 +177,6 @@ networks:
     internal: true
 
 volumes:
+  platform-metrics:
   scenario-bundles:
   pgdata:

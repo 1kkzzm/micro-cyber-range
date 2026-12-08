@@ -12,12 +12,20 @@ from app.core.config import settings
 from app.db.base import utcnow
 from app.db.session import sync_session
 from app.models import LabOperation, Sandbox, SandboxStatus, Scenario
-from app.services import desktop_access, event_bus, lab_operations, routing_policy, scenario_bundle
+from app.services import (
+    desktop_access,
+    event_bus,
+    flag_service,
+    lab_operations,
+    routing_policy,
+    scenario_bundle,
+)
 from app.services.sandbox_service import dispatch, transition
 from app.workers import vpn_runtime
 from app.workers.celery_app import celery_app
 from app.workers.runtime_locks import runtime_lock
 from orchestrator.engine import Orchestrator
+from orchestrator.exceptions import AppArmorUnavailable
 from orchestrator.network import get_driver
 from orchestrator.runtime.docker_runtime import DockerRuntime
 from orchestrator.state import SandboxState
@@ -89,19 +97,24 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
 
     base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
     topo = parse_topology(scenario.topology_yaml, base_dir=base_dir)
-    if not routing_policy.supports_runtime(
-        topo,
-        network_driver=settings.network_driver,
-        desktop_enabled=settings.desktop_enabled,
-        vpn_endpoint=settings.vpn_public_host if settings.vpn_enabled else None,
-    ):
-        raise ValueError("Unsupported routing lab topology")
+    if not routing_policy.supports_configured_runtime(topo):
+        raise ValueError("Unsupported managed lab topology")
     vpn = next((node for node in topo.nodes if node.kind == NodeKind.VPN), None)
     if op.node is None and action in {"provision", "reset"}:
         if resumed or action == "reset":
+            engine.runtime.require_apparmor()
             _teardown(engine, sb)
+        flags = {
+            challenge.key: flag_service.generate_flag(sid, challenge.key)
+            for challenge in topo.challenges
+            if challenge.type == "flag" and challenge.flag and challenge.flag.inject
+        }
         state = engine.provision(
-            sid, topo, base_dir=base_dir, on_event=_progress(sid, sb.lifecycle_revision)
+            sid,
+            topo,
+            base_dir=base_dir,
+            flags=flags,
+            on_event=_progress(sid, sb.lifecycle_revision),
         )
         for router in topo.nodes:
             if not router.files:
@@ -119,6 +132,8 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
     state = SandboxState.from_dict(sb.runtime_state)
     names = [op.node] if op.node is not None else [node.name for node in topo.nodes]
     changes_vpn = vpn is not None and vpn.name in names
+    if changes_vpn and action == "restart":
+        engine.runtime.require_apparmor()
     if changes_vpn and action in {"stop", "restart"}:
         vpn_runtime.deactivate(engine.runtime, state)
     for name in names:
@@ -290,10 +305,16 @@ def execute_lab_job(job_id: str) -> None:
             if not no_runtime:
                 engine = build_engine()
             state = _perform(engine, sb, scenario, op, resumed)
-        except Exception:
+        except Exception as exc:
             log.exception("Lifecycle operation %s failed", job_id)
-            cleaned = False
-            if engine is not None and op.node is None and op.action in {"provision", "reset"}:
+            preflight_failed = isinstance(exc, AppArmorUnavailable)
+            cleaned = preflight_failed and op.action == "provision" and not resumed
+            if (
+                not preflight_failed
+                and engine is not None
+                and op.node is None
+                and op.action in {"provision", "reset"}
+            ):
                 try:
                     engine.teardown(sid)
                     cleaned = True

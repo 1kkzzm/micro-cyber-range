@@ -14,6 +14,7 @@ from app.models import IdsAlert
 from app.services.event_bus import publish_sync, sandbox_channel
 
 EVE = "/var/log/suricata/eve.json"
+CURSOR_TTL_SECONDS = 24 * 60 * 60
 
 
 def ingest_node(container, sandbox_id, redis):
@@ -79,7 +80,7 @@ def ingest_node(container, sandbox_id, redis):
                 continue
             if inserted:
                 events.append(values)
-    redis.set(key, f"{inode}:{offset}")
+    redis.set(key, f"{inode}:{offset}", ex=CURSOR_TTL_SECONDS)
     for event in events:
         try:
             publish_sync(sandbox_channel(str(sandbox_id)), {"type": "ids.alert", **event})

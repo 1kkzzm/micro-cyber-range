@@ -11,6 +11,7 @@ import asyncio
 import threading
 import time
 import uuid
+from unittest.mock import AsyncMock
 
 import fakeredis
 import pytest
@@ -20,6 +21,7 @@ from sqlalchemy.exc import OperationalError
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from app.api.ws import routes as ws_routes
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.session import AsyncSessionLocal
@@ -213,6 +215,31 @@ async def test_inactive_user_is_4401():
     ticket = await ws_ticket.issue(owner.id)
     await _deactivate(owner)
     assert _close_code(_events_url(sb.id, ticket)) == 4401
+
+
+@pytest.mark.parametrize("change_role", [False, True])
+async def test_active_websocket_rechecks_account_and_stops_its_stream(monkeypatch, change_role):
+    owner = await _user("sv1")
+    socket = AsyncMock()
+    cleaned = asyncio.Event()
+    monkeypatch.setattr(ws_routes, "WS_ACCOUNT_CHECK_SECONDS", 0.01)
+
+    async def stream():
+        try:
+            async with AsyncSessionLocal() as db:
+                account = await db.get(User, owner.id)
+                if change_role:
+                    account.role = UserRole.INSTRUCTOR
+                else:
+                    account.is_active = False
+                await db.commit()
+            await asyncio.Future()
+        finally:
+            cleaned.set()
+
+    assert not await asyncio.wait_for(ws_routes._serve_for_account(socket, owner, stream()), 2)
+    assert cleaned.is_set()
+    socket.close.assert_awaited_once_with(code=4401)
 
 
 async def test_database_unavailable_closes_websocket_with_1011(monkeypatch):

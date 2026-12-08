@@ -1,3 +1,5 @@
+import clsx from "clsx";
+import { Loader2 } from "lucide-react";
 import type { ProvisionState } from "../../lib/sandboxSync";
 
 export default function ProvisionBanner({
@@ -13,27 +15,37 @@ export default function ProvisionBanner({
     <div
       role="status"
       aria-live="polite"
-      className="card flex items-center justify-between gap-3 py-2 text-sm"
+      className={clsx(
+        "notice justify-between gap-3 py-2",
+        destroyed || provision.phase === "failed"
+          ? "notice-bad"
+          : provision.phase === "done"
+            ? "notice-ok"
+            : "notice-warn",
+      )}
     >
       {destroyed ? (
-        <span className="text-rose-400">Sandbox đã bị hủy</span>
+        <span>Sandbox was destroyed</span>
       ) : provision.phase === "running" ? (
         <>
-          <span className="text-cyan-300">
-            Đang khởi tạo <span className="font-mono">{provision.step ?? "…"}</span>
+          <span className="flex items-center gap-2">
+            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+            <span>
+              Provisioning <span className="font-mono">{provision.step ?? "…"}</span>
+            </span>
           </span>
           {provision.count !== undefined && (
-            <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
+            <span className="rounded bg-raised px-2 py-0.5 font-mono text-xs text-muted">
               {provision.count}
             </span>
           )}
         </>
       ) : provision.phase === "done" ? (
-        <span className="text-green-400">
-          Khởi tạo hoàn tất{provision.seconds !== undefined ? ` (${provision.seconds}s)` : ""}
+        <span>
+          Provisioning complete{provision.seconds !== undefined ? ` (${provision.seconds}s)` : ""}
         </span>
       ) : (
-        <span className="text-rose-400">Khởi tạo sandbox thất bại</span>
+        <span>Sandbox provisioning failed</span>
       )}
     </div>
   );

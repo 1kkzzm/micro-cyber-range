@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Crosshair } from "lucide-react";
+import { Crosshair, Play } from "lucide-react";
 import { useEffect } from "react";
 import { api } from "../../api/client";
 import { useRunAttack } from "../../api/hooks";
@@ -35,44 +35,55 @@ export default function AttackPanel({ sandboxId, events }: { sandboxId: string; 
     liveOutput.set(event.run_id, lines);
   }
   const savedIds = new Set(history.data?.map(item => item.id));
+  const hasRuns = (history.data?.length ?? 0) > 0 || liveOutput.size > 0;
   return (
-    <div className="card space-y-2">
-      <h3 className="flex items-center gap-2 font-semibold text-rose-400">
-        <Crosshair size={16} /> Red Team
+    <section className="card space-y-3">
+      <h3 className="panel-title text-bad">
+        <Crosshair size={16} aria-hidden="true" /> Red Team
       </h3>
       <ApiErrorBox error={catalog.error ?? run.error} />
       <ApiErrorBox error={history.error} />
-      {history.data?.map(item => (
-        <details key={item.id} open={item.status === "queued" || item.status === "running" ? true : undefined} aria-label={`Lượt chạy ${item.id}`}>
-          <summary>
-            {item.attack_key} · {item.status} ·{" "}
-            <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleTimeString()}</time>
-          </summary>
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap">{
-            (item.status === "queued" || item.status === "running") && liveOutput.has(item.id)
-              ? liveOutput.get(item.id)!.join("\n")
-              : item.output
-          }</pre>
-        </details>
-      ))}
-      {[...liveOutput].filter(([id]) => !savedIds.has(id)).map(([id, lines]) => (
-        <details key={id} open aria-label={`Lượt chạy ${id}`}>
-          <summary>Lượt chạy {id}</summary>
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap">{lines.join("\n")}</pre>
-        </details>
-      ))}
-      {catalog.data?.map((a) => (
-        <div key={a.key} className="flex items-center justify-between text-sm">
-          <div>
-            <div>{a.title}</div>
-            <div className="text-xs text-slate-500">{a.mitre} · từ {a.source_node}</div>
-          </div>
-          <button className="btn-danger" disabled={run.isPending}
-            onClick={() => run.mutate(a.key, { onSuccess: () => { void refreshHistory(); } })}>
-            Run
-          </button>
+      {catalog.data?.length === 0 && <p className="text-muted">No attacks are available for this lab.</p>}
+      <ul className="divide-y divide-line">
+        {catalog.data?.map((a) => (
+          <li key={a.key} className="flex items-center justify-between gap-3 py-2 text-sm first:pt-0 last:pb-0">
+            <div className="min-w-0">
+              <div className="font-medium">{a.title}</div>
+              <div className="text-xs text-muted">
+                <span className="font-mono">{a.mitre}</span> · from {a.source_node}
+              </div>
+            </div>
+            <button className="btn-danger btn-sm" disabled={run.isPending}
+              onClick={() => run.mutate(a.key, { onSuccess: () => { void refreshHistory(); } })}>
+              <Play size={13} aria-hidden="true" /> Run
+            </button>
+          </li>
+        ))}
+      </ul>
+      {hasRuns && (
+        <div className="space-y-2 border-t border-line pt-3">
+          <h4 className="text-xs font-medium text-subtle">Run history</h4>
+          {history.data?.map(item => (
+            <details key={item.id} className="run-details" open={item.status === "queued" || item.status === "running" ? true : undefined} aria-label={`Run ${item.id}`}>
+              <summary>
+                {item.attack_key} · {item.status} ·{" "}
+                <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleTimeString("en-US")}</time>
+              </summary>
+              <pre className="log-box max-h-48 overflow-auto whitespace-pre-wrap">{
+                (item.status === "queued" || item.status === "running") && liveOutput.has(item.id)
+                  ? liveOutput.get(item.id)!.join("\n")
+                  : item.output
+              }</pre>
+            </details>
+          ))}
+          {[...liveOutput].filter(([id]) => !savedIds.has(id)).map(([id, lines]) => (
+            <details key={id} open className="run-details" aria-label={`Run ${id}`}>
+              <summary>Run {id}</summary>
+              <pre className="log-box max-h-48 overflow-auto whitespace-pre-wrap">{lines.join("\n")}</pre>
+            </details>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+    </section>
   );
 }

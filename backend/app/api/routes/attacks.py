@@ -1,22 +1,27 @@
 from __future__ import annotations
 
+import logging
 import uuid
 
 from fastapi import APIRouter, HTTPException, Query, status
 from kombu.exceptions import OperationalError
 from sqlalchemy import func, select
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, StaffUser
 from app.db.base import utcnow
 from app.models import AttackRun, IdsAlert, JobStatus, Sandbox, SandboxStatus, Scenario, UserRole
 from app.schemas.activity import AttackCatalogItem, AttackRunCreate, AttackRunOut, IdsAlertOut
 from app.schemas.common import JobAccepted, Page
+from app.services.routing_policy import supports_configured_runtime
 from app.workers.tasks.attacks import apply_traffic_request, resolve_attack_args, run_campaign
 from app.workers.tasks.attacks import run_attack as run_attack_task
 from orchestrator.topology import parse_topology
+from orchestrator.topology.schema import TrafficProfile
 from orchestrator.traffic import traffic_command
 
 router = APIRouter(prefix="/sandboxes/{sandbox_id}", tags=["attacks & traffic"])
+logger = logging.getLogger(__name__)
 
 
 async def _load_running_sandbox(db: DbSession, sandbox_id: uuid.UUID) -> Sandbox:
@@ -142,6 +147,18 @@ async def list_attack_runs(sandbox_id: uuid.UUID, db: DbSession, user: StaffUser
     ).all()
 
 
+@router.get(
+    "/traffic", response_model=list[TrafficProfile], summary="List managed traffic profiles"
+)
+async def list_traffic_profiles(sandbox_id: uuid.UUID, db: DbSession, _: StaffUser):
+    sandbox = await db.get(Sandbox, sandbox_id)
+    if sandbox is None:
+        raise HTTPException(404, "Không tìm thấy sandbox")
+    scenario = await db.get(Scenario, sandbox.scenario_id)
+    topo = parse_topology(scenario.topology_yaml)
+    return topo.traffic if supports_configured_runtime(topo) else []
+
+
 @router.post(
     "/traffic/{profile}/{action}",
     response_model=AttackRunOut,
@@ -153,7 +170,7 @@ async def traffic_action(
 ):
     if action not in {"start", "stop"}:
         raise HTTPException(422, "Thao tác traffic phải là start hoặc stop")
-    sandbox = await db.get(Sandbox, sandbox_id)
+    sandbox = await db.get(Sandbox, sandbox_id, with_for_update=True)
     if sandbox is None:
         raise HTTPException(404, "Không tìm thấy sandbox")
     if sandbox.status != SandboxStatus.RUNNING:
@@ -166,24 +183,37 @@ async def traffic_action(
         traffic_command(topo, profile, action)
     except (KeyError, ValueError) as exc:
         raise HTTPException(422, "Cấu hình profile traffic không hợp lệ") from exc
+    pending = await db.scalar(
+        select(AttackRun.id)
+        .where(
+            AttackRun.sandbox_id == sandbox.id,
+            AttackRun.kind == "traffic",
+            AttackRun.attack_key == profile,
+            AttackRun.status == JobStatus.QUEUED,
+        )
+        .limit(1)
+    )
+    if pending is not None:
+        raise HTTPException(409, "Profile traffic đang có yêu cầu chờ xử lý")
     run = AttackRun(
         sandbox_id=sandbox.id,
         attack_key=profile,
         kind="traffic",
-        params={"action": action},
+        params={"action": action, "runtime_generation": sandbox.runtime_generation},
         triggered_by=user.id,
         celery_task_id=str(uuid.uuid4()),
     )
     db.add(run)
     await db.commit()
     try:
-        apply_traffic_request.apply_async(args=[str(run.id)], task_id=run.celery_task_id)
-    except OperationalError as exc:
-        run.status = JobStatus.FAILED
-        run.finished_at = utcnow()
-        run.output = "Không gửi được yêu cầu tới worker"
-        await db.commit()
-        raise HTTPException(503, run.output) from exc
+        await run_in_threadpool(
+            apply_traffic_request.apply_async,
+            args=[str(run.id)],
+            task_id=run.celery_task_id,
+            retry=False,
+        )
+    except OperationalError:
+        logger.warning("Broker unavailable for traffic request %s; will redispatch", run.id)
     return run
 
 

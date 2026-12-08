@@ -111,17 +111,22 @@ jq -n --arg id "$(hostname)-$(date +%s)" --arg host "$(hostname)" --arg eni "$EN
 
 xorriso -as mkisofs -quiet -V cidata -J -r -o "$VM_DIR/seed.iso" "$VM_DIR/seed" 2>/dev/null \
   || die "không tạo được seed.iso"
-qemu-img create -q -f qcow2 -b "$BASE" -F qcow2 "$VM_DIR/disk.qcow2"
+if [[ ! -f "$VM_DIR/disk.qcow2" ]]; then
+  qemu-img create -q -f qcow2 -b "$BASE" -F qcow2 "$VM_DIR/disk.new.qcow2"
+  mv "$VM_DIR/disk.new.qcow2" "$VM_DIR/disk.qcow2"
+fi
 
 # --- 4. QEMU --------------------------------------------------------------------------------------
 if [[ "$ACCEL" == auto ]]; then
   if [[ -c /dev/kvm && -w /dev/kvm ]]; then ACCEL=kvm; else ACCEL=tcg; fi
+elif [[ "$ACCEL" == kvm && ! -w /dev/kvm ]]; then
+  ACCEL=tcg
 fi
 case "$ACCEL" in
   kvm) ACCEL_ARGS=(-accel kvm -cpu host) ;;
   # tb-size: bộ đệm dịch mã của TCG mặc định tới 1 GiB -> vượt memory.max của container và bị
   # OOM-kill (đã gặp: qemu anon-rss 260 MB > 256 MiB). 32 MiB đủ cho guest nhỏ.
-  tcg) ACCEL_ARGS=(-accel tcg,tb-size=32 -cpu max); log "KHÔNG có /dev/kvm -> chạy TCG (giả lập, chậm hơn nhiều)" ;;
+  tcg) ACCEL_ARGS=(-accel tcg,tb-size=32 -cpu max); log "Guest chạy bằng TCG" ;;
   *) die "CR_VM_ACCEL không hợp lệ: $ACCEL" ;;
 esac
 echo "$ACCEL" >"$VM_DIR/accel"

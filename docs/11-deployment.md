@@ -16,7 +16,7 @@
 
 ```bash
 git clone <repo> micro-cyber-range && cd micro-cyber-range
-./setup.sh
+./setup.sh --managed
 ```
 
 `setup.sh` thực hiện:
@@ -26,20 +26,67 @@ git clone <repo> micro-cyber-range && cd micro-cyber-range
 2. `sudo deploy/security/host-isolation.sh`: nạp kernel module, tạo chain `CR-FORWARD`; cài AppArmor
    profile vào `/etc/apparmor.d/` và nạp (tự nạp lại sau reboot).
 3. Sinh `.env` với secret ngẫu nhiên (`openssl rand -hex 32`) + mật khẩu admin.
-4. Build 8 image node, **từng image một** (timeout `CR_BUILD_TIMEOUT`=900 s, thử lại 1 lần). Image
-   lỗi chỉ bị cảnh báo (log ở `/tmp/cr-build-<image>.log`), không chặn nền tảng khởi động.
+4. Build các image node của cấu hình đã chọn, từng image một (timeout `CR_BUILD_TIMEOUT`=900 s, thử lại 1 lần).
+   Nếu build image bắt buộc thất bại khi dùng `--managed`, setup dừng và dẫn đến log `/tmp/cr-build-<image>.log`.
 5. Pull/build image service.
 6. `docker compose up -d` (container `api` tự chạy `alembic upgrade head`), chờ `/api/v1/health`
    tối đa 180 s (lỗi → in `compose ps` + log api/web rồi dừng), thử đăng nhập admin.
-7. Seed dữ liệu mẫu (`scripts/seed.py`).
+7. Seed tài khoản và bài mẫu khi `CR_SEED_DEMO=1`.
 8. In URL + tài khoản admin.
 
-Tùy chọn: `--no-build` (đã build), `--dev` (kèm `docker-compose.dev.yml`), `--no-install` (không tự
-cài Docker). Chạy lại `setup.sh` an toàn: `.env` đã có thì giữ nguyên secret.
+`./setup.sh --managed` cài cấu hình web mặc định với 5 image node `router`, `host`, `server`, `traffic` và `ids`. Lệnh dừng nếu một trong 5 image chưa build được. Tùy chọn khác gồm `--no-build` khi đã build, `--dev` để dùng `docker-compose.dev.yml`, và `--no-install` khi Docker đã sẵn sàng. Chạy lại `setup.sh` giữ nguyên secret trong `.env`.
+
+Các bài mẫu đi cùng image backend. Khi sửa file mẫu cho bản triển khai, build lại image backend.
+Chế độ `--dev` đọc topology trực tiếp từ checkout để thử thay đổi trong lúc phát triển.
+
+Trên Linux bridge, `CR_SEED_DEMO=1 ./setup.sh --managed --gui` build thêm image desktop, sinh secret riêng cho Guacamole nếu chưa có và đợi guacd healthy. Seed giao bài **Managed Guacamole protocols** cho các tài khoản student demo. Mở lab và chọn node `vnc`, `ssh` hoặc `rdp` để kiểm từng giao thức. Dùng `docker compose --profile gui` khi vận hành cả stack GUI.
+
+Thêm [bài VM nhẹ](../topologies/examples/vm-node.yaml) với `CR_VM_ENABLED=1 CR_SEED_DEMO=1 ./setup.sh --managed --gui`.
+Installer build và nạp image `cyberrange/vm` vào daemon lab. Trong bài VM, chọn `vm1` rồi bấm **Shell**
+để mở serial console của CirrOS. Chờ dấu nhắc đăng nhập của guest. **Restart** giữ đĩa guest trong
+cùng node. **Reset** cấp lại sandbox từ image. Guest x86_64 dùng TCG trên ARM hoặc khi KVM không dùng được.
 
 Đã kiểm thử `git clone && ./setup.sh` trên VM Ubuntu **22.04.5** (kernel 5.15) và **24.04.5** (kernel
 6.8) sạch (6 GB RAM, 4 vCPU): lần đầu mất 27 phút (22.04) và 47 phút (24.04, 1 image phải thử lại),
 phần lớn là build image; API healthy + đăng nhập admin OK.
+
+Ngày 08/12/2026, `CR_SEED_DEMO=1 ./setup.sh --managed` chạy trong 231 giây trên VMware với ảnh Ubuntu 24.04.5 LTS mới, 4 vCPU, 8 GB RAM và ổ 32 GB. Script tự cài Docker Engine 29.1.3 và Compose 2.40.3, nạp AppArmor và chạy migration PostgreSQL. Admin và student đăng nhập được, student thấy 6 bài mẫu. Lab 3 node provision trong 0,60 giây, ping qua router không mất gói và teardown dọn container, bridge, veth. Máy ảo thử nghiệm dùng Docker và không có `/dev/kvm`.
+
+Trên cùng máy ảo, lab 4 node import từ ZIP xác nhận FRR học subnet ở đầu bên kia bằng RIPv2 và hai host ping được qua lại. Chạy lại `setup.sh --managed --no-build` với seed bật giữ nguyên `.env` và mật khẩu demo.
+
+Kiểm lại bản `db802f6` với checkout tạo bằng `umask 077` và PostgreSQL trống trên VM Ubuntu 24.04.5 đã có Docker. Lệnh `CR_SEED_DEMO=1 ./setup.sh --managed --gui` hoàn tất trong **38 giây** với cache image. Admin, instructor và student đăng nhập được. Student thấy bảy bài đã giao, cấp lab ba node trong **0,59 giây**, ping qua router và dọn hết container khi kết thúc. File topology trên host vẫn có quyền `0600`, và user mặc định của image backend kiểm được topology OSPF cùng các file cấu hình đi kèm.
+
+Trên VPS, cấp lab OSPF qua HTTPS trong **3,28 giây**. File FRR cài vào cả ba router có SHA-256 trùng với file nguồn trong image worker. Đã dọn sandbox và tài khoản thử, API báo sẵn sàng.
+
+Bản `009564a` cài lạnh trong **6 phút 19 giây** với GUI và VM trên Ubuntu 24.04.5 chưa có Docker.
+Đã kiểm ba vai trò, mười bài được giao, Shell, VNC, serial QEMU và chạy lại bằng `--no-build`.
+[Biên bản cài đặt](09-testing-benchmarks.md#524-cài-một-lệnh-từ-ubuntu-sạch-với-gui-và-vm)
+
+### Preview giao diện khi review PR
+
+Tạo nhánh `ui/<tên-thay-đổi>` từ `deploy/vps` và mở PR về `deploy/vps`.
+Job **Test and package UI** kiểm kiểu API, lint, Vitest và chạy bản build qua Vite
+trước khi tải gói **ui-preview** lên Actions. Push lên nhánh `ui/**` cũng chạy
+workflow khi frontend hoặc hợp đồng API thay đổi.
+
+Để chỉnh và xem ngay, chạy trong thư mục `frontend` trên máy có Node 22.
+Đặt `VITE_API_TARGET` thành URL của stack managed thử nghiệm. Ví dụ với stack
+chạy cục bộ cổng 8080:
+
+```bash
+npm ci
+VITE_API_TARGET=http://127.0.0.1:8080 npm run dev
+```
+
+Để thử đúng build trên Actions, tải artifact `ui-preview-<lượt-chạy>` và
+giải nén nội dung vào `frontend/dist`. Chạy
+`VITE_API_TARGET=http://127.0.0.1:8080 npm run preview` rồi mở
+`http://localhost:4173`. Trong PowerShell, dùng
+`$env:VITE_API_TARGET = 'http://127.0.0.1:8080'` trước lệnh npm tương ứng.
+
+Sau khi đã review, quản trị viên VPS cập nhật checkout đến commit đã chọn, chạy
+`docker compose build web` rồi `docker compose up -d --no-deps web`.
+Kiểm tra `/api/v1/health/ready` và mở lại trang đăng nhập qua HTTPS.
 
 ## 3. Vận hành thường ngày
 
@@ -54,6 +101,44 @@ phần lớn là build image; API healthy + đăng nhập admin OK.
 | Reset toàn bộ | `docker compose down -v && make cleanup && ./setup.sh` |
 | Đổi cổng web | `CR_HTTP_PORT=9000` trong `.env` |
 | Giới hạn số sandbox | `CR_MAX_ACTIVE_SANDBOXES_TOTAL` trong `.env` (16 GB RAM → 4) |
+
+Sau khi nâng cấp mật khẩu lên Argon2id, khi quay lui giữ bản backend có thể đọc cả bcrypt lẫn
+Argon2id. Trên VPS, image `cyberrange/backend:mcr-argon2-rollback` được build từ commit tương thích
+`b85068b` và đã kiểm tra với cả hai định dạng.
+
+### Daemon riêng có ánh xạ UID cho lab
+
+Trên Ubuntu dùng `CR_NETWORK_DRIVER=linux-bridge`, có thể đặt các node lab vào daemon riêng với
+`userns-remap`. Worker và Docker proxy dùng cùng socket, còn Compose tiếp tục triển khai API,
+PostgreSQL, Redis và gateway trên daemon chính. Daemon lab dùng bridge `cr-lab0`, không bật NAT
+hay rule iptables của Docker. Kiểm tra `198.19.255.0/29` và tên `cr-lab0` chưa được dùng trước khi cài.
+Nếu subnet trùng mạng hiện hữu, đặt `CR_LAB_BRIDGE_ADDRESS` qua `systemctl edit cyberrange-labs`.
+
+Kết thúc các sandbox đang chạy trước khi chuyển socket. Cài hai unit systemd và nạp các image của
+chế độ managed từ daemon chính sau khi build.
+
+```bash
+sudo install -m 0644 deploy/security/cyberrange-labs.{service,socket} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cyberrange-labs.socket cyberrange-labs.service
+docker save cyberrange/{host,router,server,traffic,ids}:latest \
+  | sudo docker -H unix:///run/cyberrange-labs.sock load
+```
+
+Nạp thêm `cyberrange/desktop:latest` hoặc `cyberrange/vpn:latest` khi dùng các tính năng tương ứng.
+Đặt `CR_LAB_DOCKER_SOCKET=/run/cyberrange-labs.sock` trong `.env`, chạy
+`docker compose build platform-metrics`, rồi chạy
+`docker compose up -d --no-deps platform-metrics docker-proxy worker`. Kiểm tra `/api/v1/health/ready`
+rồi tạo lab mới. Trang System nhận số RAM của nền tảng qua proxy socket Unix `platform-metrics`.
+`setup.sh` kiểm tra daemon được chọn qua `CR_LAB_DOCKER_SOCKET` trước khi build hoặc khởi động
+dịch vụ. Nếu đã nạp profile `cyberrange-node`, daemon phải báo hỗ trợ AppArmor.
+`./setup.sh --managed --gui` tự chuyển các image managed vừa build lên daemon lab. Với image
+WireGuard build riêng, chạy `docker save` và `load` như khi cài đặt lần đầu.
+
+Với CLI bảo trì cần `sudo`, truyền socket bằng `sudo env DOCKER_HOST=unix:///run/cyberrange-labs.sock`
+khi chạy `crange` hoặc script gọi Docker trực tiếp. Để quay về daemon chính, kết thúc sandbox, bỏ biến
+`CR_LAB_DOCKER_SOCKET` và tạo lại worker cùng Docker proxy trước khi chạy
+`sudo systemctl disable --now cyberrange-labs.service cyberrange-labs.socket`.
 
 ## 4. Ghi chú theo môi trường
 
@@ -179,7 +264,7 @@ Hạn chế (vì vậy **không dùng cho demo chấm điểm**):
 | API 501 | endpoint chưa hiện thực | xem `docs/07` cột Trạng thái |
 | `✘ Cần quyền sudo` dù user có `NOPASSWD` | bản cũ dùng `sudo -v` (đòi mật khẩu nếu *bất kỳ* rule sudoers nào cần) | dùng bản `setup.sh` mới (`sudo true`); hoặc chạy trong terminal để nhập mật khẩu |
 | `permission denied ... docker.sock` | user chưa vào group `docker` | `setup.sh` tự `usermod -aG docker` + `sg docker`; chạy tay: đăng xuất/đăng nhập lại hoặc `newgrp docker` |
-| Node `kind: vm` boot chậm (~20 s) / `docker logs` báo `KHÔNG có /dev/kvm -> chạy TCG` | host không có KVM (VM chưa bật VT-x lồng) hoặc `.env` có `ORCH_VM_KVM=0` | bật VT-x lồng (§4 VMware), kiểm `ls -l /dev/kvm`, chạy lại `./setup.sh --no-build` |
+| Node `kind: vm` boot chậm / `docker logs` báo `Guest chạy bằng TCG` | Host ARM, KVM đang tắt hoặc daemon lab không dùng được `/dev/kvm` | Trên host x86_64, kiểm VT-x lồng (§4 VMware) và cấu hình KVM của daemon lab |
 | `cyberrange/waf build lỗi` | tag `owasp/modsecurity-crs:4-nginx-alpine` không còn trên Docker Hub | chỉ scenario có node `waf` bị ảnh hưởng; xem `/tmp/cr-build-waf.log` (image do nhóm SEC phụ trách) |
 | Bước build đứng rất lâu không tiến triển | `apk`/`apt` treo khi mirror đứt giữa chừng | `setup.sh` tự hủy sau `CR_BUILD_TIMEOUT` (900 s) và thử lại; mạng chậm thì tăng biến này |
 | Sau reboot, mọi sandbox lỗi `unable to apply apparmor profile` | profile chỉ nạp vào kernel, chưa cài vào `/etc/apparmor.d` (bản `setup.sh` cũ) | chạy lại `./setup.sh --no-build`, hoặc `sudo install -m644 deploy/security/apparmor/cyberrange-node /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/cyberrange-node` |

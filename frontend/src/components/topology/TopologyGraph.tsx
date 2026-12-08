@@ -1,7 +1,8 @@
 import cytoscape, { type Core, type CoseLayoutOptions } from "cytoscape";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { TopologyGraph as Graph } from "../../api/types";
-import { STATUS_COLOR, toElements } from "./graphStyle";
+import { LayoutGrid, Network } from "lucide-react";
+import { KIND_STYLE, STATUS_COLOR, toElements } from "./graphStyle";
 
 interface Props {
   graph: Graph;
@@ -51,14 +52,21 @@ export default function TopologyGraph({
   // The renderer caches the container's position even when its size stays the same.
   useLayoutEffect(() => {
     cy.current?.resize();
-  }, [viewportKey]);
+  }, [height, viewportKey]);
+
+  // Keep all nodes in view when the console changes the height of the canvas.
+  useLayoutEffect(() => {
+    cy.current?.fit(undefined, 30);
+  }, [height]);
 
   // Khởi tạo / dựng lại khi cấu trúc graph đổi
   useEffect(() => {
     if (!container.current) return;
+    const elements = JSON.parse(structure) as ReturnType<typeof toElements>;
     const instance = cytoscape({
       container: container.current,
-      elements: JSON.parse(structure) as ReturnType<typeof toElements>,
+      elements,
+      maxZoom: elements.length === 1 ? 1.75 : 5,
       wheelSensitivity: 0.2,
       style: [
         {
@@ -177,20 +185,56 @@ export default function TopologyGraph({
     cy.current?.layout(autoLayout).run();
   };
 
+  const kinds = [...new Set(graph.nodes.map((node) => node.kind))].filter(
+    (kind) => KIND_STYLE[kind] && kind !== "network",
+  );
+
   return (
-    <div className="relative">
-      <button type="button" className="btn-ghost absolute right-2 top-2 z-10" onClick={resetLayout}>
-        Auto layout
-      </button>
-      <div ref={container} data-testid="topology-graph"
-        className="w-full rounded-lg border border-slate-800 bg-slate-950 bg-[radial-gradient(circle,#233349_0.75px,transparent_0.75px)] [background-size:20px_20px]"
-        style={{ height }} />
-      <div className="flex flex-wrap gap-x-4 gap-y-1 px-2 py-1 text-xs text-slate-400">
-        <span style={{ color: STATUS_COLOR.running }}>● Đang chạy</span>
-        <span style={{ color: STATUS_COLOR.pending }}>● Chờ</span>
-        <span style={{ color: STATUS_COLOR.stopped }}>● Đã dừng</span>
-        <span style={{ color: STATUS_COLOR.error }}>● Lỗi</span>
+    <section className="card card-flush" aria-label="Network topology">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+        <h2 className="panel-title">
+          <Network size={16} aria-hidden="true" /> Topology
+        </h2>
+        <button type="button" className="btn-ghost btn-sm" onClick={resetLayout}>
+          <LayoutGrid size={14} aria-hidden="true" /> Auto layout
+        </button>
       </div>
-    </div>
+      <div ref={container} data-testid="topology-graph" className="graph-canvas w-full" style={{ height }} />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-4 py-2 text-xs text-muted">
+        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Node status legend">
+          {LEGEND.map(({ label, status }) => (
+            <li key={label} className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="inline-block size-2.5 rounded-full border-2 bg-transparent"
+                style={{ borderColor: STATUS_COLOR[status] }}
+              />
+              {label}
+            </li>
+          ))}
+        </ul>
+        {kinds.length > 0 && (
+          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Node type legend">
+            {kinds.map((kind) => (
+              <li key={kind} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-block size-2.5 rounded-sm"
+                  style={{ background: KIND_STYLE[kind].color }}
+                />
+                {kind}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }
+
+const LEGEND = [
+  { label: "Running", status: "running" },
+  { label: "Pending", status: "pending" },
+  { label: "Stopped", status: "stopped" },
+  { label: "Error", status: "error" },
+];

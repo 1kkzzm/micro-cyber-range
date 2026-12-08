@@ -19,10 +19,11 @@ import tarfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
+from functools import cached_property
+from pathlib import Path, PurePosixPath
 
 from .. import naming
-from ..exceptions import ProvisionError
+from ..exceptions import AppArmorUnavailable, ProvisionError
 from ..topology.resources import effective_memory
 from ..topology.resources import memory_to_bytes as memory_to_bytes
 from ..topology.schema import DESKTOP_PORTS, ConsoleType, Node, NodeKind, Resources
@@ -213,6 +214,25 @@ class DockerRuntime:
             "kvm" if self.vm_kvm else "tcg (không có /dev/kvm)",
         )
 
+    @cached_property
+    def _apparmor_supported(self) -> bool:
+        options = self.client.info().get("SecurityOptions") or []
+        return any(option.partition(",")[0] == "name=apparmor" for option in options)
+
+    def require_apparmor(self) -> None:
+        if not self.apparmor_profile:
+            return
+        try:
+            supported = self._apparmor_supported
+        except Exception as exc:
+            raise AppArmorUnavailable(
+                "Không thể kiểm tra AppArmor trên daemon Docker của lab"
+            ) from exc
+        if not supported:
+            raise AppArmorUnavailable(
+                f"Daemon Docker của lab không hỗ trợ AppArmor: cần profile {self.apparmor_profile}"
+            )
+
     # ------------------------------------------------------------------ #
     def build_create_kwargs(
         self, sandbox_id: str, node: Node, resources: Resources, extra_env: dict[str, str]
@@ -235,7 +255,7 @@ class DockerRuntime:
             if self.vm_kvm:
                 devices.append("/dev/kvm:/dev/kvm:rwm")
             sysctls = VM_SYSCTLS
-        return {
+        kwargs = {
             "image": node.image,
             "name": naming.container_name(sandbox_id, node.name),
             "hostname": node.name,
@@ -259,6 +279,17 @@ class DockerRuntime:
             "tty": True,
             "stdin_open": True,
         }
+        # ponytail: restrict this to the stock offline workstation. Broader defaults
+        # need an explicit privilege policy for author-defined images and network labs.
+        if (
+            node.kind == NodeKind.HOST
+            and node.image == "cyberrange/host:latest"
+            and node.console.type == ConsoleType.SHELL
+            and node.console.user == "student"
+            and not (node.interfaces or node.routes or node.files or node.exec or env)
+        ):
+            kwargs.update(user="student", cap_add=[])
+        return kwargs
 
     def create_and_start(
         self, sandbox_id: str, node: Node, resources: Resources, extra_env: dict[str, str]
@@ -271,6 +302,7 @@ class DockerRuntime:
         Lưu ý: image phải được build/pull sẵn (setup.sh) — `containers.run` sẽ tự pull
         nếu thiếu, làm provision chậm hàng chục giây.
         """
+        self.require_apparmor()
         kwargs = self.build_create_kwargs(sandbox_id, node, resources, extra_env)
         if node.kind == NodeKind.DESKTOP and self.desktop_password is not None:
             protocol = node.console.type
@@ -340,15 +372,16 @@ class DockerRuntime:
         self, container, dst_path: str, content: bytes, mode: int = 0o644, *, uid: int = 0
     ) -> None:
         """Copy 1 file vào container bằng put_archive (dùng cho config FRR, flag...)."""
+        path = PurePosixPath(dst_path)
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w") as tar:
-            info = tarfile.TarInfo(name=Path(dst_path).name)
+            info = tarfile.TarInfo(name=path.name)
             info.size = len(content)
             info.mode = mode
             info.uid = uid
             tar.addfile(info, io.BytesIO(content))
         buf.seek(0)
-        container.put_archive(str(Path(dst_path).parent), buf.getvalue())
+        container.put_archive(str(path.parent), buf.getvalue())
 
     def exec(
         self, container, cmd: str | list[str], user: str | None = None, timeout: int | None = None

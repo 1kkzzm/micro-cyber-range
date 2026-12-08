@@ -1,24 +1,33 @@
+import { Trophy } from "lucide-react";
 import type { Leaderboard as LB } from "../../api/types";
+import EmptyState from "../ui/EmptyState";
 
 export default function Leaderboard({ data }: { data: LB }) {
-  if (data.entries.length === 0) return <p className="text-slate-500">Chưa có điểm.</p>;
+  if (data.entries.length === 0) {
+    return (
+      <EmptyState icon={Trophy} title="No scores yet">
+        Scores appear here as soon as a student solves a challenge.
+      </EmptyState>
+    );
+  }
   return (
-    <table className="w-full text-sm">
-      <thead className="text-left text-slate-400">
+    <table className="data-table">
+      <caption className="sr-only">Leaderboard</caption>
+      <thead>
         <tr>
-          <th className="py-2">#</th>
-          <th>Sinh viên</th>
-          <th className="text-right">Solved</th>
-          <th className="text-right">Điểm</th>
+          <th scope="col" className="w-16">Rank</th>
+          <th scope="col">Student</th>
+          <th scope="col" className="num">Solved</th>
+          <th scope="col" className="num">Points</th>
         </tr>
       </thead>
       <tbody>
         {data.entries.map((e) => (
-          <tr key={e.user_id} className="border-t border-slate-800">
-            <td className="py-2 font-mono">{e.rank}</td>
-            <td>{e.username}</td>
-            <td className="text-right">{e.solved}</td>
-            <td className="text-right font-semibold text-cyan-300">{e.score}</td>
+          <tr key={e.user_id}>
+            <td className="font-mono text-muted">{e.rank}</td>
+            <td className="font-medium">{e.username}</td>
+            <td className="num text-muted">{e.solved}</td>
+            <td className="num font-semibold text-accent">{e.score}</td>
           </tr>
         ))}
       </tbody>

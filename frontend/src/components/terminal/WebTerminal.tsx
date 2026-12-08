@@ -10,27 +10,27 @@ import {
 } from "../../lib/ws";
 
 const STATUS_LABEL: Record<WsConnKind, string> = {
-  connecting: "Đang kết nối…",
-  open: "Đã kết nối",
-  reconnecting: "Đang kết nối lại…",
-  node_stopped: "Node chưa chạy",
-  unauthenticated: "Phiên hết hạn",
-  unauthorized: "Phiên hết hạn",
-  forbidden: "Không có quyền",
-  not_found: "Không có terminal",
-  closed: "Đã đóng",
+  connecting: "Connecting…",
+  open: "Connected",
+  reconnecting: "Reconnecting…",
+  node_stopped: "Node not running",
+  unauthenticated: "Session expired",
+  unauthorized: "Session expired",
+  forbidden: "Forbidden",
+  not_found: "No terminal",
+  closed: "Closed",
 };
 
 const STATUS_CLASS: Record<WsConnKind, string> = {
-  connecting: "text-amber-400",
-  open: "text-green-400",
-  reconnecting: "text-amber-400",
-  node_stopped: "text-amber-400",
-  unauthenticated: "text-rose-400",
-  unauthorized: "text-rose-400",
-  forbidden: "text-rose-400",
-  not_found: "text-rose-400",
-  closed: "text-slate-400",
+  connecting: "text-warn",
+  open: "text-ok",
+  reconnecting: "text-warn",
+  node_stopped: "text-warn",
+  unauthenticated: "text-bad",
+  unauthorized: "text-bad",
+  forbidden: "text-bad",
+  not_found: "text-bad",
+  closed: "text-muted",
 };
 
 const RECONNECTABLE_STATES = new Set<WsConnKind>(["closed", "node_stopped", "unauthorized"]);
@@ -43,21 +43,21 @@ function formatDisconnectNotice({ state, code, reason, delayMs }: WsDisconnectIn
   switch (state.kind) {
     case "reconnecting": {
       const codePart = code !== undefined ? `: ${code}${reasonSuffix}` : "";
-      const retryPart = delaySec ? ` — đang thử lại sau ${delaySec}` : "";
-      return `\r\n\x1b[33m[mất kết nối${codePart}${retryPart}]\x1b[0m`;
+      const retryPart = delaySec ? ` — retrying in ${delaySec}` : "";
+      return `\r\n\x1b[33m[connection lost${codePart}${retryPart}]\x1b[0m`;
     }
     case "node_stopped":
-      return `\r\n\x1b[33m[node chưa chạy (${code ?? 4409}) — thử lại sau ${delaySec || "5s"}]\x1b[0m`;
+      return `\r\n\x1b[33m[node not running (${code ?? 4409}) — retrying in ${delaySec || "5s"}]\x1b[0m`;
     case "unauthorized":
-      return `\r\n\x1b[31m[phiên hết hạn (${code ?? 4401}) — vượt quá số lần thử lại]\x1b[0m`;
+      return `\r\n\x1b[31m[session expired (${code ?? 4401}) — too many retries]\x1b[0m`;
     case "unauthenticated":
-      return "\r\n\x1b[31m[phiên đăng nhập hết hạn — vui lòng đăng nhập lại]\x1b[0m";
+      return "\r\n\x1b[31m[login session expired — please sign in again]\x1b[0m";
     case "forbidden":
-      return `\r\n\x1b[31m[không có quyền truy cập terminal${code ? ` (${code})` : ""}]\x1b[0m`;
+      return `\r\n\x1b[31m[no permission to access this terminal${code ? ` (${code})` : ""}]\x1b[0m`;
     case "not_found":
-      return `\r\n\x1b[31m[không tìm thấy terminal cho node này (${code ?? 4404})]\x1b[0m`;
+      return `\r\n\x1b[31m[no terminal found for this node (${code ?? 4404})]\x1b[0m`;
     case "closed":
-      return `\r\n\x1b[33m[đã đóng phiên (${code ?? 1000}${reasonSuffix})]\x1b[0m`;
+      return `\r\n\x1b[33m[session closed (${code ?? 1000}${reasonSuffix})]\x1b[0m`;
     default:
       return "";
   }
@@ -110,7 +110,9 @@ export default function WebTerminal({
     if (active && !wasActive) {
       fitRef.current?.fit();
       sendResizeRef.current?.();
-      termRef.current?.focus();
+      const term = termRef.current;
+      if (term?.textarea) term.textarea.focus({ preventScroll: true });
+      else term?.focus();
     }
   }, [active]);
 
@@ -118,7 +120,7 @@ export default function WebTerminal({
     const prev = prevNodeStatusRef.current;
     prevNodeStatusRef.current = nodeStatus;
     if (nodeStatus === "running" && prev !== "running" && stateKindRef.current === "node_stopped") {
-      termRef.current?.writeln("\r\n\x1b[36m[node đã chạy — đang mở shell mới…]\x1b[0m");
+      termRef.current?.writeln("\r\n\x1b[36m[node is running — opening a new shell…]\x1b[0m");
       connRef.current?.reconnect();
     }
   }, [nodeStatus]);
@@ -129,7 +131,12 @@ export default function WebTerminal({
       cursorBlink: true,
       fontSize: 13,
       fontFamily: "var(--font-mono)",
-      theme: { background: "#020617" },
+      theme: {
+        background: "#12151c",
+        foreground: "#d7dae2",
+        cursor: "#5ab4f2",
+        selectionBackground: "#2c4a73",
+      },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -156,12 +163,13 @@ export default function WebTerminal({
       },
       onOpen: () => {
         if (hadDisconnect) {
-          term.writeln("\r\n\x1b[32m[đã kết nối lại]\x1b[0m\r\n");
+          term.writeln("\r\n\x1b[32m[reconnected]\x1b[0m\r\n");
         }
         if (activeRef.current) {
           fit.fit();
           sendResize();
-          term.focus();
+          if (term.textarea) term.textarea.focus({ preventScroll: true });
+          else term.focus();
         }
       },
       onMessage: (m) => {
@@ -200,28 +208,24 @@ export default function WebTerminal({
   }, [sandboxId, node]);
 
   const handleManualReconnect = () => {
-    termRef.current?.writeln("\r\n\x1b[36m[đang mở shell mới…]\x1b[0m");
+    termRef.current?.writeln("\r\n\x1b[36m[opening a new shell…]\x1b[0m");
     connRef.current?.reconnect();
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between px-2 py-1 text-xs text-slate-400">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center justify-between gap-3 px-1 py-2 text-xs text-muted">
         <span className="font-mono">{node}</span>
         <div className="flex items-center gap-2">
           <span className={STATUS_CLASS[connState.kind]}>{STATUS_LABEL[connState.kind]}</span>
           {RECONNECTABLE_STATES.has(connState.kind) && (
-            <button
-              type="button"
-              onClick={handleManualReconnect}
-              className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-200 hover:bg-slate-800"
-            >
-              Kết nối lại
+            <button type="button" onClick={handleManualReconnect} className="btn-ghost btn-sm">
+              Reconnect
             </button>
           )}
         </div>
       </div>
-      <div ref={el} className="min-h-[320px] flex-1 rounded-md bg-slate-950 p-1" />
+      <div ref={el} className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-control border border-line bg-canvas p-1.5" />
     </div>
   );
 }

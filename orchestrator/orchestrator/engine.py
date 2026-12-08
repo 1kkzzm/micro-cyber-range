@@ -15,11 +15,14 @@ Nguyên tắc:
 
 from __future__ import annotations
 
+import base64
+import codecs
+import gzip
 import logging
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import naming
 from .exceptions import ProvisionError, TeardownError
@@ -71,6 +74,7 @@ class Orchestrator:
             flags: {challenge_key: flag_value} do backend sinh (HMAC per-sandbox).
         """
         t0 = time.perf_counter()
+        self.runtime.require_apparmor()
         state = SandboxState(sandbox_id=sandbox_id)
         try:
             self._create_networks(sandbox_id, topo, state, on_event)
@@ -164,12 +168,14 @@ class Orchestrator:
             raise ProvisionError("Container ownership does not match sandbox")
         container.reload()
         running = bool(container.attrs["State"].get("Running"))
+        if action == "start" and running and current.status == "running":
+            return
+        if action != "stop":
+            self.runtime.require_apparmor()
         if action in {"stop", "restart"} and running:
             container.stop(timeout=5)
         if action == "stop":
             current.status, current.pid = "stopped", None
-            return
-        if action == "start" and running and current.status == "running":
             return
         if not running or action == "restart":
             container.start()
@@ -348,7 +354,7 @@ class Orchestrator:
         root = base_dir.resolve()
 
         def write(node: str, dst: str, data: bytes, mode: int) -> None:
-            path = Path(dst)
+            path = PurePosixPath(dst)
             if not path.is_absolute() or ".." in path.parts or not path.name:
                 raise ProvisionError(f"Đường dẫn đích không hợp lệ: {dst}")
             container = self.runtime.get(state.nodes[node].container_id)
@@ -368,12 +374,22 @@ class Orchestrator:
                     raise ProvisionError("Mode của file không hợp lệ")
                 write(node.name, mount.dst, source.read_bytes(), mode)
         for challenge in topo.challenges:
-            if challenge.type == "flag" and challenge.flag:
+            if challenge.type == "flag" and challenge.flag and challenge.flag.inject:
                 if challenge.key not in flags:
                     raise ProvisionError(f"Thiếu flag cho challenge {challenge.key}")
                 injection = challenge.flag.inject
-                # The supplied webapp and SSH labs read flags as non-root users.
-                write(injection.node, injection.path, flags[challenge.key].encode(), 0o644)
+                content = (injection.content or "{flag}").replace("{flag}", flags[challenge.key])
+                data = content.encode()
+                match injection.encoding:
+                    case "base64":
+                        data = base64.b64encode(data)
+                    case "hex":
+                        data = data.hex().encode()
+                    case "rot13":
+                        data = codecs.encode(content, "rot_13").encode()
+                    case "gzip":
+                        data = gzip.compress(data, mtime=0)
+                write(injection.node, injection.path, data, 0o644)
 
     def _post_exec(self, topo: Topology, state: SandboxState) -> None:
         """Chạy node.exec SAU khi đã có interface (vd: FRR phải thấy eth1..N mới chạy OSPF).

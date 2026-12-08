@@ -1,0 +1,13 @@
+[Unit]
+Description=Socket for the Cyber Range lab Docker daemon
+Before=docker.service
+
+[Socket]
+ListenStream=/run/cyberrange-labs.sock
+SocketMode=0660
+SocketUser=root
+SocketGroup=root
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

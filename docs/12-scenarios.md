@@ -64,6 +64,48 @@ Credential `ops / summer2024` có trong wordlist → hydra tìm ra → ssh lấy
 
 Bản chạy trong managed lab: [OSPF và IDS thụ động](../topologies/scenario-02-routing-monitor/topology.yaml). Bản này dùng cấu trúc ba router, bài tập sửa r3 và một ping ICMP thường để kiểm đường từ sensor đến cảnh báo trên giao diện.
 
+## Scenario 3 — CTF Fundamentals
+
+[Topology](../topologies/scenario-03-ctf-fundamentals/topology.yaml) có tám bài với tổng 650 điểm.
+Sinh viên mở shell của `workstation`, tìm flag trong file ẩn, chuỗi mã hóa, bản sao lưu nén,
+nhật ký JSONL, bảng CSV và nhật ký theo thời gian, rồi nộp flag trong mục Challenges.
+Mỗi sandbox nhận một bộ flag riêng.
+
+Để cài cùng dữ liệu demo, chạy `CR_SEED_DEMO=1 ./setup.sh`. Với stack đã cập nhật, chạy
+`docker compose exec -T api python /srv/scripts/seed.py`. Giảng viên cũng có thể import YAML,
+công bố bài và giao cho sinh viên từ giao diện web.
+
+## Scenario 4 — Bảo vệ dịch vụ web nội bộ
+
+[Topology](../topologies/scenario-04-web-access-policy/topology.yaml) dùng image `host` và `server`
+đã có. Sau khi cấp lab, sinh viên mở shell của `web` và cấu hình firewall để giữ TCP 80 cho
+client được phép. Hai client kiểm thử do hệ thống quản lý. Bài chỉ đạt khi client bị hạn chế
+không kết nối được và client được phép vẫn kết nối được. Kiểm tra nginx đang lắng nghe TCP 80
+trước khi quay demo. Đây là bài kiểm soát truy cập TCP vào dịch vụ web. Phần WAF/SQLi tầng HTTP
+thuộc Scenario 1 và có trạng thái nghiệm thu riêng.
+
+## Scenario 5 — Web Security Evidence Review
+
+[Topology](../topologies/scenario-05-web-security-evidence/topology.yaml) có sáu thử thách flag
+với tổng 450 điểm. Sinh viên mở `workstation` để phân tích HTTP access log, thuộc tính cookie,
+response header, quyền đã giao, manifest phát hành và bằng chứng khôi phục. Có thể demo ngay
+bằng tài khoản student sau khi bài được công bố và giao hoặc seed demo chạy xong.
+
+## Scenario 6 — SOC Incident Triage
+
+[Topology](../topologies/scenario-06-soc-incident-triage/topology.yaml) có sáu thử thách, tổng 525 điểm.
+Sinh viên mở `analyst` để đối chiếu log giả lập về lạm dụng tài khoản, cảnh báo WAF, lưu lượng
+ra ngoài, thay đổi file, cấp quyền và khôi phục dịch vụ. Để demo ngắn, chọn **Confirm a WAF Verdict**
+hoặc **Account Abuse Triage**, trình bày bằng chứng rồi nộp flag để xem điểm cập nhật.
+
+## Scenario 8 — Khôi phục truy cập quản trị VM
+
+[Topology](../topologies/scenario-08-vm-route-recovery/topology.yaml) có hai bài chấm tự động, tổng
+200 điểm. Guest CirrOS thiếu đường về subnet quản trị. Student mở serial console của `vm1` để thêm
+route cho riêng `10.250.21.0/24` qua gateway `10.250.23.1`. Điểm phân vùng chỉ được ghi khi `ops`
+ping được guest và guest vẫn không trả lời ping của `tenant-client`. Bài demo được giao khi bật
+`CR_VM_ENABLED=1` trên Linux bridge và chạy seed.
+
 ## Ý tưởng scenario bổ sung (điểm cộng)
 - **BGP hijack** giữa 2 AS (FRR bgpd) — phát hiện & lọc prefix.
 - **DNS tunneling** — traffic generator + rule Suricata DNS.

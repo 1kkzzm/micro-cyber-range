@@ -1,11 +1,11 @@
 # Desktop image (C13, phase 1)
 
-The image runs XFCE on Xvfb as `student` (UID 1000). x11vnc listens on loopback
-port 5900. Xvfb uses a local display socket without a TCP listener. The image
-requires a readable password file with one line of eight ASCII letters/digits.
+The image runs XFCE as `student` (UID 1000) with TigerVNC as the X server.
+Its RFB listener uses loopback port 5900 and its X display uses a local socket.
+The image requires a readable password file with one line of eight ASCII letters/digits.
 Mount the file for the node at `/run/secrets/desktop_vnc_password`. VNC's classic
 password check uses at most eight characters. Keep the port on loopback and let
-the authenticated application gateway own access. [x11vnc manual](https://manpages.debian.org/bookworm/x11vnc/x11vnc.1.en.html)
+the authenticated application gateway own access. [Xtigervnc manual](https://manpages.debian.org/bookworm/tigervnc-standalone-server/Xtigervnc.1.en.html)
 
 From the repo root on Ubuntu:
 
@@ -38,7 +38,9 @@ scenario assignment and lab API. The worker writes a per-container
 credential before launch, and the gateway derives the same value from the
 committed runtime identity. The managed image drops the desktop process to
 UID 1000 and the VNC listener to UID 1001. The password file has mode
-`0400` and belongs to UID 1001. The unprivileged relay only connects to the
+`0400` and belongs to UID 1001. TigerVNC's password file is generated in a
+private directory owned by the same UID and removed when the desktop stops.
+The unprivileged relay only connects to the
 fixed loopback listener through the existing Docker exec ACL.
 
 Keep the secret unchanged while managed desktops are active. To disable

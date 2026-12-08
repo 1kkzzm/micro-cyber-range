@@ -42,7 +42,7 @@ describe("Leaderboard", () => {
 
   it("thông báo khi chưa có điểm", () => {
     render(<Leaderboard data={{ scenario_id: null, generated_at: "", entries: [] }} />);
-    expect(screen.getByText(/Chưa có điểm/)).toBeInTheDocument();
+    expect(screen.getByText(/No scores yet/)).toBeInTheDocument();
   });
 });
 

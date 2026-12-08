@@ -139,7 +139,7 @@ describe("RequireRole", () => {
   it("máy chủ không trả lời khi khôi phục phiên thì hiện nút thử lại, không đá ra login", async () => {
     routes["/auth/refresh"] = () => json(503, {});
     renderGuard();
-    expect(await screen.findByText("Thử lại")).toBeInTheDocument();
+    expect(await screen.findByText("Retry")).toBeInTheDocument();
     expect(screen.queryByText("TRANG LOGIN")).not.toBeInTheDocument();
   });
 
@@ -150,19 +150,19 @@ describe("RequireRole", () => {
     expect(await screen.findByText("DASHBOARD")).toBeInTheDocument();
   });
 
-  it("lỗi /auth/me thì hiện lỗi và nút thử lại thay vì kẹt ở 'Đang tải…'", async () => {
+  it("lỗi /auth/me thì hiện lỗi và nút thử lại thay vì kẹt ở 'Loading…'", async () => {
     useAuth.getState().setAccessToken("t");
     routes["/auth/me"] = () => json(500, { detail: "DB lỗi" });
     renderGuard();
-    expect(await screen.findByText("Thử lại")).toBeInTheDocument();
-    expect(screen.queryByText("Đang tải…")).not.toBeInTheDocument();
+    expect(await screen.findByText("Retry")).toBeInTheDocument();
+    expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
   });
 
-  it("refresh trả 200 nhưng body không phải JSON thì hiện 'Thử lại', không kẹt 'Đang tải…'", async () => {
+  it("refresh trả 200 nhưng body không phải JSON thì hiện 'Retry', không kẹt 'Loading…'", async () => {
     routes["/auth/refresh"] = () => new Response("<html>bad</html>", { status: 200 });
     renderGuard();
-    expect(await screen.findByText("Thử lại")).toBeInTheDocument();
-    expect(screen.queryByText("Đang tải…")).not.toBeInTheDocument();
+    expect(await screen.findByText("Retry")).toBeInTheDocument();
+    expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
   });
 
   it("đang đăng nhập mà clear() phiên thì về /login và không gọi /auth/refresh", async () => {
@@ -206,7 +206,7 @@ describe("AppLayout đăng xuất", () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Đăng xuất/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Log out/ }));
     expect(await screen.findByText("TRANG LOGIN")).toBeInTheDocument();
     expect(calls).toContain("/auth/logout");
     expect(logoutMethod).toBe("POST");

@@ -17,6 +17,10 @@ class ProvisionError(OrchestratorError):
     """Lỗi trong lúc dựng sandbox. Engine phải rollback trước khi raise."""
 
 
+class AppArmorUnavailable(ProvisionError):
+    """Daemon lab không thể xác nhận hỗ trợ AppArmor trước khi thay đổi sandbox."""
+
+
 class TeardownError(OrchestratorError):
     """Lỗi khi dọn dẹp. Phải log lại tài nguyên mồ côi để `cleanup_orphans` xử lý."""
 

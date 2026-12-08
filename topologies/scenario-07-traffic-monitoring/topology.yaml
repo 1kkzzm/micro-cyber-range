@@ -1,0 +1,55 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: traffic-monitoring
+  title: Traffic Monitoring and Service Availability
+  description: Keep the web service reachable while blocking ICMP from the checker. Observe normal traffic in IDS alerts.
+  difficulty: easy
+  estimatedMinutes: 15
+  tags: [traffic, ids, firewall]
+
+networks:
+  - {name: lan, subnet: 10.250.14.0/24}
+
+nodes:
+  - name: web
+    kind: server
+    image: cyberrange/server:latest
+    interfaces: [{name: eth1, network: lan, ip: 10.250.14.10/24}]
+  - name: generator
+    kind: traffic
+    image: cyberrange/traffic:latest
+    interfaces: [{name: eth1, network: lan, ip: 10.250.14.20/24}]
+    console: {type: none}
+    student_access: false
+  - name: checker
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: lan, ip: 10.250.14.21/24}]
+    console: {type: none}
+    student_access: false
+  - name: sensor
+    kind: ids
+    image: cyberrange/ids:latest
+    interfaces: [{name: eth1, network: lan}]
+    resources: {memory: 256m}
+    console: {type: none}
+    student_access: false
+
+monitoring:
+  ids: {node: sensor, networks: [lan]}
+
+traffic:
+  - {name: normal-http, from: generator, profile: http, target: web, rate: 1/s, autostart: false}
+  - {name: normal-icmp, from: generator, profile: icmp, target: web, rate: 1/s, autostart: false}
+
+challenges:
+  - key: preserve-http
+    title: Preserve HTTP while filtering ICMP
+    description: Block echo requests from the checker (10.250.14.21) on web while keeping TCP port 80 available to that client.
+    points: 100
+    type: check
+    hints: [Filter the source and protocol in the input chain on web.]
+    check: {kind: ping_blocked, from: checker, target: 10.250.14.10}
+    hidden_checks:
+      - {kind: port_open, from: checker, target: 10.250.14.10, port: 80}

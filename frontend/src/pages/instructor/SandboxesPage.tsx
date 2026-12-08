@@ -1,14 +1,19 @@
+import { Plus, Server } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useAssignmentStudents, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../../api/hooks";
 import type { Sandbox } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 import LabOperationStatus from "../../components/topology/LabOperationStatus";
+import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
+import PageHeader from "../../components/ui/PageHeader";
+import StatusBadge from "../../components/ui/StatusBadge";
 
 export default function SandboxesPage() {
   const [scenario, setScenario] = useState("");
   const [owner, setOwner] = useState("");
   const [search, setSearch] = useState("");
+  const [showDestroyed, setShowDestroyed] = useState(false);
   const [view, setView] = useSearchParams();
   const onlyBlocked = view.get("cleanup_blocked") === "true";
   const filters = new URLSearchParams();
@@ -19,43 +24,66 @@ export default function SandboxesPage() {
   const scenarios = useScenarios();
   const students = useAssignmentStudents(search);
   const create = useCreateSandbox();
+  const visible = sandboxes.data?.items.filter((s) => showDestroyed || s.status !== "destroyed") ?? [];
   const names = new Map(students.data?.items.map((student) => [student.id, student.username]));
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Sandboxes</h1>
+    <div className="mx-auto w-full max-w-6xl space-y-4">
+      <PageHeader
+        title="Sandboxes"
+        description="Every student sandbox. Filter by scenario or student, or create one on a student's behalf."
+      />
       <ApiErrorBox error={sandboxes.error ?? scenarios.error ?? students.error ?? create.error} />
-      <div className="card flex flex-wrap items-end gap-3">
-        <label className="flex gap-2"><input type="checkbox" checked={onlyBlocked}
+      <div className="card space-y-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <label className="field w-full sm:w-56"><span className="field-label">Scenario</span>
+            <select className="input" value={scenario} onChange={(e) => setScenario(e.target.value)}>
+              <option value="">All</option>
+              {scenarios.data?.items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            </select></label>
+          <label className="field w-full sm:w-56"><span className="field-label">Search account</span>
+            <input className="input" value={search} onChange={(e) => {
+              setSearch(e.target.value);
+              setOwner("");
+            }} /></label>
+          <label className="field w-full sm:w-56"><span className="field-label">Student</span>
+            <select className="input" value={owner} onChange={(e) => setOwner(e.target.value)}>
+              <option value="">All</option>
+              {students.data?.items.map((student) => <option key={student.id} value={student.id}>{student.username}</option>)}
+            </select></label>
+          <button className="btn-primary" disabled={!owner || !scenario || create.isPending}
+            onClick={() => create.mutate({ scenario_id: scenario, owner_id: owner })}>
+            <Plus size={14} aria-hidden="true" /> Create for student
+          </button>
+          {create.data && <Link className="link self-center" to={`/labs/${create.data.id}`}>Open the new sandbox</Link>}
+        </div>
+        <label className="check"><input type="checkbox" checked={onlyBlocked}
           onChange={(event) => setView(event.target.checked ? { cleanup_blocked: "true" } : {})} />
-          Chỉ hiện sandbox cần dọn lại</label>
-        <label>Scenario <select className="input" value={scenario} onChange={(e) => setScenario(e.target.value)}>
-          <option value="">Tất cả</option>
-          {scenarios.data?.items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-        </select></label>
-        <label>Tìm tài khoản <input className="input" value={search} onChange={(e) => {
-          setSearch(e.target.value);
-          setOwner("");
-        }} /></label>
-        <label>Sinh viên <select className="input" value={owner} onChange={(e) => setOwner(e.target.value)}>
-          <option value="">Tất cả</option>
-          {students.data?.items.map((student) => <option key={student.id} value={student.id}>{student.username}</option>)}
-        </select></label>
-        <button className="btn-primary" disabled={!owner || !scenario || create.isPending}
-          onClick={() => create.mutate({ scenario_id: scenario, owner_id: owner })}>Tạo cho sinh viên</button>
-        {create.data && <Link className="text-cyan-400" to={`/labs/${create.data.id}`}>Mở sandbox vừa tạo</Link>}
+          Only show sandboxes that need cleanup</label>
+        <label className="check"><input type="checkbox" checked={showDestroyed}
+          onChange={(event) => setShowDestroyed(event.target.checked)} />
+          Show destroyed</label>
       </div>
-      <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left text-slate-400">
-            <tr><th className="py-2">ID</th><th>Owner</th><th>Status</th><th>Provision</th><th /></tr>
-          </thead>
-          <tbody>{sandboxes.data?.items.map((s) => (
-            <Row key={s.id} s={s} owner={names.get(s.owner_id) ?? s.owner_id.slice(0, 8)} />
-          ))}</tbody>
-        </table>
-        {sandboxes.data?.total === 0 && <p>Chưa có sandbox.</p>}
-      </div>
+      {sandboxes.isPending && <SkeletonRows rows={3} />}
+      {sandboxes.data && (
+        <div className="card card-flush overflow-x-auto">
+          {visible.length === 0 ? (
+            <EmptyState icon={Server} title="No sandboxes yet">
+              Sandboxes appear here when students start a lab or when you create one for them.
+            </EmptyState>
+          ) : (
+            <table className="data-table">
+              <caption className="sr-only">Sandboxes</caption>
+              <thead>
+                <tr><th scope="col">ID</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Provision</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
+              </thead>
+              <tbody>{visible.map((s) => (
+                <Row key={s.id} s={s} owner={names.get(s.owner_id) ?? s.owner_id.slice(0, 8)} />
+              ))}</tbody>
+            </table>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -64,20 +92,23 @@ function Row({ s, owner }: { s: Sandbox; owner: string }) {
   const act = useSandboxAction(s.id);
   const busy = act.isPending || act.tracking || ["provisioning", "stopping", "resetting", "destroying"].includes(s.status);
   return (
-    <tr className="border-t border-slate-800">
-      <td className="py-2 font-mono"><Link className="text-cyan-400" to={`/labs/${s.id}`}>{s.id.slice(0, 8)}</Link></td>
+    <tr>
+      <td className="font-mono"><Link className="link" to={`/labs/${s.id}`}>{s.id.slice(0, 8)}</Link></td>
       <td>{owner}</td>
-      <td>{s.status}{s.cleanup_blocked && <p className="text-amber-300">Cần dọn lại</p>}</td>
-      <td>{s.provision_seconds != null ? `${s.provision_seconds}s` : "—"}</td>
-      <td className="space-x-1 text-right">
-        <button className="btn-ghost py-1" disabled={busy || s.status !== "stopped"} onClick={() => act.mutate("start")}>Start</button>
-        <button className="btn-ghost py-1" disabled={busy || s.status !== "running"} onClick={() => act.mutate("stop")}>Stop</button>
-        <button className="btn-ghost py-1" disabled={busy || !["running", "stopped", "error"].includes(s.status)}
-          onClick={() => { if (window.confirm("Dựng lại cấu hình ban đầu của sandbox?")) act.mutate("reset"); }}>Reset</button>
-        <button className="btn-danger py-1" disabled={busy || s.status === "destroyed"}
-          onClick={() => { if (window.confirm("Đóng sandbox?")) act.mutate("destroy"); }}>Destroy</button>
-        <ApiErrorBox error={act.error} />
-        <LabOperationStatus operation={act.operation} tracking={act.tracking} error={act.trackingError} />
+      <td>
+        <StatusBadge status={s.status} />
+        {s.cleanup_blocked && <p className="mt-1 text-xs text-warn">Needs cleanup</p>}
+      </td>
+      <td className="text-muted">{s.provision_seconds != null ? `${s.provision_seconds}s` : "—"}</td>
+      <td className="space-x-1 whitespace-nowrap text-right">
+        <button className="btn-ghost btn-sm" disabled={busy || s.status !== "stopped"} onClick={() => act.mutate("start")}>Start</button>
+        <button className="btn-ghost btn-sm" disabled={busy || s.status !== "running"} onClick={() => act.mutate("stop")}>Stop</button>
+        <button className="btn-ghost btn-sm" disabled={busy || !["running", "stopped", "error"].includes(s.status)}
+          onClick={() => { if (window.confirm("Rebuild the sandbox from its initial configuration?")) act.mutate("reset"); }}>Reset</button>
+        <button className="btn-danger-quiet btn-sm" disabled={busy || s.status === "destroyed"}
+          onClick={() => { if (window.confirm("Close the sandbox?")) act.mutate("destroy"); }}>Destroy</button>
+        <div className="space-y-1 text-left"><ApiErrorBox error={act.error} />
+        <LabOperationStatus operation={act.operation} tracking={act.tracking} error={act.trackingError} /></div>
       </td>
     </tr>
   );

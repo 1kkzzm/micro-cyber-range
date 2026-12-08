@@ -131,7 +131,7 @@ async function request(path: string, opts: RequestOptions): Promise<Response> {
     const result = await refreshSession();
     if (result === "ok") return request(path, { ...opts, retry: false });
     if (result === "unavailable") {
-      throw new ApiError(503, "Không làm mới được phiên đăng nhập, thử lại sau");
+      throw new ApiError(503, "Could not refresh your session, please try again later");
     }
     // unauthorized: phiên đã bị xóa, rơi xuống ném 401 bên dưới
   }

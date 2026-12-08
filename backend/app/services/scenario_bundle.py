@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import uuid
@@ -9,6 +10,7 @@ from io import BytesIO
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
+import yaml
 from fastapi import HTTPException
 
 from app.core.config import settings
@@ -33,6 +35,22 @@ def decode_yaml(data: bytes) -> str:
         return data.decode("utf-8-sig")
     except UnicodeError as exc:
         raise HTTPException(422, "Topology phải là UTF-8") from exc
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"JSON không hỗ trợ {value}")
+
+
+def decode_json_as_yaml(data: bytes) -> str:
+    text = decode_yaml(data)
+    try:
+        return yaml.safe_dump(
+            json.loads(text, parse_constant=_reject_json_constant),
+            sort_keys=False,
+            allow_unicode=True,
+        )
+    except (ValueError, RecursionError, yaml.YAMLError) as exc:
+        raise HTTPException(422, "Topology JSON không hợp lệ") from exc
 
 
 def unpack(data: bytes, destination: Path) -> str:

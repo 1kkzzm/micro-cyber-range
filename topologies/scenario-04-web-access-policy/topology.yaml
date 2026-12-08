@@ -1,0 +1,43 @@
+apiVersion: cyberrange.io/v1
+kind: Lab
+metadata:
+  name: web-access-policy
+  title: Protect an Internal Web Service
+  description: Limit port 80 to approved clients while keeping the internal service available.
+  difficulty: easy
+  estimatedMinutes: 15
+  tags: [web, firewall, defense]
+
+networks:
+  - {name: lab, subnet: 10.43.40.0/24}
+
+nodes:
+  - name: web
+    kind: server
+    image: cyberrange/server:latest
+    interfaces: [{name: eth1, network: lab, ip: 10.43.40.10/24}]
+  - name: approved-client
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: lab, ip: 10.43.40.21/24}]
+    console: {type: none}
+    student_access: false
+  - name: denied-client
+    kind: host
+    image: cyberrange/host:latest
+    interfaces: [{name: eth1, network: lab, ip: 10.43.40.22/24}]
+    console: {type: none}
+    student_access: false
+
+challenges:
+  - key: restrict-http
+    title: Restrict HTTP access
+    description: Configure the firewall in web so that 10.43.40.21 can reach TCP port 80 and 10.43.40.22 cannot. Keep nginx running.
+    type: check
+    points: 100
+    hints:
+      - Inspect the current listening sockets and input firewall rules from the web node.
+      - Keep HTTP available to the approved client. The grader checks both clients.
+    check: {kind: port_closed, from: denied-client, target: 10.43.40.10, port: 80}
+    hidden_checks:
+      - {kind: port_open, from: approved-client, target: 10.43.40.10, port: 80}

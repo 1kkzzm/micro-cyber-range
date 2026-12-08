@@ -26,7 +26,7 @@ describe("SystemPage / StatsView", () => {
     expect(screen.getByText("12.5%")).toBeInTheDocument();
     // RAM chỉ gồm container của Cyber Range, không phải số "used" của cả host (697 MB)
     expect(screen.getByText("800 MB")).toBeInTheDocument();
-    expect(screen.getByText(/nền tảng 600 MB · sandbox 200 MB · 31% ngân sách 2.5 GB/)).toBeInTheDocument();
+    expect(screen.getByText(/platform 600 MB · sandboxes 200 MB · 31% of the 2.5 GB budget/)).toBeInTheDocument();
     expect(screen.queryByText(/697/)).not.toBeInTheDocument();
     expect(screen.getByText("4 / 5")).toBeInTheDocument();
     expect(screen.getByText("6")).toBeInTheDocument();
@@ -50,8 +50,8 @@ describe("SystemPage / StatsView", () => {
       />,
     );
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(4);
-    expect(screen.getByText("chưa có số liệu từ worker")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Chưa có số liệu mới");
+    expect(screen.getByText("no data from the worker yet")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("No fresh data from the worker");
   });
 });
 
@@ -76,8 +76,8 @@ describe("appendPoint", () => {
 
 describe("Sparkline", () => {
   it("vẽ polyline khi có >= 2 điểm", () => {
-    render(<Sparkline values={[10, 50, 90]} color="#fff" label="CPU 5 phút" />);
-    const svg = screen.getByRole("img", { name: "CPU 5 phút" });
+    render(<Sparkline values={[10, 50, 90]} color="#fff" label="CPU, last 5 min" />);
+    const svg = screen.getByRole("img", { name: "CPU, last 5 min" });
     expect(svg.querySelector("polyline")?.getAttribute("points")?.split(" ")).toHaveLength(3);
   });
 });

@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     # --- scoring --------------------------------------------------------- #
     flag_secret: str = "dev-only-flag-secret"
     flag_prefix: str = "CR"
-    check_interval_seconds: int = 15
+    check_interval_seconds: int = Field(default=10, ge=1)
     campaign_enabled: bool = False  # D15: Beat tu chay campaign; mac dinh TAT
     campaign_interval_seconds: int = 3600
 
@@ -42,8 +42,10 @@ class Settings(BaseSettings):
     topologies_dir: Path = Path("/srv/topologies")
     readiness_requires_docker: bool = True
     network_driver: Literal["linux-bridge", "docker"] = "linux-bridge"
+    vm_enabled: bool = False
     # `name:` trong docker-compose.yml — trang System cộng RAM các container mang nhãn project này
     compose_project: str = "cyberrange"
+    platform_docker_host: str = ""
     max_active_sandboxes_per_user: int = 1
     max_active_sandboxes_total: int = 4  # 16GB RAM host -> giữ an toàn
     sandbox_ttl_minutes: int = 180

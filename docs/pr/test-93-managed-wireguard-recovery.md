@@ -45,5 +45,10 @@ Ubuntu 24.04.5, Alembic `d6f8a1023456` trên bản ghép local `a588c7d`
 với `main=e17ee73`. Job bị ngắt `1ef41dfd-deda-48d8-b88b-2457571a1269`
 đã chạy lại thành công. `test_isolation.sh --managed-vpn` qua ca hai
 lab, peer khác lab và host probe. Hai operation destroy hoàn tất,
-Compose project dọn xong. Ca chạy `wg-quick` từ Linux ngoài server Ubuntu
-vẫn cần làm trên máy khách riêng.
+Compose project dọn xong.
+
+## Máy khách Linux riêng
+
+Ngày 08/12/2026, kiểm bản `e7c579a` trên hai VM Ubuntu 24.04.5 LTS dùng chung mạng NAT VMware. Một VM chạy server, VM kia chạy WireGuard kernel bằng `wg-quick`. Hai sandbox cùng có node `10.23.93.10`. Lần lượt dùng hai profile, máy khách bắt tay thành công và đọc đúng nội dung `lab-a` hoặc `lab-b` từ cùng IP. Route mặc định của máy khách giữ nguyên. Khóa A dùng ở endpoint B không bắt tay được và HTTP hết thời gian chờ.
+
+API trả `no-store` cho profile của owner và HTTP `403` cho student khác hoặc instructor. Student không điều khiển được node VPN bị khóa. Instructor dừng node làm tải profile trả `409`. Sau khi bật lại, khóa cũ bị từ chối ở endpoint mới, profile mới hoạt động và lab B vẫn trả đúng nội dung. Đã xóa hai sandbox và scenario thử. Máy khách không còn interface WireGuard của phép thử.

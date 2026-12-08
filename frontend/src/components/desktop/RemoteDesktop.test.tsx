@@ -62,7 +62,16 @@ beforeEach(() => {
       onkeyup = null;
     },
     Mouse: class {
-      onEach() {}
+      constructor(private element: HTMLElement) {}
+      onEach(names: string[], callback: (event: {
+        state: { x: number; y: number; left: boolean; middle: boolean; right: boolean; up: boolean; down: boolean };
+      }) => void) {
+        for (const name of names) {
+          this.element.addEventListener(name, () => callback({
+            state: { x: 11, y: -15, left: true, middle: false, right: false, up: false, down: false },
+          }));
+        }
+      }
       on() {}
     },
   });
@@ -74,6 +83,17 @@ afterEach(() => {
 });
 
 describe("RemoteDesktop", () => {
+  it("maps mouse clicks relative to the visible screen after scrolling", async () => {
+    ticket.mockResolvedValue("ticket");
+    render(<RemoteDesktop sandboxId="lab" node="desk" onAuthExpired={vi.fn()} />);
+    const desktop = await screen.findByRole("group", { name: "Remote screen of desk" });
+    vi.spyOn(desktop, "getBoundingClientRect").mockReturnValue(new DOMRect(30, 100, 400, 280));
+    fireEvent.mouseDown(desktop, { clientX: 60, clientY: 130 });
+    expect(clients[0].sendMouseState).toHaveBeenCalledWith(
+      { x: 30, y: 30, left: true, middle: false, right: false, up: false, down: false }, true,
+    );
+  });
+
   it("opens the relative node route with an encoded one-time ticket and closes on unmount", async () => {
     ticket.mockResolvedValue("example&value");
     const { unmount } = render(
@@ -82,8 +102,8 @@ describe("RemoteDesktop", () => {
     await waitFor(() => expect(clients[0]?.connect).toHaveBeenCalledWith("ticket=example%26value"));
     expect(tunnels[0].path).toBe("/ws/sandboxes/lab%2Fexample/nodes/d%3F1/desktop");
     act(() => clients[0].onstatechange(Client.State.CONNECTED));
-    expect(screen.getByRole("status").textContent).toBe("Desktop đã kết nối");
-    expect(screen.getByRole("group", { name: "Màn hình từ xa của d?1" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Desktop connected");
+    expect(screen.getByRole("group", { name: "Remote screen of d?1" })).toBeTruthy();
     unmount();
     expect(clients[0].disconnect).toHaveBeenCalledTimes(1);
     expect(stopResize).toHaveBeenCalledTimes(1);
@@ -106,9 +126,9 @@ describe("RemoteDesktop", () => {
     render(<RemoteDesktop sandboxId="lab" node="desk" onAuthExpired={vi.fn()} />);
     await waitFor(() => expect(clients[0]?.connect).toHaveBeenCalledWith("ticket=first"));
     act(() => tunnels[0].onerror());
-    expect(screen.getByRole("status").textContent).toBe("Không mở được desktop");
+    expect(screen.getByRole("status").textContent).toBe("Could not open desktop");
     expect(clients[0].disconnect).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(clients[1]?.connect).toHaveBeenCalledWith("ticket=second"));
     expect(ticket).toHaveBeenCalledTimes(2);
   });

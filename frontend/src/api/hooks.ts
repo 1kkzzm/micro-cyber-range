@@ -3,7 +3,7 @@
  * Hook nào gọi endpoint backend chưa làm sẽ nhận 501; UI hiển thị thông báo TODO.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { api, apiResponse } from "./client";
 import type {
   Assignment,
@@ -46,16 +46,24 @@ export const useAlerts = (id: string) =>
 export const useMe = (enabled = true) =>
   useQuery({ queryKey: qk.me, queryFn: () => api<User>("/auth/me"), enabled });
 
-export const useUsers = () =>
-  useQuery({ queryKey: qk.users, queryFn: () => api<Page<User>>("/users?limit=200") });
+export const useUsers = (q: string, offset: number) =>
+  useQuery({
+    queryKey: [...qk.users, q, offset],
+    queryFn: () => api<Page<User>>(`/users?${new URLSearchParams({ q, offset: String(offset) })}`),
+  });
 
-export const useScenarios = () =>
-  useQuery({ queryKey: qk.scenarios, queryFn: () => api<Page<ScenarioSummary>>("/scenarios") });
+export const useScenarios = (live = false) =>
+  useQuery({
+    queryKey: qk.scenarios,
+    queryFn: () => api<Page<ScenarioSummary>>("/scenarios"),
+    refetchInterval: live ? 5000 : false,
+    refetchOnWindowFocus: live,
+  });
 
 export async function loadScenarioRevision(id: string) {
   const { data, headers } = await apiResponse<Scenario>(`/scenarios/${id}`);
   const etag = headers.get("ETag");
-  if (!etag) throw new Error("Không đọc được ETag của scenario");
+  if (!etag) throw new Error("Could not read the scenario ETag");
   return { scenario: data, etag };
 }
 
@@ -66,10 +74,12 @@ export const useScenario = (id?: string) =>
     enabled: Boolean(id),
   });
 
-export const useAssignments = (scenario?: string) =>
+export const useAssignments = (scenario?: string, live = false) =>
   useQuery({
     queryKey: ["assignments", scenario],
     queryFn: () => api<Assignment[]>(`/assignments${scenario ? `?scenario_id=${scenario}` : ""}`),
+    refetchInterval: live ? 5000 : false,
+    refetchOnWindowFocus: live,
   });
 
 export const useAssignmentStudents = (q: string) =>
@@ -135,7 +145,7 @@ export function useCreateSandbox() {
 }
 
 function useLabAction<T>(
-  sandboxId: string, submit: (input: T) => Promise<SandboxOperationAccepted>,
+  sandboxId: string, submit: (input: T) => Promise<SandboxOperationAccepted>, revision?: number,
 ) {
   const qc = useQueryClient();
   const invalidate = useCallback(() => {
@@ -159,6 +169,13 @@ function useLabAction<T>(
     void qc.invalidateQueries({ queryKey: qk.topology(sandboxId) });
   }, [invalidate, operationStatus, jobId, qc, sandboxId]);
   const tracking = Boolean(jobId && (!operationStatus || ["queued", "running"].includes(operationStatus)));
+  const previousRevision = useRef(revision);
+  const { refetch: refetchOperation } = query;
+  useEffect(() => {
+    const changed = revision !== previousRevision.current;
+    previousRevision.current = revision;
+    if (changed && tracking) void refetchOperation();
+  }, [refetchOperation, revision, tracking]);
   return { ...mutation, tracking, operation: query.data, trackingError: query.error };
 }
 
@@ -170,16 +187,19 @@ export function useSandboxAction(id: string) {
   );
 }
 
-export const useNodeAction = (id: string) =>
+export const useNodeAction = (id: string, revision?: number) =>
   useLabAction(id, ({ node, action }: { node: string; action: "start" | "stop" | "restart" }) =>
-    api<SandboxOperationAccepted>(`/sandboxes/${id}/nodes/${encodeURIComponent(node)}/actions/${action}`, { method: "POST" }),
+    api<SandboxOperationAccepted>(`/sandboxes/${id}/nodes/${encodeURIComponent(node)}/actions/${action}`, { method: "POST" }), revision,
   );
 
-export function useSubmitFlag(id: string) {
+export function useSubmitChallenge(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (b: { challenge_key: string; flag: string }) =>
-      api<SubmitResult>(`/sandboxes/${id}/submissions`, { method: "POST", body: b }),
+    mutationFn: (body: { challenge_key: string; flag?: string }) =>
+      api<SubmitResult>(`/sandboxes/${id}/${body.flag === undefined ? "grade" : "submissions"}`, {
+        method: "POST",
+        body,
+      }),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: qk.challenges(id) }),

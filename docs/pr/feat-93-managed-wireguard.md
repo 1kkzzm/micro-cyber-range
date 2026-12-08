@@ -77,6 +77,4 @@ TShark phân tích gói UDP trên interface vật lý của VM theo hai port fix
 trong giai đoạn bắt tay ban đầu. CSV chỉ lưu số đếm initiation, response
 và encrypted transport. [Kết quả Wireshark](../report/data/role-c/managed-lab/m4-wireguard-handshakes.csv)
 
-Nghiệm thu #93 còn máy khách Linux ngoài VM chạy `wg-quick` và ca mở rộng
-script cô lập A13. Bài kiểm rollback trên mô phỏng cần bổ sung lượt
-B8 tự phục hồi sau khi worker bị ngắt giữa chừng.
+[Biên bản kiểm sau](test-93-managed-wireguard-recovery.md) có ca `wg-quick` từ máy khách Linux riêng, script cô lập A13 và ca B8 phục hồi sau khi worker bị ngắt.

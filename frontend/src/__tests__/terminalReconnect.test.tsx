@@ -28,7 +28,7 @@ vi.mock("../api/hooks", () => ({
   }),
   useAlerts: () => ({ refetch: vi.fn() }),
   useChallenges: () => ({ data: [], isError: false, error: null, refetch: vi.fn() }),
-  useSubmitFlag: () => ({ mutate: vi.fn(), data: undefined, error: null }),
+  useSubmitChallenge: () => ({ mutate: vi.fn(), data: undefined, error: null }),
   useNodeAction: () => ({ mutate: vi.fn(), error: null }),
 }));
 
@@ -216,7 +216,7 @@ describe("WebTerminal & ws reconnect", () => {
         sock.triggerOpen();
         sock.triggerClose(WS_CLOSE.UNAUTHORIZED, "invalid ticket");
       });
-      expect(screen.getByText("Đang kết nối lại…")).toBeInTheDocument();
+      expect(screen.getByText("Reconnecting…")).toBeInTheDocument();
       // Backoff: 500, 1000, 2000...
       await advanceAndFlush(500 * 2 ** i);
       expect(FakeWebSocket.instances).toHaveLength(i + 2);
@@ -230,14 +230,14 @@ describe("WebTerminal & ws reconnect", () => {
       lastSock.triggerClose(WS_CLOSE.UNAUTHORIZED, "invalid ticket");
     });
 
-    expect(screen.getByText("Phiên hết hạn")).toBeInTheDocument();
-    const reconnectBtn = screen.getByRole("button", { name: "Kết nối lại" });
+    expect(screen.getByText("Session expired")).toBeInTheDocument();
+    const reconnectBtn = screen.getByRole("button", { name: "Reconnect" });
     expect(reconnectBtn).toBeInTheDocument();
 
     await advanceAndFlush(60_000);
     expect(FakeWebSocket.instances).toHaveLength(MAX_AUTH_RETRIES + 1);
 
-    // Nút "Kết nối lại" chủ động mở phiên mới với vé mới
+    // Nút "Reconnect" chủ động mở phiên mới với vé mới
     fireEvent.click(reconnectBtn);
     await flushMicrotasks();
     expect(FakeWebSocket.instances).toHaveLength(MAX_AUTH_RETRIES + 2);
@@ -252,7 +252,7 @@ describe("WebTerminal & ws reconnect", () => {
       FakeWebSocket.instances[0].triggerOpen();
       FakeWebSocket.instances[0].triggerClose(WS_CLOSE.FORBIDDEN, "forbidden");
     });
-    expect(screen.getByText("Không có quyền")).toBeInTheDocument();
+    expect(screen.getByText("Forbidden")).toBeInTheDocument();
     await advanceAndFlush(30_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
     first.unmount();
@@ -265,7 +265,7 @@ describe("WebTerminal & ws reconnect", () => {
       FakeWebSocket.instances[0].triggerOpen();
       FakeWebSocket.instances[0].triggerClose(WS_CLOSE.NOT_FOUND, "not found");
     });
-    expect(screen.getByText("Không có terminal")).toBeInTheDocument();
+    expect(screen.getByText("No terminal")).toBeInTheDocument();
     await advanceAndFlush(30_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
   });
@@ -279,7 +279,7 @@ describe("WebTerminal & ws reconnect", () => {
       FakeWebSocket.instances[0].triggerClose(WS_CLOSE.NOT_RUNNING, "container stopped");
     });
 
-    expect(screen.getByText("Node chưa chạy")).toBeInTheDocument();
+    expect(screen.getByText("Node not running")).toBeInTheDocument();
     // Dưới 5s chưa được reconnect
     await advanceAndFlush(4_500);
     expect(FakeWebSocket.instances).toHaveLength(1);
@@ -294,7 +294,7 @@ describe("WebTerminal & ws reconnect", () => {
       FakeWebSocket.instances[1].triggerOpen();
       FakeWebSocket.instances[1].triggerClose(WS_CLOSE.NOT_RUNNING, "container stopped");
     });
-    expect(screen.getByText("Node chưa chạy")).toBeInTheDocument();
+    expect(screen.getByText("Node not running")).toBeInTheDocument();
 
     // Khi nodeStatus chuyển sang running -> hủy timer backoff dài và kết nối lại ngay
     rerender(<WebTerminal sandboxId="sb-1" node="h1" nodeStatus="running" />);
@@ -318,7 +318,7 @@ describe("WebTerminal & ws reconnect", () => {
     await flushMicrotasks();
 
     expect(onAuthExpired).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Phiên hết hạn")).toBeInTheDocument();
+    expect(screen.getByText("Session expired")).toBeInTheDocument();
     expect(FakeWebSocket.instances).toHaveLength(0);
     await advanceAndFlush(30_000);
     expect(apiMock).toHaveBeenCalledTimes(1);
@@ -333,7 +333,7 @@ describe("WebTerminal & ws reconnect", () => {
 
     render(<WebTerminal sandboxId="sb-1" node="h1" onAuthExpired={onAuthExpired} />);
     await flushMicrotasks();
-    expect(screen.getByText("Đang kết nối lại…")).toBeInTheDocument();
+    expect(screen.getByText("Reconnecting…")).toBeInTheDocument();
     expect(apiMock).toHaveBeenCalledTimes(1);
 
     await advanceAndFlush(500);
@@ -353,13 +353,13 @@ describe("WebTerminal & ws reconnect", () => {
     await act(async () => {
       FakeWebSocket.instances[0].triggerOpen();
     });
-    expect(screen.getByText("Đã kết nối")).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
 
     // Đứt kết nối với 1011 trước STABLE_CONNECTION_MS
     await act(async () => {
       FakeWebSocket.instances[0].triggerClose(1011, "server error");
     });
-    expect(screen.getByText("Đang kết nối lại…")).toBeInTheDocument();
+    expect(screen.getByText("Reconnecting…")).toBeInTheDocument();
 
     await advanceAndFlush(500);
     expect(FakeWebSocket.instances).toHaveLength(2);
@@ -377,7 +377,7 @@ describe("WebTerminal & ws reconnect", () => {
     await act(async () => {
       FakeWebSocket.instances[2].triggerOpen();
     });
-    expect(screen.getByText("Đã kết nối")).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
     await advanceAndFlush(STABLE_CONNECTION_MS);
     expect(FakeWebSocket.openCount()).toBe(1);
   });
@@ -532,7 +532,7 @@ describe("WebTerminal & ws reconnect", () => {
       reconnecting.triggerOpen();
       reconnecting.triggerClose(1011, "server error");
     });
-    expect(screen.getByText("Đang kết nối lại…")).toBeInTheDocument();
+    expect(screen.getByText("Reconnecting…")).toBeInTheDocument();
     const ticketCount = apiMock.mock.calls.length;
 
     await act(async () => {
@@ -542,10 +542,10 @@ describe("WebTerminal & ws reconnect", () => {
       }));
     });
 
-    expect(screen.getByText("Sandbox đã bị hủy")).toBeInTheDocument();
+    expect(screen.getByText("Sandbox was destroyed")).toBeInTheDocument();
     expect(connected.readyState).toBe(FakeWebSocket.CLOSED);
     expect(xtermInstances.map((term) => term.dispose.mock.calls.length)).toEqual([1, 1]);
-    expect(screen.queryByRole("button", { name: /^Đóng terminal/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Close terminal/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Shell" })).toBeDisabled();
     await advanceAndFlush(15_000);
     expect(FakeWebSocket.instances).toHaveLength(3);
@@ -612,31 +612,32 @@ describe("WebTerminal & ws reconnect", () => {
       });
     }
 
-    const tabPanelOf = (nodeId: string) =>
-      screen.getByRole("button", { name: `Đóng terminal ${nodeId}` }).parentElement!.parentElement!
-        .parentElement!.children[
-        Array.from(
-          screen.getByRole("button", { name: `Đóng terminal ${nodeId}` }).parentElement!.parentElement!
-            .children,
-        ).indexOf(screen.getByRole("button", { name: `Đóng terminal ${nodeId}` }).parentElement!) + 1
-      ];
-
     // Đổi qua lại giữa các tab -> vẫn giữ 3 phiên mở (không đóng socket)
     fireEvent.click(screen.getByRole("button", { name: "r1" }));
     expect(FakeWebSocket.openCount()).toBe(4); // 1 events + 3 terminal
     expect(xtermInstances[0].focus).toHaveBeenCalled();
 
+    const hide = screen.getByRole("button", { name: "Hide consoles" });
+    const content = document.getElementById(hide.getAttribute("aria-controls")!);
+    expect(content).toBeInTheDocument();
+    fireEvent.click(hide);
+    expect(screen.getByRole("button", { name: "Show consoles" })).toHaveAttribute("aria-expanded", "false");
+    expect(content).not.toBeVisible();
+    expect(FakeWebSocket.openCount()).toBe(4);
+
+    fireEvent.click(screen.getByRole("button", { name: "r1" }));
+    expect(screen.getByRole("button", { name: "Hide consoles" })).toHaveAttribute("aria-expanded", "true");
+    expect(content).toBeVisible();
+    expect(termSockets()).toHaveLength(3);
+    expect(FakeWebSocket.openCount()).toBe(4);
+
     // Đóng tab đang active (r1) -> chuyển sang tab kế cận hợp lệ (h1), đóng hẳn socket r1
     const r1Sock = termSockets().find((s) => s.url.includes("/nodes/r1/terminal"))!;
-    fireEvent.click(screen.getByRole("button", { name: "Đóng terminal r1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close terminal r1" }));
 
     expect(r1Sock.readyState).toBe(FakeWebSocket.CLOSED);
-    expect(screen.queryByRole("button", { name: "Đóng terminal r1" })).not.toBeInTheDocument();
-    // h1 phải active (tab button có bg-slate-800) và panel không hidden
-    expect(screen.getByRole("button", { name: "Đóng terminal h1" }).parentElement).toHaveClass(
-      "bg-slate-800",
-    );
-    expect(tabPanelOf("h1")).not.toHaveClass("hidden");
+    expect(screen.queryByRole("button", { name: "Close terminal r1" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "h1" })).toHaveAttribute("aria-current", "true");
 
     // Qua nhiều giây không tự reconnect r1
     await advanceAndFlush(15_000);
@@ -645,19 +646,21 @@ describe("WebTerminal & ws reconnect", () => {
 
     // Đóng tab cuối (r2) khi đang active -> chuyển sang tab cuối còn lại (h1)
     fireEvent.click(screen.getByRole("button", { name: "r2" }));
-    expect(screen.getByRole("button", { name: "Đóng terminal r2" }).parentElement).toHaveClass(
-      "bg-slate-800",
+    expect(screen.getByRole("button", { name: "Close terminal r2" }).parentElement).toHaveAttribute(
+      "data-active",
+      "true",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Đóng terminal r2" }));
-    expect(screen.getByRole("button", { name: "Đóng terminal h1" }).parentElement).toHaveClass(
-      "bg-slate-800",
+    fireEvent.click(screen.getByRole("button", { name: "Close terminal r2" }));
+    expect(screen.getByRole("button", { name: "Close terminal h1" }).parentElement).toHaveAttribute(
+      "data-active",
+      "true",
     );
     expect(FakeWebSocket.openCount()).toBe(2); // 1 events + 1 terminal (h1)
 
     // Đổi sandboxId -> reset tabs & đóng sạch socket cũ
     fireEvent.click(screen.getByRole("button", { name: "go-sb-2" }));
     await flushMicrotasks();
-    expect(screen.queryByRole("button", { name: "Đóng terminal h1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close terminal h1" })).not.toBeInTheDocument();
     expect(FakeWebSocket.openCount()).toBe(1); // chỉ còn 1 events socket của sb-2
   });
 });

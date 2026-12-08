@@ -1,15 +1,93 @@
+import json
+from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 TOPOLOGY = (ROOT / "topologies/examples/3-node-ping.yaml").read_text()
+WEB = (ROOT / "topologies/scenario-04-web-access-policy/topology.yaml").read_text(encoding="utf-8")
 SCENARIOS = "/api/v1/scenarios"
 ASSIGNMENTS = "/api/v1/assignments"
 
 
-async def test_scenario_visibility_lifecycle(client, instructor_headers, student_headers):
-    teacher, student = instructor_headers, student_headers
+async def test_import_json_is_strict_and_stored_as_editable_yaml(client, instructor_headers):
+    invalid = await client.post(
+        f"{SCENARIOS}/import",
+        headers=instructor_headers,
+        files={"file": ("topology.json", TOPOLOGY, "application/json")},
+    )
+    assert invalid.status_code == 422
+    source = yaml.safe_load(TOPOLOGY)
+    source["metadata"]["title"] = "Kiểm tra import JSON"
+    imported = await client.post(
+        f"{SCENARIOS}/import",
+        headers=instructor_headers,
+        files={
+            "file": ("topology.JSON", json.dumps(source, ensure_ascii=False), "application/json")
+        },
+    )
+    assert imported.status_code == 201, imported.text
+    assert yaml.safe_load(imported.json()["topology_yaml"]) == source
+    assert imported.json()["is_published"] is False
+
+
+async def test_publish_checks_runtime_for_new_and_draft_web_labs(client, instructor_headers):
+    headers = instructor_headers
+    unsupported = WEB.replace("target: 10.43.40.10", "target: 10.43.40.199")
+    body = {"topology_yaml": unsupported, "is_published": True}
+    assert (await client.post(SCENARIOS, headers=headers, json=body)).status_code == 422
+    draft = await client.post(SCENARIOS, headers=headers, json={**body, "is_published": False})
+    assert draft.status_code == 201, draft.text
+    url = draft.headers["Location"]
+    current = await client.get(url, headers=headers)
+    write_headers = {**headers, "If-Match": current.headers["ETag"]}
+    denied = await client.patch(url, headers=write_headers, json={"is_published": True})
+    assert denied.status_code == 422, denied.text
+    published = await client.patch(
+        url, headers=write_headers, json={"is_published": True, "topology_yaml": WEB}
+    )
+    assert published.status_code == 200 and published.json()["is_published"], published.text
+
+
+async def test_publish_confines_background_traffic_to_the_sandbox(client, instructor_headers):
+    source = yaml.safe_load(WEB)
+    source["nodes"].append(
+        {
+            "name": "background",
+            "kind": "traffic",
+            "image": "cyberrange/traffic:latest",
+            "interfaces": [{"name": "eth1", "network": "lab", "ip": "10.43.40.25/24"}],
+            "console": {"type": "none"},
+            "student_access": False,
+        }
+    )
+    source["traffic"] = [
+        {"name": f"background-{kind}", "from": "background", "profile": kind, "target": "web"}
+        for kind in ("http", "dns", "icmp")
+    ]
+    for change in ({"target": "http://web:8080/"}, {"rate": "3/s"}, {"profile": "mixed"}):
+        invalid = deepcopy(source)
+        invalid["traffic"][0].update(change)
+        response = await client.post(
+            SCENARIOS,
+            headers=instructor_headers,
+            json={"topology_yaml": yaml.safe_dump(invalid), "is_published": True},
+        )
+        assert response.status_code == 422, response.text
+
+    response = await client.post(
+        SCENARIOS,
+        headers=instructor_headers,
+        json={"topology_yaml": yaml.safe_dump(source), "is_published": True},
+    )
+    assert response.status_code == 201 and response.json()["is_published"], response.text
+
+
+async def test_scenario_visibility_lifecycle(client, admin_headers, student_headers):
+    teacher, student = admin_headers, student_headers
     response = await client.post(SCENARIOS, headers=teacher, json={"topology_yaml": TOPOLOGY})
     assert response.status_code == 201, response.text
     sid = response.json()["id"]

@@ -53,6 +53,30 @@ def test_security_opt_includes_seccomp_and_apparmor():
     assert opts[2] == "apparmor=cyberrange-node"
 
 
+def test_stock_offline_student_workstation_drops_root_and_network_capabilities():
+    rt = DockerRuntime.__new__(DockerRuntime)
+    rt._seccomp_json = None
+    rt.apparmor_profile = None
+    node = Node.model_validate(
+        {
+            "name": "workstation",
+            "kind": "host",
+            "image": "cyberrange/host:latest",
+            "console": {"type": "shell", "user": "student"},
+        }
+    )
+    offline = rt.build_create_kwargs(SID, node, Resources(), {})
+    assert offline["user"] == "student"
+    assert offline["cap_drop"] == ["ALL"] and offline["cap_add"] == []
+
+    node = Node.model_validate(
+        {**node.model_dump(), "interfaces": [{"name": "eth1", "network": "lan"}]}
+    )
+    networked = rt.build_create_kwargs(SID, node, Resources(), {})
+    assert "user" not in networked
+    assert networked["cap_add"] == ["NET_ADMIN", "NET_RAW"]
+
+
 def test_resolve_seccomp(monkeypatch, tmp_path):
     f = tmp_path / "x.json"
     f.write_text("{}")

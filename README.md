@@ -1,8 +1,8 @@
 # Micro Cyber Range
 
-Nền tảng **Cyber Range** nhẹ, chạy trên **một máy Ubuntu 16 GB RAM**, cho phép giảng viên dựng
-các mạng ảo cô lập từ file YAML, sinh viên truy cập node qua trình duyệt, hệ thống tự động sinh
-traffic/tấn công, IDS phát hiện và chấm điểm tự động.
+Nền tảng **Cyber Range** chạy trên một máy Ubuntu. Giảng viên dựng mạng ảo cô lập từ YAML hoặc JSON,
+giao bài cho sinh viên và theo dõi điểm. Sinh viên dùng terminal hoặc desktop trong trình duyệt
+để thực hành định tuyến, kiểm soát truy cập và làm bài CTF.
 
 > Đồ án môn **Computer Networks & Cybersecurity** — "Research and Build a Software Simulation of a
 > Virtual Training Ground for Learning and Research on Networking and Cybersecurity".
@@ -11,21 +11,27 @@ traffic/tấn công, IDS phát hiện và chấm điểm tự động.
 
 | # | Tính năng (spec 3.4) | Công nghệ |
 |---|---|---|
-| 1 | Topology visualizer & YAML editor | React, Cytoscape.js, CodeMirror |
+| 1 | Topology visualizer, YAML editor và import YAML/JSON/ZIP | React, Cytoscape.js, CodeMirror |
 | 2 | IaC sandbox orchestrator | Python, Docker SDK, pyroute2 (netns, veth, Linux bridge), cgroups v2 |
-| 3 | Browser remote console | xterm.js ↔ WebSocket ↔ `docker exec` (guacd tùy chọn) |
-| 4 | Adversary & traffic simulator | Celery, nmap, hydra, hping3, sqlmap, traffic generator |
-| 5 | Scoreboard & evaluation engine | flag HMAC per-sandbox, check tự động, Redis leaderboard |
-| 6 | Instructor control panel | tạo/start/stop/reset/destroy/chấm sandbox, kích hoạt tấn công |
-| + | IDS | Suricata nhận traffic mirror (`tc mirred`), alert realtime |
+| 3 | Terminal và desktop qua trình duyệt | xterm.js, WebSocket, Guacamole cho VNC/SSH/RDP |
+| 4 | Lưu lượng nền trong sandbox | HTTP, DNS và ICMP qua Celery |
+| 5 | Chấm điểm và bảng xếp hạng | flag tĩnh, flag HMAC theo sandbox, check tự động, cập nhật qua WebSocket |
+| 6 | Quản lý lớp và sandbox | giao bài, tạo/start/stop/reset/destroy sandbox, chấm tay |
+| + | Giám sát mạng thụ động | Suricata nhận traffic mirror và gửi alert qua WebSocket |
 
-## Bắt đầu nhanh
+## Cài bản demo trên Ubuntu 22.04 hoặc 24.04
+
+Chạy trong thư mục mã nguồn trên máy dùng để demo.
 
 ```bash
-git clone <repo-url> micro-cyber-range && cd micro-cyber-range
-./setup.sh                    # Ubuntu 22.04/24.04, Docker ≥ 24, Compose ≥ 2.20
-# → http://localhost:8080   (admin / mật khẩu in ra cuối setup)
+CR_SEED_DEMO=1 ./setup.sh --managed --gui
 ```
+
+Mở `http://localhost:8080`. Setup in mật khẩu admin ở cuối và in mật khẩu instructor `teacher`
+cùng các student `sv01`–`sv04` khi tạo mới. Trên Linux bridge, mỗi student demo thấy tám bài đã giao,
+gồm định tuyến, kiểm soát truy cập web, phân tích bằng chứng, CTF, giám sát lưu lượng và Guacamole.
+Bật `CR_VM_ENABLED=1` khi cài để giao thêm hai bài QEMU với serial console trong trình duyệt.
+[Hướng dẫn triển khai](docs/11-deployment.md)
 
 Phát triển: xem [docs/10-dev-workflow.md](docs/10-dev-workflow.md). Tóm tắt:
 
@@ -68,22 +74,13 @@ Chi tiết: [docs/03-architecture.md](docs/03-architecture.md).
 └── Makefile
 ```
 
-## Trạng thái skeleton
+## Sử dụng bản demo
 
-Repo này là **khung khởi tạo**: kiến trúc, hợp đồng dữ liệu, cấu hình và phần hạ tầng chung đã
-có; logic nghiệp vụ chính được đánh dấu `TODO(<ROLE>) [Step N]` để nhóm hiện thực theo
-[kế hoạch](docs/02-project-plan.md).
+1. Với vai trò instructor, vào **Scenarios** để import, publish và giao bài.
+2. Với vai trò student, mở bài được giao ở Dashboard, chọn node rồi mở **Shell** hoặc **Desktop**.
+3. Xem kết quả trong **Challenges** và **Scoreboard**. Instructor quản lý vòng đời bài thực hành từ **Sandboxes**.
 
-| Phần | Đã có (chạy được) | Nhóm hiện thực |
-|---|---|---|
-| Topology DSL | schema, parser, 6 rule validator, CLI `validate`, 3 topology mẫu | 4 rule nữa |
-| Orchestrator | naming, hardened container kwargs, interface driver, khung engine | driver Linux bridge, provision/teardown, IDS mirror, firewall |
-| Backend | config, JWT/RBAC, **Users CRUD**, validate/preview YAML, models + migration, state machine, flag HMAC, check `ping`, OpenAPI 44 operation | scenario/sandbox/scoring/attack services, Celery tasks, WS ticket, terminal proxy |
-| Frontend | routing theo role, login, layout, graph Cytoscape, terminal xterm, editor YAML (validate + preview chạy thật), Users page | nối dữ liệu thật, realtime, attack/alert UI, scoreboard WS |
-| Hạ tầng | Compose, Dockerfiles, `setup.sh`, iptables isolation, AppArmor, CI | seccomp profile, `seed.py` |
-| Test | 13 test orchestrator, 16 test backend (85% cov), 4 test frontend | lên ≥ 70% coverage khi thêm logic, e2e/benchmark |
-
-Việc của từng người: [issue theo nhãn `role:*`](https://github.com/1K-Keem/micro-cyber-range/issues) · trong code: `grep -rn "TODO(NET)" .` (thay `LAB`, `ACCESS`, `SEC`).
+Xem thông số và phạm vi đã nghiệm thu. [Biên bản kiểm thử](docs/09-testing-benchmarks.md)
 
 ## Nhóm
 

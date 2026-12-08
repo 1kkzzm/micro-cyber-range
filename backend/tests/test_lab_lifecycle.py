@@ -5,6 +5,7 @@ from app.db.session import sync_session
 from app.models import Sandbox
 from app.services import sandbox_service
 from app.workers.tasks import provision
+from orchestrator.exceptions import AppArmorUnavailable
 from orchestrator.state import NodeState, SandboxState
 
 TOPOLOGY = (
@@ -56,6 +57,8 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
     events = []
     updates = []
     revisions_at_publish = []
+    teardowns = []
+    apparmor_available = True
 
     def publish(_, event):
         events.append(event)
@@ -67,7 +70,14 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
                     updates.append((row.status, {n.container_name for n in row.nodes}))
 
     class Runtime:
-        def provision(self, sandbox_id, topo, *, base_dir, on_event):
+        def __init__(self):
+            self.runtime = self
+
+        def require_apparmor(self):
+            if not apparmor_available:
+                raise AppArmorUnavailable("AppArmor unavailable")
+
+        def provision(self, sandbox_id, topo, *, base_dir, flags, on_event):
             on_event({"type": "provision.step", "step": "networks"})
             on_event({"type": "provision.step", "step": "interfaces"})
             on_event({"type": "provision.done", "seconds": 0.5})
@@ -81,7 +91,7 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
             )
 
         def teardown(self, sandbox_id):
-            pass
+            teardowns.append(sandbox_id)
 
     monkeypatch.setattr(provision, "build_engine", Runtime)
     monkeypatch.setattr(provision.event_bus, "publish_sync", publish)
@@ -115,8 +125,21 @@ async def test_lab_job_is_durable_and_ready_event_follows_commit(
     revisions = [e["lifecycle_revision"] for e in events]
     assert revisions == sorted(revisions)
     assert all(stored == published for stored, published in revisions_at_publish)
+
+    apparmor_available = False
+    reset = await client.post(f"{url}/actions/reset", headers=student)
+    assert reset.status_code == 202, reset.text
+    provision.execute_lab_job.run(reset.json()["job_id"])
+    job = await client.get(reset.json()["status_url"], headers=student)
+    assert job.json()["status"] == "failed"
+    assert teardowns == [lab["id"], lab["id"]]
+    with sync_session() as db:
+        preserved = db.get(Sandbox, UUID(lab["id"]))
+        assert preserved.runtime_state and preserved.needs_cleanup
+
     assert (await client.delete(url, headers=student)).status_code == 202
     provision.execute_lab_job.run(sent[-1])
+    assert teardowns == [lab["id"], lab["id"], lab["id"]]
     assert (await client.get(url, headers=student)).json()["status"] == "destroyed"
     graph = (await client.get(f"{url}/topology", headers=student)).json()
     assert graph["sandbox_status"] == "destroyed"

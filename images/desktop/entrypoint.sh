@@ -32,11 +32,7 @@ as_student=()
 as_vnc=()
 if [[ $(id -u) == 0 ]]; then
   as_student=(setpriv --reuid=1000 --regid=1000 --clear-groups)
-  # The separate VNC UID cannot attach to the X server's shared memory.
   as_vnc=(setpriv --reuid=1001 --regid=1001 --clear-groups env HOME=/home/desktop-vnc)
-  vnc_options=(-noshm)
-else
-  vnc_options=()
 fi
 
 auth_file=${CR_VNC_PASSWORD_FILE:-/run/secrets/desktop_vnc_password}
@@ -49,19 +45,30 @@ if (( ${#credential[@]} != 1 )) || [[ ! ${credential[0]} =~ ^[a-zA-Z0-9]{8}$ ]];
   printf '%s\n' 'desktop: expected one line with an eight-character VNC password' >&2
   exit 1
 fi
-unset credential
-
 pids=()
+vnc_dir=
 stop_children() {
   if (( ${#pids[@]} )); then
     kill -- "${pids[@]}" 2>/dev/null || true
     wait || true
   fi
+  if [[ -n $vnc_dir ]]; then
+    "${as_vnc[@]}" rm -f -- "$vnc_dir/passwd"
+    "${as_vnc[@]}" rmdir -- "$vnc_dir"
+  fi
 }
 trap stop_children EXIT
 trap 'exit 0' TERM INT
 
-"${as_student[@]}" Xvfb "$DISPLAY" -screen 0 1024x768x24 -nolisten tcp &
+vnc_dir=$("${as_vnc[@]}" mktemp -d /tmp/desktop-vnc.XXXXXX)
+"${as_vnc[@]}" sh -c 'umask 077; exec tigervncpasswd -f >"$1"' vnc "$vnc_dir/passwd" <<<"${credential[0]}"
+unset credential
+
+# ponytail: keep the lab at 1024x768 until desktop sizing is supported by the console UI.
+"${as_vnc[@]}" Xtigervnc "$DISPLAY" -geometry 1024x768 -depth 24 -nolisten tcp \
+  -rfbport 5900 -localhost -interface 127.0.0.1 -SecurityTypes VncAuth \
+  -AcceptSetDesktopSize=0 -PasswordFile "$vnc_dir/passwd" -AlwaysShared \
+  -AcceptCutText=0 -SendCutText=0 &
 pids+=("$!")
 for (( attempt=0; attempt<50; attempt++ )); do
   if xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
@@ -70,16 +77,12 @@ for (( attempt=0; attempt<50; attempt++ )); do
   sleep 0.1
 done
 if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
-  printf '%s\n' 'desktop: Xvfb did not become ready' >&2
+  printf '%s\n' 'desktop: Xtigervnc did not become ready' >&2
   exit 1
 fi
 
 "${as_student[@]}" dbus-run-session -- xfce4-session &
 pids+=("$!")
-"${as_vnc[@]}" x11vnc "${vnc_options[@]}" -norc -display "$DISPLAY" -rfbport 5900 -localhost -listen 127.0.0.1 \
-  -passwdfile "$auth_file" -forever -shared -quiet &
-pids+=("$!")
-
 if [[ $protocol == rdp ]]; then
   install -d -m 0755 /run/desktop /run/xrdp
   if [[ ! -s /run/desktop/rdp.key ]]; then

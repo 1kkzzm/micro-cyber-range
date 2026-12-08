@@ -1,22 +1,26 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { BookOpen, Plus, Upload, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { loadScenarioRevision, qk, useAssignments, useAssignmentStudents, useScenarios } from "../../api/hooks";
-import type { ScenarioSummary } from "../../api/types";
+import type { Assignment, ScenarioSummary } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
+import PageHeader from "../../components/ui/PageHeader";
+import StatusBadge from "../../components/ui/StatusBadge";
 
 export default function ScenariosPage() {
   const q = useScenarios();
   const qc = useQueryClient();
-  const [assigning, setAssigning] = useState<ScenarioSummary | null>(null);
+  const [assigning, setAssigning] = useState<string | null>(null);
+  const assignmentScenario = q.data?.items.find((s) => s.id === assigning && s.is_published);
   const refresh = () => qc.invalidateQueries({ queryKey: qk.scenarios });
   const write = useMutation({
     mutationFn: async (action: { scenario: ScenarioSummary; op: "publish" | "delete" }) => {
       const { etag, scenario } = await loadScenarioRevision(action.scenario.id);
       if (scenario.version !== action.scenario.version) {
-        throw new ApiError(412, "Scenario đã thay đổi. Kiểm tra lại trạng thái trước khi tiếp tục.");
+        throw new ApiError(412, "The scenario has changed. Check its current state before continuing.");
       }
       const path = `/scenarios/${scenario.id}`;
       return action.op === "delete"
@@ -36,61 +40,82 @@ export default function ScenariosPage() {
   });
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Scenarios</h1>
-        <div className="flex flex-wrap gap-2">
-          <label className="btn-ghost">
-            Import YAML / ZIP
-            <input
-              type="file" className="sr-only" accept=".yaml,.yml,.zip"
-              disabled={upload.isPending}
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                if (file) upload.mutate(file);
-                event.currentTarget.value = "";
-              }}
-            />
-          </label>
-          <Link to="/instructor/scenarios/new" className="btn-primary">
-            <Plus size={14} /> Tạo từ YAML
-          </Link>
-        </div>
-      </div>
+    <div className="mx-auto w-full max-w-6xl space-y-4">
+      <PageHeader
+        title="Scenarios"
+        description="Lab definitions students can start. Publish a scenario to make it available."
+        actions={
+          <>
+            <label className="btn-ghost has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
+              <Upload size={14} aria-hidden="true" />
+              Import YAML / JSON / ZIP
+              <input
+                type="file" className="sr-only" accept=".yaml,.yml,.json,.zip"
+                disabled={upload.isPending}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  if (file) upload.mutate(file);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </label>
+            <Link to="/instructor/scenarios/new" className="btn-primary">
+              <Plus size={14} aria-hidden="true" /> Create from YAML
+            </Link>
+          </>
+        }
+      />
       <ApiErrorBox error={q.error ?? write.error ?? upload.error} />
-      {q.isPending && <p>Đang tải scenario…</p>}
-      {q.data?.total === 0 && <p>Chưa có scenario.</p>}
-      {assigning && <AssignmentPanel key={assigning.id} scenario={assigning} close={() => setAssigning(null)} />}
-      <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left text-slate-400">
-            <tr><th className="py-2">Scenario</th><th>Version</th><th>Trạng thái</th><th>Thao tác</th></tr>
-          </thead>
-          <tbody>
-            {q.data?.items.map((s) => (
-              <tr key={s.id} className="border-t border-slate-800">
-                <td className="py-2">
-                  <Link className="text-cyan-400" to={`/instructor/scenarios/${s.id}`}>{s.title}</Link>
-                  <div className="font-mono text-xs text-slate-400">{s.slug}</div>
-                </td>
-                <td>{s.version}</td>
-                <td>{s.is_published ? "Đã công bố" : "Bản nháp"}</td>
-                <td className="space-x-2">
-                  <button className="btn-ghost" onClick={() => setAssigning(s)}>Giao bài</button>
-                  <button className="btn-ghost" disabled={write.isPending}
-                    onClick={() => write.mutate({ scenario: s, op: "publish" })}>
-                    {s.is_published ? "Ẩn bài" : "Công bố"}
-                  </button>
-                  <button className="btn-danger" disabled={write.isPending}
-                    onClick={() => {
-                      if (window.confirm(`Xóa “${s.title}”?`)) write.mutate({ scenario: s, op: "delete" });
-                    }}>Xóa</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {q.isPending && <SkeletonRows rows={3} />}
+      {assignmentScenario && <AssignmentPanel key={assignmentScenario.id} scenario={assignmentScenario} close={() => setAssigning(null)} />}
+      {q.data?.total === 0 ? (
+        <div className="card">
+          <EmptyState icon={BookOpen} title="No scenarios yet">
+            Import a YAML, JSON or ZIP file, or create a scenario from YAML.
+          </EmptyState>
+        </div>
+      ) : (
+        q.data && (
+          <div className="card card-flush overflow-x-auto">
+            <table className="data-table">
+              <caption className="sr-only">Scenarios</caption>
+              <thead>
+                <tr><th scope="col">Scenario</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col" className="num">Actions</th></tr>
+              </thead>
+              <tbody>
+                {q.data.items.map((s) => (
+                  <tr key={s.id}>
+                    <td>
+                      <Link className="link" to={`/instructor/scenarios/${s.id}`}>{s.title}</Link>
+                      <div className="font-mono text-xs text-muted">{s.slug}</div>
+                    </td>
+                    <td className="text-muted">{s.version}</td>
+                    <td>
+                      {s.is_published
+                        ? <StatusBadge status="published">Published</StatusBadge>
+                        : <StatusBadge status="draft">Draft</StatusBadge>}
+                    </td>
+                    <td className="space-x-2 whitespace-nowrap text-right">
+                      <button className="btn-ghost btn-sm" disabled={!s.is_published}
+                        onClick={() => setAssigning(s.id)}>
+                        {s.is_published ? "Assign" : "Publish to assign"}
+                      </button>
+                      <button className="btn-ghost btn-sm" disabled={write.isPending}
+                        onClick={() => write.mutate({ scenario: s, op: "publish" })}>
+                        {s.is_published ? "Unpublish" : "Publish"}
+                      </button>
+                      <button className="btn-danger-quiet btn-sm" disabled={write.isPending}
+                        onClick={() => {
+                          if (window.confirm(`Delete “${s.title}”?`)) write.mutate({ scenario: s, op: "delete" });
+                        }}>Delete</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      )}
     </div>
   );
 }
@@ -103,11 +128,14 @@ function AssignmentPanel({ scenario, close }: { scenario: ScenarioSummary; close
   const students = useAssignmentStudents(q);
   const roster = useAssignments(scenario.id);
   const existing = new Map(roster.data?.map((row) => [row.student_id, row.id]));
-  const refresh = () => qc.invalidateQueries({ queryKey: ["assignments"] });
+  const refresh = () => Promise.all([
+    qc.invalidateQueries({ queryKey: ["assignments"] }),
+    qc.invalidateQueries({ queryKey: qk.scenarios }),
+  ]);
   const write = useMutation({
     mutationFn: (assignmentId?: string) => assignmentId
       ? api(`/assignments/${assignmentId}`, { method: "DELETE" })
-      : api("/assignments", { method: "POST", body: {
+      : api<Assignment[]>("/assignments", { method: "POST", body: {
           scenario_id: scenario.id,
           student_ids: selected,
           due_at: deadline ? new Date(deadline).toISOString() : null,
@@ -119,41 +147,49 @@ function AssignmentPanel({ scenario, close }: { scenario: ScenarioSummary; close
   });
 
   return (
-    <section className="card space-y-3" aria-label="Giao bài">
-      <div className="flex justify-between gap-2">
-        <h2 className="font-semibold">Giao bài: {scenario.title}</h2>
-        <button className="btn-ghost" onClick={close}>Đóng</button>
+    <section className="card space-y-4" aria-label="Assign lab">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="panel-title">Assign: {scenario.title}</h2>
+        <button className="btn-ghost btn-sm" onClick={close}>
+          <X size={14} aria-hidden="true" /> Close
+        </button>
       </div>
       <ApiErrorBox error={students.error ?? roster.error ?? write.error} />
-      <div className="flex flex-wrap gap-3">
-        <label>Tìm sinh viên <input className="input" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        <label>Hạn nộp <input className="input" type="datetime-local" value={deadline}
-          onChange={(e) => setDeadline(e.target.value)} /></label>
+      {write.isSuccess && Array.isArray(write.data) && (
+        <p className="text-sm text-ok" role="status">Lab assigned to {write.data.length} student(s).</p>
+      )}
+      <div className="flex flex-wrap gap-4">
+        <label className="field w-full sm:w-64"><span className="field-label">Search students</span>
+          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <label className="field w-full sm:w-64"><span className="field-label">Deadline</span>
+          <input className="input" type="datetime-local" value={deadline}
+            onChange={(e) => setDeadline(e.target.value)} /></label>
       </div>
-      <div className="grid max-h-48 gap-2 overflow-auto md:grid-cols-2">
+      <div className="grid max-h-56 gap-1 overflow-auto rounded-control border border-line bg-canvas p-2 md:grid-cols-2">
+        {students.data?.items.length === 0 && <p className="p-2 text-muted">No students found.</p>}
         {students.data?.items.map((student) => {
           const assigned = existing.get(student.id);
           const name = student.full_name ? `${student.full_name} (${student.username})` : student.username;
           return assigned ? (
-            <div key={student.id} className="flex items-center gap-2">
-              <span>{name}</span>
-              <button className="btn-ghost" disabled={write.isPending}
-                onClick={() => write.mutate(assigned)}>Hủy giao</button>
+            <div key={student.id} className="flex items-center justify-between gap-2 rounded px-2 py-1">
+              <span className="min-w-0 truncate">{name}</span>
+              <button className="btn-ghost btn-sm" disabled={write.isPending}
+                onClick={() => write.mutate(assigned)}>Unassign</button>
             </div>
           ) : (
-            <label key={student.id} className="flex items-center gap-2">
+            <label key={student.id} className="check cursor-pointer rounded px-2 py-1.5 hover:bg-raised">
               <input type="checkbox" checked={selected.includes(student.id)} onChange={(e) => {
                 const checked = e.target.checked;
                 setSelected((previous) => checked ? [...previous, student.id]
                   : previous.filter((id) => id !== student.id));
               }} />
-              {name}
+              <span className="min-w-0 truncate">{name}</span>
             </label>
           );
         })}
       </div>
       <button className="btn-primary" disabled={!selected.length || roster.isPending || write.isPending}
-        onClick={() => write.mutate(undefined)}>Giao cho {selected.length} sinh viên</button>
+        onClick={() => write.mutate(undefined)}>Assign to {selected.length} student(s)</button>
     </section>
   );
 }

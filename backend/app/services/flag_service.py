@@ -21,7 +21,11 @@ def generate_flag(sandbox_id: str, challenge_key: str, secret: str | None = None
     return f"{settings.flag_prefix}{{{mac[:32]}}}"
 
 
-def verify_flag(sandbox_id: str, challenge_key: str, submitted: str) -> bool:
+def verify_flag(
+    sandbox_id: str, challenge_key: str, submitted: str, *, static_digest: str | None = None
+) -> bool:
+    if static_digest is not None:
+        return hmac.compare_digest(static_digest, digest(submitted))
     expected = generate_flag(sandbox_id, challenge_key)
     return hmac.compare_digest(expected.encode(), submitted.strip().encode())
 

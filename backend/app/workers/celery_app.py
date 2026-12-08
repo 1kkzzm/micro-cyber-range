@@ -46,6 +46,7 @@ celery_app.conf.update(
         "run-checks": {
             "task": "app.workers.tasks.scoring.run_checks_all",
             "schedule": float(settings.check_interval_seconds),
+            "options": {"expires": settings.check_interval_seconds},
         },
         "run-campaigns": {
             "task": "app.workers.tasks.attacks.run_campaign_all",
@@ -57,6 +58,11 @@ celery_app.conf.update(
         },
         "recover-lab-jobs": {
             "task": "app.workers.tasks.provision.recover_lab_jobs",
+            "schedule": 10.0,
+            "options": {"queue": "scoring", "expires": 9.0},
+        },
+        "recover-traffic-requests": {
+            "task": "app.workers.tasks.attacks.recover_traffic_requests",
             "schedule": 10.0,
             "options": {"queue": "scoring", "expires": 9.0},
         },

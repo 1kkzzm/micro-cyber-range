@@ -2,52 +2,66 @@ import { Monitor, Play, RotateCcw, Square, TerminalSquare } from "lucide-react";
 import { useNodeAction } from "../../api/hooks";
 import { isGuacamoleConsole, type GraphNode } from "../../api/types";
 import ApiErrorBox from "../ApiErrorBox";
+import StatusBadge from "../ui/StatusBadge";
 import LabOperationStatus from "./LabOperationStatus";
-import { KIND_STYLE, STATUS_COLOR } from "./graphStyle";
+import { KIND_STYLE } from "./graphStyle";
 
 /** Interactive Node Control Panel (Step 5): Start / Stop / Restart / Shell. */
 export default function NodePanel({
   sandboxId,
+  revision,
   node,
   onOpenShell,
   onOpenDesktop,
 }: {
   sandboxId: string;
+  revision?: number;
   node: GraphNode;
   onOpenShell: (node: string) => void;
   onOpenDesktop: (node: string) => void;
 }) {
-  const action = useNodeAction(sandboxId);
+  const action = useNodeAction(sandboxId, revision);
   const status = node.status ?? "unknown";
   const canChange = node.accessible && !action.isPending && !action.tracking;
+  const interfaces = node.interfaces ?? [];
   return (
-    <div className="card space-y-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-lg font-semibold">{node.label}</div>
-          <div className="text-xs" style={{ color: KIND_STYLE[node.kind]?.color }}>
+    <section className="card space-y-4" aria-label={`Node ${node.label}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate text-lg font-semibold leading-tight">{node.label}</h2>
+          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+            <span
+              aria-hidden="true"
+              className="inline-block size-2.5 rounded-sm"
+              style={{ background: KIND_STYLE[node.kind]?.color }}
+            />
             {node.kind}
           </div>
         </div>
-        <span
-          className="rounded-full px-2 py-0.5 text-xs"
-          style={{ background: `${STATUS_COLOR[status]}33`, color: STATUS_COLOR[status] }}
-        >
-          {status}
-        </span>
+        <StatusBadge status={status} />
       </div>
 
-      <table className="w-full text-xs">
-        <tbody>
-          {(node.interfaces ?? []).map((i) => (
-            <tr key={String(i.name)} className="border-t border-slate-800">
-              <td className="py-1 font-mono">{String(i.name)}</td>
-              <td className="font-mono text-cyan-300">{String(i.ip ?? "—")}</td>
-              <td className="text-slate-500">{String(i.network)}</td>
+      {interfaces.length > 0 && (
+        <table className="data-table text-xs">
+          <caption className="sr-only">Network interfaces</caption>
+          <thead>
+            <tr>
+              <th scope="col">Interface</th>
+              <th scope="col">IP address</th>
+              <th scope="col">Network</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {interfaces.map((i) => (
+              <tr key={String(i.name)}>
+                <td className="font-mono">{String(i.name)}</td>
+                <td className="font-mono text-accent">{String(i.ip ?? "—")}</td>
+                <td className="text-muted">{String(i.network)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {isGuacamoleConsole(node.console) ? (
@@ -86,6 +100,6 @@ export default function NodePanel({
       </div>
       <ApiErrorBox error={action.error} />
       <LabOperationStatus operation={action.operation} tracking={action.tracking} error={action.trackingError} />
-    </div>
+    </section>
   );
 }

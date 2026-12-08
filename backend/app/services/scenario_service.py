@@ -16,7 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.models import Assignment, Challenge, Sandbox, Scenario, User, UserRole
 from app.schemas.scenario import ValidationResult
-from app.services import audit, scenario_bundle
+from app.services import audit, routing_policy, scenario_bundle
 from orchestrator.exceptions import TopologyValidationError
 from orchestrator.topology import parse_topology
 from orchestrator.topology.schema import Topology
@@ -107,6 +107,11 @@ def _set_metadata(scenario: Scenario, topo: Topology) -> None:
     scenario.difficulty = topo.metadata.difficulty
 
 
+def _require_publishable(topo: Topology) -> None:
+    if not routing_policy.supports_configured_runtime(topo):
+        raise HTTPException(422, "Topology hợp lệ nhưng cấu hình hiện tại chưa hỗ trợ chạy lab này")
+
+
 async def create_scenario(
     db: AsyncSession,
     *,
@@ -118,6 +123,8 @@ async def create_scenario(
     commit: bool = True,
 ) -> Scenario:
     topo = await run_in_threadpool(parse_for_storage, topology_yaml, base_dir)
+    if is_published:
+        _require_publishable(topo)
     scenario = Scenario(
         id=uuid.uuid4(),
         slug=topo.metadata.name,
@@ -184,6 +191,8 @@ async def update_scenario(
     is_published: bool | None,
 ) -> Scenario:
     original_version = scenario.version
+    topo = None
+    published = scenario.is_published if is_published is None else is_published
     if topology_yaml is not None and topology_yaml != scenario.topology_yaml:
         if await was_used(db, scenario.id):
             raise HTTPException(409, "Scenario có lịch sử sandbox; hãy tạo bản mới")
@@ -191,6 +200,8 @@ async def update_scenario(
         topo = await run_in_threadpool(parse_for_storage, topology_yaml, base_dir)
         if topo.metadata.name != scenario.slug:
             raise HTTPException(422, "Không thể thay slug của scenario")
+        if published:
+            _require_publishable(topo)
         old = {row.key: row for row in scenario.challenges}
         revised = []
         for incoming in challenges_from_topology(topo):
@@ -204,9 +215,11 @@ async def update_scenario(
         _set_metadata(scenario, topo)
         scenario.version += 1
     if is_published is not None and is_published != scenario.is_published:
-        if is_published:
+        if is_published and topo is None:
             base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
-            await run_in_threadpool(parse_for_storage, scenario.topology_yaml, base_dir)
+            _require_publishable(
+                await run_in_threadpool(parse_for_storage, scenario.topology_yaml, base_dir)
+            )
         scenario.is_published = is_published
         if scenario.version == original_version:
             scenario.version += 1

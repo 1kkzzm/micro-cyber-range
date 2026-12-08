@@ -15,9 +15,9 @@ import pytest
 
 from orchestrator import naming
 from orchestrator.engine import Orchestrator
-from orchestrator.exceptions import ProvisionError, TeardownError
+from orchestrator.exceptions import AppArmorUnavailable, ProvisionError, TeardownError
 from orchestrator.network.base import NetworkDriver
-from orchestrator.runtime.docker_runtime import ExecResult
+from orchestrator.runtime.docker_runtime import DockerRuntime, ExecResult
 from orchestrator.state import SandboxState
 from orchestrator.topology import load_topology, parse_topology
 
@@ -50,6 +50,9 @@ class FakeRuntime:
         self.exec_exit = exec_exit
         self._lock = threading.Lock()
         self._pid = 1000
+
+    def require_apparmor(self):
+        pass
 
     def create_and_start(self, sandbox_id, node, resources, extra_env):
         if node.name == self.fail_on:
@@ -154,6 +157,22 @@ nodes:
 # --------------------------------------------------------------------------- #
 # Provision
 # --------------------------------------------------------------------------- #
+def test_provision_rejects_rootless_daemon_when_apparmor_is_configured():
+    from unittest.mock import Mock
+
+    docker = Mock()
+    docker.info.return_value = {
+        "SecurityOptions": ["name=seccomp,profile=builtin", "name=rootless"]
+    }
+    runtime = DockerRuntime(client=docker, apparmor_profile="cyberrange-node")
+    network = FakeNet()
+    orch = Orchestrator(runtime=runtime, network=network)
+    with pytest.raises(AppArmorUnavailable, match="cyberrange-node"):
+        orch.provision(SID, load_topology(THREE_NODE), base_dir=THREE_NODE.parent)
+    assert not network.bridges
+    docker.containers.run.assert_not_called()
+
+
 def test_provision_three_node_wires_everything():
     orch, rt, net = make()
     events = []

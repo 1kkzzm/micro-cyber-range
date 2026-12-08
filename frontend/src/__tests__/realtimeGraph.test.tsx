@@ -37,7 +37,7 @@ vi.mock("../api/hooks", () => ({
   useTopology: () => currentTopoState,
   useAlerts: () => ({ refetch: vi.fn() }),
   useChallenges: () => ({ data: [], isError: false, error: null, refetch: vi.fn() }),
-  useSubmitFlag: () => ({ mutate: vi.fn(), data: undefined, error: null }),
+  useSubmitChallenge: () => ({ mutate: vi.fn(), data: undefined, error: null }),
   useNodeAction: () => ({ mutate: vi.fn(), error: null }),
 }));
 
@@ -505,7 +505,7 @@ describe("LabPage realtime graph & provision progress", () => {
     fireEvent.click(screen.getByRole("button", { name: /Shell/ }));
     await flushMicrotasks();
     const terminal = FakeWebSocket.instances[1];
-    expect(screen.getByRole("button", { name: "Đóng terminal r1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close terminal r1" })).toBeInTheDocument();
 
     act(() => {
       events.triggerClose(1011);
@@ -524,9 +524,9 @@ describe("LabPage realtime graph & provision progress", () => {
       dataUpdatedAt: Date.now(),
     };
     view.refresh(1);
-    expect(screen.getByText("Sandbox đã bị hủy")).toBeInTheDocument();
+    expect(screen.getByText("Sandbox was destroyed")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Shell/ })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Đóng terminal r1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close terminal r1" })).not.toBeInTheDocument();
     expect(latestStatusOverrides.r1).toBe("stopped");
     act(() => reconnected.triggerMessage('{"type":"node.status","node":"r1","status":"running"}'));
     currentTopoState = {
@@ -655,7 +655,7 @@ describe("LabPage realtime graph & provision progress", () => {
         }),
       );
     });
-    expect(screen.getByRole("status")).toHaveTextContent(/thất bại/i);
+    expect(screen.getByRole("status")).toHaveTextContent(/failed/i);
   });
 
   it("NodePanel cập nhật badge trạng thái tức thời theo event node.status từ WS", async () => {
