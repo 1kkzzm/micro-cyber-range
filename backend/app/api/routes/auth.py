@@ -64,19 +64,23 @@ def _cookie_options(request: Request) -> dict:
 async def _authenticate(db: DbSession, request: Request, username: str, password: str) -> User:
     user = await db.scalar(select(User).where(User.username == username))
     ok = False
-    if user is not None and user.is_active:
+    # ponytail: one retry covers a concurrent rehash. Repeated changes require a fresh login.
+    for _ in range(2):
+        if user is None or not user.is_active:
+            break
         password_hash = user.password_hash
         await db.commit()  # Release the connection during password verification.
-        if await verify_password_async(password, password_hash):
-            upgraded = (
-                await hash_password_async(password) if password_hash.startswith("$2") else None
-            )
-            user = await db.get(
-                User, user.id, populate_existing=True, with_for_update=upgraded is not None
-            )
-            ok = user is not None and user.is_active and user.password_hash == password_hash
-            if ok and upgraded is not None:
+        if not await verify_password_async(password, password_hash):
+            break
+        upgraded = await hash_password_async(password) if password_hash.startswith("$2") else None
+        user = await db.get(
+            User, user.id, populate_existing=True, with_for_update=upgraded is not None
+        )
+        if user is not None and user.is_active and user.password_hash == password_hash:
+            if upgraded is not None:
                 user.password_hash = upgraded
+            ok = True
+            break
     detail = {"username": username[:50], "ip": _client_ip(request)}
     if not ok:
         audit.record(

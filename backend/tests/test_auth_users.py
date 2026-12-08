@@ -30,7 +30,11 @@ async def test_successful_legacy_login_upgrades_hash(client: AsyncClient, studen
         await db.commit()
 
     credentials = {"username": "student1", "password": "Passw0rd!"}
-    assert (await client.post("/api/v1/auth/login", json=credentials)).status_code == 200
+    results = await asyncio.gather(
+        client.post("/api/v1/auth/login", json=credentials),
+        client.post("/api/v1/auth/login", json=credentials),
+    )
+    assert [result.status_code for result in results] == [200, 200]
     async with AsyncSessionLocal() as db:
         student = await db.scalar(statement)
         assert student.password_hash.startswith("$argon2id$")
