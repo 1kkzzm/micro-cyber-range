@@ -418,3 +418,15 @@ chỉ phục vụ truy vấn tên miền nội bộ của lab.
 - Trên VPS bản `6fd4860`, instructor bật HTTP/ICMP qua Edge, student nhận cảnh báo SID `9000011`
   và dùng shell hoàn thành bài firewall **100 điểm**. Cửa sổ 4 giây sau khi bấm Stop ghi nhận 0 gói
   thử. Kiểm thử gián đoạn Redis thực hiện trên VM.
+
+### 5.12 Cài bản managed từ ZIP với PostgreSQL mới
+
+- Giải nén phần mã nguồn dùng cho cấu hình managed vào thư mục riêng trên VM Ubuntu 24.04. VM đã có
+  Docker và cache image. Lệnh `CR_SEED_DEMO=1 ./setup.sh --managed --gui` tạo `.env` mode `0600` và
+  cài stack với PostgreSQL trống trong **44 giây** ở bản `53e5066`.
+- Admin, instructor và student đăng nhập được. Student thấy **8 bài đã giao**, dựng lab ba node trong
+  **0,22 giây**, ping **3/3** gói qua router. Teardown xóa hết container của lab thử.
+- Khi dùng tên project Compose riêng, bản trước báo RAM nền tảng 0 MiB. Bản `53e5066` truyền tên project
+  thực tế cho worker. System báo **519 MiB** nền tảng, so với **522 MiB** qua `docker stats` cho bảy service.
+- Đã áp dụng cấu hình trên VPS. Worker lấy mẫu mới **522 MiB** với project `cyberrange` và endpoint
+  readiness trả `ready`. API giữ nguyên container trong lượt cập nhật worker.
