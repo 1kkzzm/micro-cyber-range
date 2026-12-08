@@ -107,6 +107,8 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
   `apparmor=cyberrange-node`, tiến trình node báo `runc (unconfined)`. Daemon lab dùng
   `userns-remap` cho `cyberrange-node (enforce)` trong lượt đối chứng. `setup.sh` kiểm
   khả năng AppArmor của daemon lab trước khi build hoặc khởi động Compose nếu profile đã được nạp.
+  Worker và CLI cũng kiểm daemon trước khi tạo lab hoặc khởi động node nếu đã cấu hình profile.
+  Khi kiểm tra thất bại, worker để lại runtime của lab cũ để operator có thể dọn tài nguyên.
   [Giới hạn của Docker rootless](https://docs.docker.com/engine/security/rootless/troubleshoot/#known-limitations)
 
 ## 5. Checklist nghiệm thu Step 9

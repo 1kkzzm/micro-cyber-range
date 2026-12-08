@@ -627,3 +627,18 @@ CR_VM_ENABLED=1 CR_SEED_DEMO=1 ./setup.sh --managed --gui
   lúc bấm Start lab. Đã hủy ba sandbox, dọn container, bridge và veth của chúng.
 - Chạy lại installer với `--no-build` giữ SHA-256 của `.env` và số tài khoản, bài, lượt giao bài.
   Readiness trả `ready`. VPS đã dùng image metrics của `009564a` và worker nhận mẫu mới sau cập nhật.
+
+### 5.25 Kiểm AppArmor ở đường tạo lab của worker và CLI
+
+Bản `95bcac9` kiểm khả năng AppArmor của daemon trước khi dựng lab hoặc khởi động node nếu đã
+cấu hình profile. Trên Ubuntu, orchestrator từ chối daemon rootless trước khi tạo bridge hoặc
+container. Với daemon lab dùng `userns-remap`, lab ba node dựng trong **0,51 giây**, ping
+**3/3** và node dùng `cyberrange-node (enforce)`.
+
+Trên VPS, Edge tạo lab ba node trong **0,44 giây** và ping **3/3** qua router. **Node Restart** giữ
+container và file đánh dấu. **Sandbox Reset** thay container rồi phục hồi định tuyến. Node ở cả
+hai lượt đều báo `cyberrange-node (enforce)`. Đã dọn container, bridge, veth và tài khoản thử.
+
+Kiểm thử backend mô phỏng daemon không hỗ trợ AppArmor khi có yêu cầu Reset và xác nhận worker
+giữ dữ liệu runtime để có thể dọn lab. Backend ngoài suite attack engine đạt **246 pass, 1 skip**,
+coverage **87,56%**. Orchestrator đạt **123 pass, 1 skip**, với 7 bài cần đặc quyền để kiểm riêng.
