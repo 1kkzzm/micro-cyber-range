@@ -2,7 +2,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   BookOpen,
+  FileSearch,
   Flag,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Map,
@@ -17,6 +19,7 @@ import { logout } from "../../api/client";
 import type { Role } from "../../api/types";
 import { useAuth } from "../../store/auth";
 import BrandMark from "../ui/BrandMark";
+import ChangePasswordModal from "../ui/ChangePasswordModal";
 
 type NavItem = { to: string; label: string; icon: typeof Server; roles?: Role[] };
 
@@ -52,6 +55,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     items: [
       { to: "/admin/users", label: "Users", icon: Users, roles: ["admin"] },
       { to: "/admin/system", label: "System", icon: Shield, roles: ["admin"] },
+      { to: "/admin/audit", label: "Audit log", icon: FileSearch, roles: ["admin"] },
     ],
   },
 ];
@@ -61,6 +65,7 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [signingOut, setSigningOut] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const sections = NAV.map((section) => ({
     ...section,
     items: section.items.filter((n) => !n.roles || (user && n.roles.includes(user.role))),
@@ -113,11 +118,18 @@ export default function AppLayout() {
             </div>
           ))}
         </nav>
-        <div className="order-2 ml-auto flex items-center gap-3 px-3 py-2 md:order-3 md:ml-0 md:flex-col md:items-stretch md:border-t md:border-line md:p-3">
+        <div className="order-2 ml-auto flex items-center gap-2 px-3 py-2 md:order-3 md:ml-0 md:flex-col md:items-stretch md:border-t md:border-line md:p-3">
           <div className="hidden min-w-0 md:block">
             <div className="truncate text-sm font-medium">{user?.username}</div>
             <div className="font-mono text-[11px] uppercase tracking-wider text-subtle">{user?.role}</div>
           </div>
+          <button
+            type="button"
+            className="btn-ghost btn-sm md:w-full"
+            onClick={() => setChangingPassword(true)}
+          >
+            <KeyRound size={14} aria-hidden="true" /> Password
+          </button>
           <button
             type="button"
             className="btn-ghost btn-sm md:w-full"
@@ -142,6 +154,7 @@ export default function AppLayout() {
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto p-4 outline-none md:p-6">
         <Outlet />
       </main>
+      <ChangePasswordModal open={changingPassword} onClose={() => setChangingPassword(false)} />
     </div>
   );
 }

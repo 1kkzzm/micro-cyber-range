@@ -7,6 +7,7 @@ import { loadScenarioRevision, qk, useAssignments, useAssignmentStudents, useSce
 import type { Assignment, ScenarioSummary } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 import TablePagination from "../../components/TablePagination";
+import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
 import StatusBadge from "../../components/ui/StatusBadge";
@@ -16,6 +17,7 @@ export default function ScenariosPage() {
   const q = useScenarios(false, offset);
   const qc = useQueryClient();
   const [assigning, setAssigning] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ScenarioSummary | null>(null);
   const assignmentScenario = q.data?.items.find((s) => s.id === assigning && s.is_published);
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: qk.scenarios }),
@@ -101,6 +103,9 @@ export default function ScenariosPage() {
                         : <StatusBadge status="draft">Draft</StatusBadge>}
                     </td>
                     <td className="space-x-2 whitespace-nowrap text-right">
+                      <Link className="btn-ghost btn-sm" to={`/instructor/scenarios/${s.id}/progress`}>
+                        Progress
+                      </Link>
                       <button className="btn-ghost btn-sm" disabled={!s.is_published}
                         onClick={() => setAssigning(s.id)}>
                         {s.is_published ? "Assign" : "Publish to assign"}
@@ -110,9 +115,7 @@ export default function ScenariosPage() {
                         {s.is_published ? "Unpublish" : "Publish"}
                       </button>
                       <button className="btn-danger-quiet btn-sm" disabled={write.isPending}
-                        onClick={() => {
-                          if (window.confirm(`Delete “${s.title}”?`)) write.mutate({ scenario: s, op: "delete" });
-                        }}>Delete</button>
+                        onClick={() => setDeleteTarget(s)}>Delete</button>
                     </td>
                   </tr>
                 ))}
@@ -128,6 +131,24 @@ export default function ScenariosPage() {
           </div>
         )
       )}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Delete scenario?"
+        description={
+          deleteTarget
+            ? `Delete “${deleteTarget.title}”? Scenarios with sandbox history cannot be deleted.`
+            : ""
+        }
+        confirmLabel="Delete"
+        tone="danger"
+        pending={write.isPending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          if (target) write.mutate({ scenario: target, op: "delete" });
+        }}
+      />
     </div>
   );
 }

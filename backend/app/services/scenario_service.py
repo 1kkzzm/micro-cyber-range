@@ -16,9 +16,14 @@ from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
 from app.db.base import utcnow
-from app.models import Assignment, Challenge, Sandbox, Scenario, User, UserRole
-from app.schemas.scenario import ValidationResult
-from app.services import audit, routing_policy, scenario_bundle
+from app.models import Assignment, Challenge, Sandbox, SandboxStatus, Scenario, User, UserRole
+from app.schemas.scenario import (
+    ScenarioProgressChallenge,
+    ScenarioProgressOut,
+    StudentScenarioProgress,
+    ValidationResult,
+)
+from app.services import audit, routing_policy, scenario_bundle, scoring_service
 from orchestrator.exceptions import TopologyValidationError
 from orchestrator.topology import parse_topology
 from orchestrator.topology.schema import Topology
@@ -306,3 +311,102 @@ async def update_scenario(
         scenario.version += 1
     await db.commit()
     return scenario
+
+
+async def scenario_progress(
+    db: AsyncSession, scenario_id: uuid.UUID, user: User
+) -> ScenarioProgressOut:
+    """Instructor matrix of assigned/participating student progress on one scenario."""
+    scenario = await load_scenario(db, scenario_id, user)
+    challenges = sorted(scenario.challenges, key=lambda c: (c.order, c.key))
+    key_by_id = {c.id: c.key for c in challenges}
+    order_by_key = {c.key: idx for idx, c in enumerate(challenges)}
+
+    assignments = (
+        await db.execute(
+            select(User, Assignment.due_at)
+            .join(Assignment, Assignment.student_id == User.id)
+            .where(Assignment.scenario_id == scenario_id, User.role == UserRole.STUDENT)
+        )
+    ).all()
+    students: dict[uuid.UUID, User] = {u.id: u for u, _ in assignments}
+    due_by_student: dict[uuid.UUID, datetime | None] = {u.id: due for u, due in assignments}
+
+    sandboxes = (
+        await db.execute(
+            select(Sandbox, User)
+            .join(User, User.id == Sandbox.owner_id)
+            .where(Sandbox.scenario_id == scenario_id, User.role == UserRole.STUDENT)
+            .order_by(Sandbox.created_at.desc(), Sandbox.id)
+        )
+    ).all()
+    latest_sandbox: dict[uuid.UUID, Sandbox] = {}
+    for sb, student in sandboxes:
+        students.setdefault(student.id, student)
+        existing = latest_sandbox.get(student.id)
+        if existing is None or (
+            existing.status == SandboxStatus.DESTROYED and sb.status != SandboxStatus.DESTROYED
+        ):
+            latest_sandbox[student.id] = sb
+
+    credits = scoring_service.credited_awards(scenario_id=scenario_id)
+    award_rows = (
+        await db.execute(
+            select(
+                credits.c.user_id,
+                credits.c.challenge_id,
+                credits.c.points,
+                credits.c.first_award_at,
+                User,
+            ).join(User, User.id == credits.c.user_id)
+        )
+    ).all()
+    solved_by_student: dict[uuid.UUID, set[str]] = {}
+    score_by_student: dict[uuid.UUID, int] = {}
+    last_award_by_student: dict[uuid.UUID, datetime] = {}
+    for user_id, challenge_id, points, first_award_at, student in award_rows:
+        if student.role != UserRole.STUDENT and user_id not in students:
+            continue
+        students.setdefault(student.id, student)
+        score_by_student[user_id] = score_by_student.get(user_id, 0) + int(points or 0)
+        key = key_by_id.get(challenge_id)
+        if key:
+            solved_by_student.setdefault(user_id, set()).add(key)
+        if first_award_at is not None:
+            prev = last_award_by_student.get(user_id)
+            if prev is None or first_award_at > prev:
+                last_award_by_student[user_id] = first_award_at
+
+    rows: list[StudentScenarioProgress] = []
+    for student_id, student in students.items():
+        solved_keys = sorted(
+            solved_by_student.get(student_id, ()),
+            key=lambda k: order_by_key.get(k, len(order_by_key)),
+        )
+        sb = latest_sandbox.get(student_id)
+        rows.append(
+            StudentScenarioProgress(
+                student_id=student_id,
+                username=student.username,
+                full_name=student.full_name,
+                due_at=due_by_student.get(student_id),
+                sandbox_id=sb.id if sb else None,
+                sandbox_status=sb.status if sb else None,
+                score=score_by_student.get(student_id, 0),
+                solved_keys=solved_keys,
+                solved_count=len(solved_keys),
+                last_award_at=last_award_by_student.get(student_id),
+            )
+        )
+    rows.sort(key=lambda r: (-r.score, r.username.lower()))
+
+    return ScenarioProgressOut(
+        scenario_id=scenario.id,
+        title=scenario.title,
+        total_points=sum(c.points for c in challenges),
+        challenges=[
+            ScenarioProgressChallenge(key=c.key, title=c.title, points=c.points, type=c.type)
+            for c in challenges
+        ],
+        students=rows,
+    )

@@ -44,7 +44,9 @@ async def verify_password_async(password: str, password_hash: str) -> bool:
     )
 
 
-def create_token(subject: str, role: str, token_type: TokenType = "access") -> str:
+def create_token(
+    subject: str, role: str, token_type: TokenType = "access", *, token_version: int = 0
+) -> str:
     now = datetime.now(UTC)
     ttl = (
         timedelta(minutes=settings.access_token_minutes)
@@ -58,6 +60,7 @@ def create_token(subject: str, role: str, token_type: TokenType = "access") -> s
         "iat": now,
         "exp": now + ttl,
         "jti": uuid.uuid4().hex,
+        "tv": token_version,
     }
     if token_type == "refresh":
         payload["refresh_version"] = REFRESH_VERSION

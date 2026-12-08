@@ -34,6 +34,7 @@ erDiagram
     string password_hash
     enum role "admin|instructor|student"
     bool is_active
+    int token_version
     timestamptz created_at
   }
   scenarios {
@@ -46,6 +47,9 @@ erDiagram
     string assets_dir
     int version
     bool is_published
+    string learning_topic
+    int learning_order
+    timestamptz first_published_at
     uuid author_id FK
     timestamptz created_at
     timestamptz updated_at
@@ -58,6 +62,11 @@ erDiagram
     text description
     int points
     enum type "flag|check"
+    string category
+    string difficulty
+    int rating
+    timestamptz first_published_at
+    bool release_tracked
     json spec "flag.inject / check / hints"
     int order
   }
@@ -172,6 +181,10 @@ erDiagram
     json detail
     timestamptz created_at
   }
+  used_refresh_tokens {
+    string jti_hash PK
+    timestamptz expires_at
+  }
 ```
 
 ## 2. Quyết định thiết kế
@@ -200,7 +213,10 @@ giới hạn phục hồi backup ở [ADR-0008](adr/0008-durable-refresh-revocat
 `users.username`, `scenarios.slug`, `challenges.scenario_id`, `assignments.(scenario_id|student_id)`,
 `sandboxes.(scenario_id|owner_id|status)`, `sandbox_nodes.sandbox_id`, `submissions.(sandbox_id|challenge_id)`,
 `check_results.sandbox_id`, `awards.(sandbox_id|user_id)`, `attack_runs.sandbox_id`,
-`ids_alerts.(sandbox_id|ts)`, `audit_logs.user_id`, `used_refresh_tokens.expires_at`.
+`ids_alerts.(sandbox_id|ts)`, `audit_logs.(user_id|created_at)`, `used_refresh_tokens.expires_at`.
+
+Migrations hiện có (`backend/alembic/versions/`):
+`0001_initial_schema` → `0002_used_refresh_tokens` → `0003_lab_operations` → `0004_lab_cleanup_monitor` → `0005_sandbox_lifecycle_revision` → `0006_learning_progress` → `0007_challenge_release` → `0008_user_token_version`.
 
 ## 4. Quy trình migration
 

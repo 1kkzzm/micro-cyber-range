@@ -1,15 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Calendar, Play, RefreshCw, Server, SquareArrowOutUpRight } from "lucide-react";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { qk, useAssignments, useCreateSandbox, useLearningProgress, useLearningUpdates, useSandboxAction, useSandboxes, useScenarios } from "../api/hooks";
 import type { Sandbox, SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import LabOperationStatus from "../components/topology/LabOperationStatus";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import EmptyState, { SkeletonRows } from "../components/ui/EmptyState";
 import PageHeader from "../components/ui/PageHeader";
 import StatusBadge from "../components/ui/StatusBadge";
+import TtlBadge from "../components/ui/TtlBadge";
 import ProvisionBanner from "../components/topology/ProvisionBanner";
+import { difficultyBadge } from "../lib/badges";
 import { useSandboxSync } from "../lib/sandboxSync";
 import { useSandboxEvents } from "../lib/ws";
 import { useAuth } from "../store/auth";
@@ -23,12 +26,14 @@ export default function DashboardPage() {
   const qc = useQueryClient();
   const filters = user ? `owner_id=${user.id}` : "";
   const scenarios = useScenarios(isStudent);
+  const scenarioTitles = new Map(scenarios.data?.items.map((sc) => [sc.id, sc.title]));
   const sandboxes = useSandboxes(filters);
   // Destroyed sandboxes are history only: hide them from the student dashboard.
   const liveSandboxes = sandboxes.data?.items.filter((s) => s.status !== "destroyed");
   const assignments = useAssignments(undefined, isStudent);
   const navigate = useNavigate();
   const create = useCreateSandbox();
+  const [launchingId, setLaunchingId] = useState<string | null>(null);
   const { refetch } = sandboxes;
   const refreshSandboxes = useCallback(async () => {
     await qc.cancelQueries({ queryKey: [...qk.sandboxes, filters], exact: true });
@@ -57,13 +62,19 @@ export default function DashboardPage() {
           {progress.data && (
             <dl className="grid gap-3 sm:grid-cols-3">
               {[
-                { label: "Challenges solved", value: progress.data.solved },
-                { label: "Total points", value: progress.data.points },
-                { label: "Current streak", value: `${progress.data.streak_days} ${progress.data.streak_days === 1 ? "day" : "days"}` },
-              ].map(({ label, value }) => (
+                { label: "Challenges solved", value: progress.data.solved, accent: false },
+                { label: "Total points", value: progress.data.points, accent: true },
+                {
+                  label: "Current streak",
+                  value: `${progress.data.streak_days} ${progress.data.streak_days === 1 ? "day" : "days"}`,
+                  accent: false,
+                },
+              ].map(({ label, value, accent }) => (
                 <div key={label} className="card">
-                  <dt className="text-sm text-muted">{label}</dt>
-                  <dd className="mt-1 text-2xl font-semibold tabular">{value}</dd>
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-subtle">{label}</dt>
+                  <dd className={`mt-1 font-mono text-2xl font-bold tabular ${accent ? "text-accent" : "text-fg"}`}>
+                    {value}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -86,7 +97,14 @@ export default function DashboardPage() {
         )}
         {!!liveSandboxes?.length && (
           <div className="card card-flush divide-y divide-line">
-            {liveSandboxes.map((sandbox) => <SandboxRow key={sandbox.id} sandbox={sandbox} onReady={refreshSandboxes} />)}
+            {liveSandboxes.map((sandbox) => (
+              <SandboxRow
+                key={sandbox.id}
+                sandbox={sandbox}
+                scenarioTitle={sandbox.scenario_id ? scenarioTitles.get(sandbox.scenario_id) : undefined}
+                onReady={refreshSandboxes}
+              />
+            ))}
           </div>
         )}
       </section>
@@ -107,31 +125,31 @@ export default function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {scenarios.data?.items.map((sc) => {
             const completion = labProgress.get(sc.id);
+            const pct = completion && completion.total > 0
+              ? Math.round((completion.solved / completion.total) * 100)
+              : 0;
             const due = assignments.data?.find((assignment) => assignment.scenario_id === sc.id)?.due_at;
             const active = sandboxes.data?.items.find((sandbox) =>
               sandbox.scenario_id === sc.id && !["error", "destroyed"].includes(sandbox.status));
             const overdue = !!due && new Date(due) < new Date();
-            const diffKey = sc.difficulty.toLowerCase();
-            const diffBadge =
-              diffKey === "easy" || diffKey === "beginner"
-                ? "badge-ok"
-                : diffKey === "medium" || diffKey === "intermediate"
-                  ? "badge-warn"
-                  : diffKey === "hard" || diffKey === "advanced"
-                    ? "badge-bad"
-                    : "badge-info";
+            const isLaunching = create.isPending && launchingId === sc.id;
             return (
             <article key={sc.id} className="card flex flex-col gap-3 transition-colors hover:border-line-strong">
-              <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="min-w-0 flex-1 space-y-2">
                 <h3 className="font-semibold leading-snug">{sc.title}</h3>
-                <div className="flex items-center gap-2 text-xs text-muted">
-                  <span className={`badge ${diffBadge} capitalize`}>{sc.difficulty}</span>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <span className={`badge ${difficultyBadge(sc.difficulty)} capitalize`}>{sc.difficulty}</span>
                   {active && <StatusBadge status={active.status} />}
                 </div>
                 {completion && completion.total > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-                    <span>{completion.solved}/{completion.total} solved</span>
-                    {completion.solved === completion.total && <span className="badge badge-ok">Completed</span>}
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                      <span className="font-mono tabular">{completion.solved}/{completion.total} solved</span>
+                      {completion.solved === completion.total && <span className="badge badge-ok">Completed</span>}
+                    </div>
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-raised" aria-hidden="true">
+                      <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+                    </div>
                   </div>
                 )}
                 {due && <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -147,10 +165,14 @@ export default function DashboardPage() {
                   </Link>
                 ) : (
                   <button className="btn-primary" disabled={create.isPending}
-                    onClick={() => create.mutate(sc.id, {
-                      onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}`); },
-                    })}>
-                    <Play size={14} aria-hidden="true" /> Start lab
+                    onClick={() => {
+                      setLaunchingId(sc.id);
+                      create.mutate(sc.id, {
+                        onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}`); },
+                        onSettled: () => setLaunchingId(null),
+                      });
+                    }}>
+                    <Play size={14} aria-hidden="true" /> {isLaunching ? "Starting…" : "Start lab"}
                   </button>
                 )}
               </div>
@@ -163,9 +185,18 @@ export default function DashboardPage() {
   );
 }
 
-function SandboxRow({ sandbox, onReady }: { sandbox: Sandbox; onReady: () => Promise<void> }) {
+function SandboxRow({
+  sandbox,
+  scenarioTitle,
+  onReady,
+}: {
+  sandbox: Sandbox;
+  scenarioTitle?: string;
+  onReady: () => Promise<void>;
+}) {
   const action = useSandboxAction(sandbox.id);
   const { state, handleEvent, reconcileStatus } = useSandboxSync(sandbox.id);
+  const [confirmClose, setConfirmClose] = useState(false);
   useEffect(() => reconcileStatus(sandbox), [reconcileStatus, sandbox]);
   const onEvent = useCallback((event: SandboxEvent) => {
     if (event.type === "sandbox.status" || event.type === "sandbox.destroyed") {
@@ -180,17 +211,19 @@ function SandboxRow({ sandbox, onReady }: { sandbox: Sandbox; onReady: () => Pro
   const canClose = ["pending", "running", "stopped", "error"].includes(status);
   return (
     <div className="space-y-2 px-4 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <Link className="link font-mono text-sm" to={`/labs/${sandbox.id}`}>
-          {sandbox.id.slice(0, 8)}
-        </Link>
-        <div className="ml-auto flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Link className="link font-mono text-sm" to={`/labs/${sandbox.id}`}>
+            {sandbox.id.slice(0, 8)}
+          </Link>
+          {scenarioTitle && <span className="truncate text-sm font-medium text-fg">{scenarioTitle}</span>}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2.5">
+          {sandbox.expires_at && <TtlBadge expiresAt={sandbox.expires_at} />}
           <StatusBadge status={status} />
           {canClose && (
             <button className="btn-danger-quiet btn-sm" disabled={action.isPending || action.tracking}
-              onClick={() => {
-                if (window.confirm("Close the sandbox and discard its current state?")) action.mutate("destroy");
-              }}>Close lab</button>
+              onClick={() => setConfirmClose(true)}>Close lab</button>
           )}
         </div>
       </div>
@@ -198,6 +231,19 @@ function SandboxRow({ sandbox, onReady }: { sandbox: Sandbox; onReady: () => Pro
       {state.provision.phase === "running" && <ProvisionBanner provision={state.provision} destroyed={false} />}
       <ApiErrorBox error={action.error} />
       <LabOperationStatus operation={action.operation} tracking={action.tracking} error={action.trackingError} />
+      <ConfirmDialog
+        open={confirmClose}
+        title="Close lab?"
+        description="Close the sandbox and discard its current state?"
+        confirmLabel="Close lab"
+        tone="danger"
+        pending={action.isPending}
+        onCancel={() => setConfirmClose(false)}
+        onConfirm={() => {
+          setConfirmClose(false);
+          action.mutate("destroy");
+        }}
+      />
     </div>
   );
 }

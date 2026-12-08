@@ -7,10 +7,13 @@ import { useCallback, useEffect, useRef } from "react";
 import { api, apiResponse } from "./client";
 import { useEventStream } from "../lib/ws";
 import type {
+  AccessToken,
   Assignment,
   AssignmentStudent,
+  AuditLog,
   ChallengeStatus,
   ChallengeCatalog,
+  ChangePasswordRequest,
   IdsAlert,
   JobAccepted,
   Leaderboard,
@@ -22,6 +25,7 @@ import type {
   SandboxOperation,
   SandboxOperationAccepted,
   Scenario,
+  ScenarioProgress,
   ScenarioSummary,
   SubmitResult,
   TopologyGraph,
@@ -286,4 +290,45 @@ export const useRunAttack = (id: string) =>
 export const useRunCampaign = (id: string) =>
   useMutation({
     mutationFn: () => api<JobAccepted>(`/sandboxes/${id}/campaign/run`, { method: "POST" }),
+  });
+
+export function useRunChecks(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<JobAccepted>(`/sandboxes/${id}/checks/run`, { method: "POST" }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.challenges(id) });
+    },
+  });
+}
+
+export const useChangePassword = () =>
+  useMutation({
+    mutationFn: (body: ChangePasswordRequest) =>
+      api<AccessToken>("/auth/change-password", { method: "POST", body }),
+  });
+
+export const useAuditLogPage = (params: {
+  actionPrefix?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}) => {
+  const qs = new URLSearchParams();
+  if (params.actionPrefix) qs.set("action_prefix", params.actionPrefix);
+  if (params.q?.trim()) qs.set("q", params.q.trim());
+  qs.set("limit", String(params.limit ?? 50));
+  if (params.offset) qs.set("offset", String(params.offset));
+  const query = qs.toString();
+  return useQuery({
+    queryKey: ["admin", "audit", query],
+    queryFn: ({ signal }) => api<Page<AuditLog>>(`/admin/audit/page?${query}`, { signal }),
+  });
+};
+
+export const useScenarioProgress = (scenarioId?: string) =>
+  useQuery({
+    queryKey: [...qk.scenarios, scenarioId, "progress"],
+    queryFn: ({ signal }) => api<ScenarioProgress>(`/scenarios/${scenarioId}/progress`, { signal }),
+    enabled: Boolean(scenarioId),
   });

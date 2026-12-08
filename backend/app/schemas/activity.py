@@ -75,6 +75,7 @@ class CleanupRequest(BaseModel):
 class AuditLogOut(ORMModel):
     id: uuid.UUID
     user_id: uuid.UUID | None
+    username: str | None = None
     action: str
     target_type: str
     target_id: str

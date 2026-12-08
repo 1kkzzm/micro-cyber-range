@@ -10,6 +10,7 @@ import { qk, usePreviewYaml, useScenario, useValidateYaml } from "../../api/hook
 import type { Scenario } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
 import TopologyGraph from "../../components/topology/TopologyGraph";
+import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import EmptyState from "../../components/ui/EmptyState";
 import Loading from "../../components/ui/Loading";
 import PageHeader from "../../components/ui/PageHeader";
@@ -52,6 +53,13 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
   const [topic, setTopic] = useState(revision?.scenario.learning_topic ?? "");
   const [order, setOrder] = useState(revision?.scenario.learning_order ?? 0);
   const [adding, setAdding] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
+  const dirty = Boolean(
+    base &&
+      (text !== base.scenario.topology_yaml ||
+        topic !== (base.scenario.learning_topic ?? "") ||
+        order !== (base.scenario.learning_order ?? 0)),
+  );
   const navigate = useNavigate();
   const queries = useQueryClient();
   const validate = useValidateYaml();
@@ -90,6 +98,7 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
         description={base ? base.scenario.title : "Describe the lab topology in YAML. Validate and preview before saving."}
         actions={
           <>
+            {dirty && <span className="badge badge-warn">Unsaved changes</span>}
             <button className="btn-ghost" disabled={validate.isPending} onClick={() => validate.mutate(text)}>
               <CheckCircle2 size={14} aria-hidden="true" /> {validate.isPending ? "Validating…" : "Validate"}
             </button>
@@ -100,15 +109,7 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
               Add challenge
             </button>
             {base && revision && base.etag !== revision.etag && (
-              <button className="btn-ghost" disabled={save.isPending || adding} onClick={() => {
-                if (window.confirm("Load the latest version and discard the current draft?")) {
-                  setBase(revision);
-                  setText(revision.scenario.topology_yaml);
-                  setTopic(revision.scenario.learning_topic ?? "");
-                  setOrder(revision.scenario.learning_order ?? 0);
-                  save.reset();
-                }
-              }}>Load latest</button>
+              <button className="btn-ghost" disabled={save.isPending || adding} onClick={() => setConfirmReload(true)}>Load latest</button>
             )}
             {base && <button className="btn-ghost" disabled={save.isPending || adding} onClick={() => save.mutate(true)}>Save as new draft</button>}
             <button className="btn-primary" disabled={save.isPending || adding} onClick={() => save.mutate(false)}>
@@ -166,6 +167,24 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmReload}
+        title="Load latest scenario revision?"
+        description="Load the latest saved version and discard your current unsaved draft?"
+        confirmLabel="Load latest"
+        tone="danger"
+        onCancel={() => setConfirmReload(false)}
+        onConfirm={() => {
+          setConfirmReload(false);
+          if (revision) {
+            setBase(revision);
+            setText(revision.scenario.topology_yaml);
+            setTopic(revision.scenario.learning_topic ?? "");
+            setOrder(revision.scenario.learning_order ?? 0);
+            save.reset();
+          }
+        }}
+      />
     </div>
   );
 }

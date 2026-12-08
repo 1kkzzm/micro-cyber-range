@@ -34,7 +34,7 @@ from app.core.security import (
     verify_password_async,
 )
 from app.models import User
-from app.schemas.auth import AccessToken, LoginRequest, WsTicket
+from app.schemas.auth import AccessToken, ChangePasswordRequest, LoginRequest, WsTicket
 from app.schemas.user import UserOut
 from app.services import audit, event_bus, refresh_tokens
 from app.services import ws_ticket as tickets
@@ -193,12 +193,14 @@ def _start_session(user: User, request: Request, response: Response) -> AccessTo
     """Cấp access token (body) và refresh token mới (cookie HttpOnly)."""
     response.set_cookie(
         REFRESH_COOKIE,
-        create_token(str(user.id), user.role.value, "refresh"),
+        create_token(str(user.id), user.role.value, "refresh", token_version=user.token_version),
         max_age=settings.refresh_token_days * 24 * 3600,
         **_cookie_options(request),
     )
     return AccessToken(
-        access_token=create_token(str(user.id), user.role.value, "access"),
+        access_token=create_token(
+            str(user.id), user.role.value, "access", token_version=user.token_version
+        ),
         expires_in=settings.access_token_minutes * 60,
     )
 
@@ -251,7 +253,8 @@ async def refresh(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token không hợp lệ")
     try:
         user = await db.get(User, user_id)
-        if user is None or not user.is_active:
+        tv = payload.get("tv", 0)
+        if user is None or not user.is_active or type(tv) is not int or user.token_version != tv:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Tài khoản không khả dụng")
         first_use = await refresh_tokens.mark_used(db, payload)
     except SQLAlchemyError as exc:
@@ -298,3 +301,54 @@ async def ws_ticket(user: CurrentUser) -> WsTicket:
             status.HTTP_503_SERVICE_UNAVAILABLE, "Không cấp được vé WebSocket, thử lại sau"
         ) from exc
     return WsTicket(ticket=ticket, expires_in=settings.ws_ticket_seconds)
+
+
+@router.post(
+    "/change-password",
+    response_model=AccessToken,
+    summary="Đổi mật khẩu tài khoản hiện tại và xoay phiên đăng nhập",
+)
+async def change_password(
+    body: ChangePasswordRequest,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    current_user: CurrentUser,
+) -> AccessToken:
+    ip = _client_ip(request)
+    await _enforce_login_rate_limit(ip, current_user.username)
+    current_hash = current_user.password_hash
+    expected_tv = current_user.token_version
+    user_id = current_user.id
+    username = current_user.username
+    await db.commit()  # Release connection while verifying/hashing Argon2id.
+
+    if not await verify_password_async(body.current_password, current_hash):
+        audit.record(
+            db,
+            action="auth.password_change_failed",
+            user_id=user_id,
+            detail={"username": username[:50], "ip": ip},
+        )
+        await db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Mật khẩu hiện tại không đúng")
+    if body.new_password == body.current_password:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mật khẩu mới phải khác mật khẩu hiện tại")
+
+    new_hash = await hash_password_async(body.new_password)
+    user = await db.get(User, user_id, populate_existing=True, with_for_update=True)
+    if user is None or not user.is_active or user.token_version != expected_tv:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Phiên đăng nhập đã hết hiệu lực")
+    user.password_hash = new_hash
+    user.token_version += 1
+    audit.record(
+        db,
+        action="auth.password_changed",
+        user_id=user.id,
+        target_type="user",
+        target_id=str(user.id),
+        detail={"username": user.username, "ip": ip},
+    )
+    await db.commit()
+    await _clear_account_rate_limit(ip, user.username)
+    return _start_session(user, request, response)

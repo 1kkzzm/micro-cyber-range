@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
 import { appendPoint, appMemMb, HISTORY, RAM_BUDGET_MB, type Point, type Stats } from "./systemStats";
@@ -108,6 +109,7 @@ export function StatsView({ data, history }: { data: Stats; history: Point[] }) 
 
 function CleanupPanel() {
   const [storage, setStorage] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const m = useMutation({
     mutationFn: () =>
       api<Job>("/admin/cleanup", { method: "POST", body: { prune_storage: storage } }),
@@ -129,12 +131,29 @@ function CleanupPanel() {
         </span>
       </label>
       <div className="flex items-center gap-3">
-        <button className="btn-danger" disabled={m.isPending} onClick={() => m.mutate()}>
-          {m.isPending ? "Sending..." : "Cleanup"}
+        <button className="btn-danger" disabled={m.isPending} onClick={() => setConfirmOpen(true)}>
+          {m.isPending ? "Sending…" : "Cleanup"}
         </button>
         {m.data && <span className="text-xs text-muted">Queued job {m.data.job_id}</span>}
       </div>
       <ApiErrorBox error={m.error} />
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Run orphaned resource cleanup?"
+        description={
+          storage
+            ? "Removes orphaned containers/networks and prunes dangling Docker images and build cache."
+            : "Removes orphaned containers, veths, bridges, and iptables rules not tracked in the database."
+        }
+        confirmLabel="Run cleanup"
+        tone="danger"
+        pending={m.isPending}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          m.mutate();
+        }}
+      />
     </section>
   );
 }

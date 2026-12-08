@@ -1,10 +1,15 @@
-import { Monitor, Play, RotateCcw, Square, TerminalSquare } from "lucide-react";
+import { Check, Copy, Monitor, Play, RotateCcw, Square, TerminalSquare } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useNodeAction } from "../../api/hooks";
 import { isGuacamoleConsole, type GraphNode } from "../../api/types";
 import ApiErrorBox from "../ApiErrorBox";
 import StatusBadge from "../ui/StatusBadge";
 import LabOperationStatus from "./LabOperationStatus";
 import { KIND_STYLE } from "./graphStyle";
+
+function stripCidr(ip: string): string {
+  return ip.split("/")[0]?.trim() || ip;
+}
 
 /** Interactive Node Control Panel (Step 5): Start / Stop / Restart / Shell. */
 export default function NodePanel({
@@ -21,6 +26,25 @@ export default function NodePanel({
   onOpenDesktop: (node: string) => void;
 }) {
   const action = useNodeAction(sandboxId, revision);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
+
+  const copyIp = async (ifaceName: string, rawIp: string) => {
+    if (!navigator.clipboard?.writeText) return;
+    const clean = stripCidr(rawIp);
+    try {
+      await navigator.clipboard.writeText(clean);
+      setCopiedKey(ifaceName);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1500);
+    } catch {
+      /* Clipboard API unavailable in non-secure / headless contexts */
+    }
+  };
+
   const status = node.status ?? "unknown";
   const canChange = node.accessible && !action.isPending && !action.tracking;
   const interfaces = node.interfaces ?? [];
@@ -52,13 +76,37 @@ export default function NodePanel({
             </tr>
           </thead>
           <tbody>
-            {interfaces.map((i) => (
-              <tr key={String(i.name)}>
-                <td className="font-mono">{String(i.name)}</td>
-                <td className="font-mono text-accent">{String(i.ip ?? "—")}</td>
-                <td className="text-muted">{String(i.network)}</td>
-              </tr>
-            ))}
+            {interfaces.map((i) => {
+              const name = String(i.name);
+              const rawIp = i.ip ? String(i.ip) : null;
+              const cleanIp = rawIp ? stripCidr(rawIp) : null;
+              return (
+                <tr key={name}>
+                  <td className="font-mono">{name}</td>
+                  <td className="font-mono text-accent">
+                    {rawIp && cleanIp ? (
+                      <button
+                        type="button"
+                        onClick={() => void copyIp(name, rawIp)}
+                        aria-label={copiedKey === name ? `Copied IP ${cleanIp}` : `Copy IP ${cleanIp}`}
+                        title={copiedKey === name ? `Copied ${cleanIp}` : `Copy ${cleanIp}`}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 font-mono text-accent transition-colors hover:bg-raised"
+                      >
+                        <span>{rawIp}</span>
+                        {copiedKey === name ? (
+                          <Check size={12} className="text-ok" aria-hidden="true" />
+                        ) : (
+                          <Copy size={12} className="text-subtle" aria-hidden="true" />
+                        )}
+                      </button>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="text-muted">{String(i.network)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

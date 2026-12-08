@@ -1,7 +1,7 @@
 import cytoscape, { type Core, type CoseLayoutOptions } from "cytoscape";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { TopologyGraph as Graph } from "../../api/types";
-import { LayoutGrid, Network } from "lucide-react";
+import { LayoutGrid, Maximize2, Network, ZoomIn, ZoomOut } from "lucide-react";
 import { KIND_STYLE, STATUS_COLOR, toElements } from "./graphStyle";
 
 interface Props {
@@ -195,6 +195,19 @@ export default function TopologyGraph({
     cy.current?.layout(autoLayout).run();
   };
 
+  const adjustZoom = (factor: number) => {
+    const instance = cy.current;
+    if (!instance) return;
+    instance.zoom({
+      level: instance.zoom() * factor,
+      renderedPosition: { x: instance.width() / 2, y: instance.height() / 2 },
+    });
+  };
+
+  const fitView = () => {
+    cy.current?.fit(undefined, 30);
+  };
+
   const kinds = [...new Set(graph.nodes.map((node) => node.kind))].filter(
     (kind) => KIND_STYLE[kind] && kind !== "network",
   );
@@ -205,9 +218,38 @@ export default function TopologyGraph({
         <h2 className="panel-title">
           <Network size={16} aria-hidden="true" /> Topology
         </h2>
-        <button type="button" className="btn-ghost btn-sm" onClick={resetLayout}>
-          <LayoutGrid size={14} aria-hidden="true" /> Auto layout
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            aria-label="Zoom out topology"
+            title="Zoom out"
+            onClick={() => adjustZoom(0.8)}
+          >
+            <ZoomOut size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            aria-label="Zoom in topology"
+            title="Zoom in"
+            onClick={() => adjustZoom(1.25)}
+          >
+            <ZoomIn size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            aria-label="Fit topology to view"
+            title="Fit view"
+            onClick={fitView}
+          >
+            <Maximize2 size={14} aria-hidden="true" />
+          </button>
+          <button type="button" className="btn-ghost btn-sm" onClick={resetLayout}>
+            <LayoutGrid size={14} aria-hidden="true" /> Auto layout
+          </button>
+        </div>
       </div>
       <div ref={container} data-testid="topology-graph" className="graph-canvas w-full" style={{ height }} />
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-4 py-2 text-xs text-muted">

@@ -29,10 +29,13 @@ async def get_current_user(db: DbSession, token: str = Depends(oauth2_scheme)) -
     try:
         payload = decode_token(token, "access")
         user_id = uuid.UUID(payload["sub"])
+        tv = payload.get("tv", 0)
+        if type(tv) is not int:
+            raise cred_exc
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise cred_exc from exc
     user = await db.get(User, user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.token_version != tv:
         raise cred_exc
     return user
 

@@ -148,6 +148,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Đổi mật khẩu tài khoản hiện tại và xoay phiên đăng nhập */
+        post: operations["change_password_api_v1_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -289,6 +306,23 @@ export interface paths {
         };
         /** Scenario Graph */
         get: operations["scenario_graph_api_v1_scenarios__scenario_id__graph_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scenarios/{scenario_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tiến độ làm bài của sinh viên trong scenario (Staff) */
+        get: operations["scenario_progress_api_v1_scenarios__scenario_id__progress_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -822,6 +856,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Audit log có phân trang và lọc theo sự kiện/tài khoản */
+        get: operations["audit_log_page_api_v1_admin_audit_page_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -951,6 +1002,8 @@ export interface components {
             id: string;
             /** User Id */
             user_id: string | null;
+            /** Username */
+            username?: string | null;
             /** Action */
             action: string;
             /** Target Type */
@@ -1056,6 +1109,13 @@ export interface components {
          * @enum {string}
          */
         ChallengeType: "flag" | "check";
+        /** ChangePasswordRequest */
+        ChangePasswordRequest: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
+        };
         /** CleanupRequest */
         CleanupRequest: {
             /**
@@ -1302,6 +1362,17 @@ export interface components {
         Page_AssignmentStudent_: {
             /** Items */
             items: components["schemas"]["AssignmentStudent"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[AuditLogOut] */
+        Page_AuditLogOut_: {
+            /** Items */
+            items: components["schemas"]["AuditLogOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -1595,6 +1666,32 @@ export interface components {
              */
             learning_order: number;
         };
+        /** ScenarioProgressChallenge */
+        ScenarioProgressChallenge: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Points */
+            points: number;
+            type: components["schemas"]["ChallengeType"];
+        };
+        /** ScenarioProgressOut */
+        ScenarioProgressOut: {
+            /**
+             * Scenario Id
+             * Format: uuid
+             */
+            scenario_id: string;
+            /** Title */
+            title: string;
+            /** Total Points */
+            total_points: number;
+            /** Challenges */
+            challenges: components["schemas"]["ScenarioProgressChallenge"][];
+            /** Students */
+            students: components["schemas"]["StudentScenarioProgress"][];
+        };
         /** ScenarioPublic */
         ScenarioPublic: {
             /**
@@ -1659,6 +1756,31 @@ export interface components {
             /** Is Published */
             is_published?: boolean | null;
         };
+        /** StudentScenarioProgress */
+        StudentScenarioProgress: {
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** Username */
+            username: string;
+            /** Full Name */
+            full_name: string;
+            /** Due At */
+            due_at?: string | null;
+            /** Sandbox Id */
+            sandbox_id?: string | null;
+            sandbox_status?: components["schemas"]["SandboxStatus"] | null;
+            /** Score */
+            score: number;
+            /** Solved Keys */
+            solved_keys: string[];
+            /** Solved Count */
+            solved_count: number;
+            /** Last Award At */
+            last_award_at?: string | null;
+        };
         /** SubmitResult */
         SubmitResult: {
             /** Correct */
@@ -1717,6 +1839,8 @@ export interface components {
         TopologyGraph: {
             /** Sandbox Id */
             sandbox_id?: string | null;
+            /** Scenario Title */
+            scenario_title?: string | null;
             sandbox_status?: components["schemas"]["SandboxStatus"] | null;
             /** Lifecycle Revision */
             lifecycle_revision?: number | null;
@@ -1724,6 +1848,8 @@ export interface components {
             runtime_generation?: string | null;
             /** Provision Seconds */
             provision_seconds?: number | null;
+            /** Expires At */
+            expires_at?: string | null;
             /** Layout Key */
             layout_key?: string | null;
             /** Vpn Config Status */
@@ -2072,6 +2198,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WsTicket"];
+                };
+            };
+        };
+    };
+    change_password_api_v1_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessToken"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2652,6 +2811,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopologyGraph"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scenario_progress_api_v1_scenarios__scenario_id__progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioProgressOut"];
                 };
             };
             /** @description Validation Error */
@@ -3719,6 +3909,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditLogOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    audit_log_page_api_v1_admin_audit_page_get: {
+        parameters: {
+            query?: {
+                action_prefix?: string | null;
+                target_type?: string | null;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AuditLogOut_"];
                 };
             };
             /** @description Validation Error */
