@@ -6,14 +6,16 @@ import { api, ApiError } from "../../api/client";
 import { loadScenarioRevision, qk, useAssignments, useAssignmentStudents, useScenarios } from "../../api/hooks";
 import type { Assignment, ScenarioSummary } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import LabCategories from "../../components/layout/LabCategories";
 import TablePagination from "../../components/TablePagination";
 import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
 import StatusBadge from "../../components/ui/StatusBadge";
+import { LAB_CATEGORIES, useLabCategoryFilter } from "../../lib/labCategories";
 
 export default function ScenariosPage() {
-  const [offset, setOffset] = useState(0);
-  const q = useScenarios(false, offset);
+  const { category, offset, setOffset } = useLabCategoryFilter();
+  const q = useScenarios(false, offset, category);
   const qc = useQueryClient();
   const [assigning, setAssigning] = useState<string | null>(null);
   const assignmentScenario = q.data?.items.find((s) => s.id === assigning && s.is_published);
@@ -70,12 +72,13 @@ export default function ScenariosPage() {
           </>
         }
       />
+      <LabCategories base="/instructor/scenarios" active={category ?? "all"} />
       <ApiErrorBox error={q.error ?? write.error ?? upload.error} />
       {q.isPending && <SkeletonRows rows={3} />}
       {assignmentScenario && <AssignmentPanel key={assignmentScenario.id} scenario={assignmentScenario} close={() => setAssigning(null)} />}
       {q.data?.total === 0 ? (
         <div className="card">
-          <EmptyState icon={BookOpen} title="No scenarios yet">
+          <EmptyState icon={BookOpen} title={category ? "No scenarios in this category" : "No scenarios yet"}>
             Import a YAML, JSON or ZIP file, or create a scenario from YAML.
           </EmptyState>
         </div>
@@ -85,7 +88,7 @@ export default function ScenariosPage() {
             <table className="data-table">
               <caption className="sr-only">Scenarios</caption>
               <thead>
-                <tr><th scope="col">Scenario</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col" className="num">Actions</th></tr>
+                <tr><th scope="col">Scenario</th><th scope="col">Category</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col" className="num">Actions</th></tr>
               </thead>
               <tbody>
                 {q.data.items.map((s) => (
@@ -94,6 +97,7 @@ export default function ScenariosPage() {
                       <Link className="link" to={`/instructor/scenarios/${s.id}`}>{s.title}</Link>
                       <div className="font-mono text-xs text-muted">{s.slug}</div>
                     </td>
+                    <td className="text-muted">{s.lab_category && s.lab_category !== "general" ? LAB_CATEGORIES[s.lab_category].label : "General"}</td>
                     <td className="text-muted">{s.version}</td>
                     <td>
                       {s.is_published

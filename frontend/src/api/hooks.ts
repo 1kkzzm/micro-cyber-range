@@ -99,13 +99,17 @@ export const useUsers = (q: string, offset: number) =>
     queryFn: () => api<Page<User>>(`/users?${new URLSearchParams({ q, offset: String(offset) })}`),
   });
 
-export const useScenarios = (live = false, offset = 0) =>
-  useQuery({
-    queryKey: offset ? [...qk.scenarios, offset] : qk.scenarios,
-    queryFn: () => api<Page<ScenarioSummary>>(offset ? `/scenarios?offset=${offset}` : "/scenarios"),
+export const useScenarios = (live = false, offset = 0, category?: ScenarioSummary["lab_category"]) => {
+  const params = new URLSearchParams();
+  if (offset) params.set("offset", String(offset));
+  if (category) params.set("category", category);
+  return useQuery({
+    queryKey: category ? [...qk.scenarios, category, offset] : offset ? [...qk.scenarios, offset] : qk.scenarios,
+    queryFn: ({ signal }) => api<Page<ScenarioSummary>>(`/scenarios${params.size ? `?${params}` : ""}`, { signal }),
     refetchInterval: live ? 5000 : false,
     refetchOnWindowFocus: live,
   });
+};
 
 export async function loadScenarioRevision(id: string) {
   const { data, headers } = await apiResponse<Scenario>(`/scenarios/${id}`);

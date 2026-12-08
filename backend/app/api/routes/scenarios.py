@@ -23,6 +23,7 @@ from app.models import UserRole
 from app.schemas.common import Page
 from app.schemas.sandbox import TopologyGraph
 from app.schemas.scenario import (
+    LabCategory,
     ScenarioCreate,
     ScenarioOut,
     ScenarioPublic,
@@ -95,8 +96,9 @@ async def list_scenarios(
     user: CurrentUser,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    category: LabCategory | None = None,
 ):
-    return await scenario_service.list_scenarios(db, user, limit, offset)
+    return await scenario_service.list_scenarios(db, user, limit, offset, category=category)
 
 
 @router.post("", response_model=ScenarioOut, status_code=201, responses={201: {"headers": CREATED}})

@@ -5,11 +5,14 @@ import { Link, useNavigate } from "react-router";
 import { qk, useAssignments, useCreateSandbox, useLearningProgress, useLearningUpdates, useSandboxAction, useSandboxes, useScenarios } from "../api/hooks";
 import type { Sandbox, SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
+import LabCategories from "../components/layout/LabCategories";
+import TablePagination from "../components/TablePagination";
 import LabOperationStatus from "../components/topology/LabOperationStatus";
 import EmptyState, { SkeletonRows } from "../components/ui/EmptyState";
 import PageHeader from "../components/ui/PageHeader";
 import StatusBadge from "../components/ui/StatusBadge";
 import ProvisionBanner from "../components/topology/ProvisionBanner";
+import { LAB_CATEGORIES, useLabCategoryFilter } from "../lib/labCategories";
 import { useSandboxSync } from "../lib/sandboxSync";
 import { useSandboxEvents } from "../lib/ws";
 import { useAuth } from "../store/auth";
@@ -17,12 +20,13 @@ import { useAuth } from "../store/auth";
 export default function DashboardPage() {
   const user = useAuth((s) => s.user);
   const isStudent = user?.role === "student";
+  const { category, offset, setOffset } = useLabCategoryFilter();
   const progress = useLearningProgress(isStudent);
   useLearningUpdates(isStudent);
   const labProgress = new Map(progress.data?.labs.map((lab) => [lab.scenario_id, lab]));
   const qc = useQueryClient();
   const filters = user ? `owner_id=${user.id}` : "";
-  const scenarios = useScenarios(isStudent);
+  const scenarios = useScenarios(isStudent, isStudent ? offset : 0, isStudent ? category : undefined);
   const sandboxes = useSandboxes(filters);
   // Destroyed sandboxes are history only: hide them from the student dashboard.
   const liveSandboxes = sandboxes.data?.items.filter((s) => s.status !== "destroyed");
@@ -50,6 +54,7 @@ export default function DashboardPage() {
         )}
       />
 
+      <LabCategories base={isStudent ? "/" : "/instructor/scenarios"} active={isStudent ? category ?? "all" : undefined} />
       {isStudent && (
         <section className="space-y-3" aria-label="Learning progress">
           <ApiErrorBox error={progress.error} />
@@ -102,20 +107,21 @@ export default function DashboardPage() {
 
       <section className="space-y-3" aria-labelledby="labs">
         <h2 id="labs" className="panel-title">
-          <BookOpen size={16} aria-hidden="true" /> {isStudent ? "Assigned labs" : "Labs"}
+          <BookOpen size={16} aria-hidden="true" /> {isStudent && category ? LAB_CATEGORIES[category].label : isStudent ? "Assigned labs" : "Labs"}
         </h2>
         <ApiErrorBox error={scenarios.error ?? assignments.error ?? create.error} />
         {scenarios.isPending && <SkeletonRows rows={2} className="h-32" />}
         {scenarios.data?.items.length === 0 && (
           <div className="card">
-            <EmptyState icon={BookOpen} title="No labs available">
-              Labs appear here when your instructor publishes them and assigns them to you.
+            <EmptyState icon={BookOpen} title={category ? "No assigned labs in this category" : "No labs available"}>
+              {isStudent ? "Labs appear here when your instructor publishes them and assigns them to you." : "Import a scenario to begin building a training."}
             </EmptyState>
           </div>
         )}
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {scenarios.data?.items.map((sc) => {
             const completion = labProgress.get(sc.id);
+            const workspaceMode = sc.lab_category && sc.lab_category !== "general" ? `?mode=${sc.lab_category}` : "";
             const due = assignments.data?.find((assignment) => assignment.scenario_id === sc.id)?.due_at;
             const active = sandboxes.data?.items.find((sandbox) =>
               sandbox.scenario_id === sc.id && !["error", "destroyed"].includes(sandbox.status));
@@ -151,13 +157,13 @@ export default function DashboardPage() {
               </div>
               <div className="mt-auto pt-1">
                 {active ? (
-                  <Link className="btn-primary" to={`/labs/${active.id}`}>
+                  <Link className="btn-primary" to={`/labs/${active.id}${workspaceMode}`}>
                     <SquareArrowOutUpRight size={14} aria-hidden="true" /> Open lab
                   </Link>
                 ) : (
                   <button className="btn-primary" disabled={create.isPending}
                     onClick={() => create.mutate(sc.id, {
-                      onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}`); },
+                      onSuccess: (sandbox) => { void navigate(`/labs/${sandbox.id}${workspaceMode}`); },
                     })}>
                     <Play size={14} aria-hidden="true" /> Start lab
                   </button>
@@ -167,6 +173,9 @@ export default function DashboardPage() {
             );
           })}
         </div>
+        {isStudent && (
+          <TablePagination data={scenarios.data} offset={offset} onChange={setOffset} pending={scenarios.isPending} label="Assigned lab pages" />
+        )}
       </section>
     </div>
   );

@@ -14,13 +14,32 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    case,
+    func,
     true,
 )
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, Timestamped, UUIDPk, utcnow
 
 from .enums import ChallengeType
+
+_LAB_CATEGORIES = {
+    "ctf": ("ctf", "ctf practice", "crypto", "cryptography"),
+    "network": ("network", "networking", "network labs", "routing", "ospf", "vm"),
+    "defense": ("defense", "defence", "defense exercises", "soc", "incident-response", "traffic"),
+}
+_BUILTIN_LAB_CATEGORIES = {
+    "ctf": ("ctf-fundamentals", "ctf-modular-checksum"),
+    "network": ("ospf-routing-monitor", "ospf-routing", "vm-route-recovery"),
+    "defense": (
+        "soc-incident-triage",
+        "web-access-policy",
+        "web-security-review",
+        "traffic-monitoring",
+    ),
+}
 
 
 class Scenario(UUIDPk, Timestamped, Base):
@@ -52,6 +71,30 @@ class Scenario(UUIDPk, Timestamped, Base):
     challenges: Mapped[list[Challenge]] = relationship(
         back_populates="scenario", cascade="all, delete-orphan", order_by="Challenge.order"
     )
+
+    @hybrid_property
+    def lab_category(self) -> str:
+        topic = (self.learning_topic or "").strip().lower()
+        for category, topics in _LAB_CATEGORIES.items():
+            if topic in topics:
+                return category
+        for category, slugs in _BUILTIN_LAB_CATEGORIES.items():
+            if self.slug in slugs:
+                return category
+        return "general"
+
+    @lab_category.inplace.expression
+    @classmethod
+    def _lab_category_expression(cls):
+        topic = func.lower(func.trim(cls.learning_topic))
+        return case(
+            *((topic.in_(topics), category) for category, topics in _LAB_CATEGORIES.items()),
+            *(
+                (cls.slug.in_(slugs), category)
+                for category, slugs in _BUILTIN_LAB_CATEGORIES.items()
+            ),
+            else_="general",
+        )
 
 
 class Challenge(UUIDPk, Base):

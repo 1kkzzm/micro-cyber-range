@@ -42,6 +42,7 @@
   .academy-track[data-mode="ctf"], .academy-step[data-mode="ctf"] { --track-color: #ad9efa; }
   .academy-track[data-mode="defense"], .academy-step[data-mode="defense"] { --track-color: #ffc782; }
   .academy-track > svg, .academy-mode-icon { color: var(--track-color); }
+  .academy-track[aria-current="page"] { border-color: var(--track-color); }
 
   .academy-step-index {
     @apply grid size-8 flex-none place-items-center rounded-control bg-raised font-mono text-xs text-muted;

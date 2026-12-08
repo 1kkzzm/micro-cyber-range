@@ -120,7 +120,7 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
       <div className="card grid gap-3 sm:grid-cols-2">
         <label className="field"><span className="field-label">Learning topic</span>
           <input className="input" value={topic} maxLength={80} disabled={save.isPending}
-            placeholder="Use the first topology tag" onChange={(event) => setTopic(event.target.value)} />
+            placeholder="CTF, Networking, Defense, or a custom topic" onChange={(event) => setTopic(event.target.value)} />
         </label>
         <label className="field"><span className="field-label">Order within topic</span>
           <input className="input" type="number" min={0} max={10000} value={order} disabled={save.isPending}

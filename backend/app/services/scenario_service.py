@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.db.base import utcnow
 from app.models import Assignment, Challenge, Sandbox, Scenario, User, UserRole
-from app.schemas.scenario import ValidationResult
+from app.schemas.scenario import LabCategory, ValidationResult
 from app.services import audit, routing_policy, scenario_bundle, training_service
 from orchestrator.exceptions import TopologyValidationError
 from orchestrator.topology import parse_topology
@@ -92,8 +92,12 @@ async def load_scenario(db: AsyncSession, scenario_id: uuid.UUID, user: User, *,
     return scenario
 
 
-async def list_scenarios(db: AsyncSession, user: User, limit: int, offset: int):
+async def list_scenarios(
+    db: AsyncSession, user: User, limit: int, offset: int, category: LabCategory | None = None
+):
     stmt = visible_scenarios(user)
+    if category is not None:
+        stmt = stmt.where(Scenario.lab_category == category)
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
     items = (
         await db.scalars(

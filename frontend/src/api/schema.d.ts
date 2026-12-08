@@ -1630,6 +1630,11 @@ export interface components {
             title: string;
             /** Difficulty */
             difficulty: string;
+            /**
+             * Lab Category
+             * @enum {string}
+             */
+            lab_category: "ctf" | "network" | "defense" | "general";
             /** Version */
             version: number;
             /** Is Published */
@@ -1672,6 +1677,11 @@ export interface components {
             title: string;
             /** Difficulty */
             difficulty: string;
+            /**
+             * Lab Category
+             * @enum {string}
+             */
+            lab_category: "ctf" | "network" | "defense" | "general";
             /** Version */
             version: number;
             /** Is Published */
@@ -1702,6 +1712,11 @@ export interface components {
             title: string;
             /** Difficulty */
             difficulty: string;
+            /**
+             * Lab Category
+             * @enum {string}
+             */
+            lab_category: "ctf" | "network" | "defense" | "general";
             /** Version */
             version: number;
             /** Is Published */
@@ -2505,6 +2520,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                category?: ("ctf" | "network" | "defense" | "general") | null;
             };
             header?: never;
             path?: never;

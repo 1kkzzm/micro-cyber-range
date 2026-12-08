@@ -441,6 +441,22 @@ paths:
           minimum: 0
           default: 0
           title: Offset
+      - name: category
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - ctf
+            - network
+            - defense
+            - general
+            type: string
+          - type: string
+            nullable: true
+            enum:
+            - null
+          title: Category
       responses:
         '200':
           description: Successful Response
@@ -3495,6 +3511,14 @@ components:
         difficulty:
           type: string
           title: Difficulty
+        lab_category:
+          type: string
+          enum:
+          - ctf
+          - network
+          - defense
+          - general
+          title: Lab Category
         version:
           type: integer
           title: Version
@@ -3531,6 +3555,7 @@ components:
       - slug
       - title
       - difficulty
+      - lab_category
       - version
       - is_published
       - created_at
@@ -3552,6 +3577,14 @@ components:
         difficulty:
           type: string
           title: Difficulty
+        lab_category:
+          type: string
+          enum:
+          - ctf
+          - network
+          - defense
+          - general
+          title: Lab Category
         version:
           type: integer
           title: Version
@@ -3577,6 +3610,7 @@ components:
       - slug
       - title
       - difficulty
+      - lab_category
       - version
       - is_published
       - created_at
@@ -3597,6 +3631,14 @@ components:
         difficulty:
           type: string
           title: Difficulty
+        lab_category:
+          type: string
+          enum:
+          - ctf
+          - network
+          - defense
+          - general
+          title: Lab Category
         version:
           type: integer
           title: Version
@@ -3613,6 +3655,7 @@ components:
       - slug
       - title
       - difficulty
+      - lab_category
       - version
       - is_published
       - created_at

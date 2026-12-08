@@ -1,20 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Flag, Network, Plus, Search, ShieldCheck, Users, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Network, Plus, Search, Users, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { qk, useAssignmentStudents, useLearningUpdates, useScenarios } from "../../api/hooks";
 import { useTraining, useTrainings, type LabMode, type Training, type TrainingDraft, type TrainingStepInput } from "../../api/trainings";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import LabCategories from "../../components/layout/LabCategories";
 import TablePagination from "../../components/TablePagination";
 import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
+import { LAB_CATEGORIES as MODES } from "../../lib/labCategories";
 
-const MODES = {
-  ctf: { label: "CTF Practice", icon: Flag, caption: "Read evidence and solve challenges." },
-  network: { label: "Network Labs", icon: Network, caption: "Configure networks and verify connectivity." },
-  defense: { label: "Defense Exercises", icon: ShieldCheck, caption: "Investigate alerts and restore services." },
-} satisfies Record<LabMode, { label: string; icon: typeof Flag; caption: string }>;
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const MAX_LABS = 24;
 const MAX_STUDENTS = 200;
@@ -37,16 +34,7 @@ export function TrainingsPage({ staff = false }: { staff?: boolean }) {
             : <Link className="btn mt-2" to="/challenges">Browse challenges <ArrowRight size={16} /></Link>}
         </div>
       </header>
-      {!staff && (
-        <div className="grid gap-3 sm:grid-cols-3">
-          {Object.entries(MODES).map(([key, mode]) => (
-            <div key={key} className="academy-track" data-mode={key}>
-              <mode.icon size={21} aria-hidden="true" />
-              <div><h2 className="font-semibold">{mode.label}</h2><p className="text-sm text-muted">{mode.caption}</p></div>
-            </div>
-          ))}
-        </div>
-      )}
+      <LabCategories base={staff ? "/instructor/scenarios" : "/"} />
       <section aria-labelledby="training-list" className="space-y-4">
         <h2 id="training-list" className="text-xl font-semibold">{staff ? "Trainings" : "Assigned training"}</h2>
         <ApiErrorBox error={query.error} />
@@ -311,7 +299,10 @@ function TrainingEditor({ initial }: { initial?: Training }) {
                 <div className="flex items-center justify-between gap-3 py-2" key={scenario.id}>
                   <span>{scenario.title}</span>
                   <button type="button" className="btn-ghost btn-sm" aria-label={`Add ${scenario.title}`} disabled={steps.length >= MAX_LABS}
-                    onClick={() => setSteps((current) => [...current, { scenario_id: scenario.id, title: scenario.title, mode: "network" }])}>
+                    onClick={() => setSteps((current) => [
+                      ...current,
+                      { scenario_id: scenario.id, title: scenario.title, mode: !scenario.lab_category || scenario.lab_category === "general" ? "network" : scenario.lab_category },
+                    ])}>
                     <Plus size={15} /> Add
                   </button>
                 </div>

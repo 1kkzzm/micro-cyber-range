@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from app.models.enums import ChallengeType
 
 from .common import ORMModel
+
+LabCategory = Literal["ctf", "network", "defense", "general"]
 
 
 class ScenarioLearningSettings(BaseModel):
@@ -43,6 +45,7 @@ class ScenarioSummary(ORMModel):
     slug: str
     title: str
     difficulty: str
+    lab_category: LabCategory
     version: int
     is_published: bool
     created_at: datetime

@@ -693,6 +693,28 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ctf",
+                    "network",
+                    "defense",
+                    "general"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
           }
         ],
         "responses": {
@@ -5198,6 +5220,16 @@
             "type": "string",
             "title": "Difficulty"
           },
+          "lab_category": {
+            "type": "string",
+            "enum": [
+              "ctf",
+              "network",
+              "defense",
+              "general"
+            ],
+            "title": "Lab Category"
+          },
           "version": {
             "type": "integer",
             "title": "Version"
@@ -5244,6 +5276,7 @@
           "slug",
           "title",
           "difficulty",
+          "lab_category",
           "version",
           "is_published",
           "created_at",
@@ -5270,6 +5303,16 @@
           "difficulty": {
             "type": "string",
             "title": "Difficulty"
+          },
+          "lab_category": {
+            "type": "string",
+            "enum": [
+              "ctf",
+              "network",
+              "defense",
+              "general"
+            ],
+            "title": "Lab Category"
           },
           "version": {
             "type": "integer",
@@ -5303,6 +5346,7 @@
           "slug",
           "title",
           "difficulty",
+          "lab_category",
           "version",
           "is_published",
           "created_at",
@@ -5329,6 +5373,16 @@
             "type": "string",
             "title": "Difficulty"
           },
+          "lab_category": {
+            "type": "string",
+            "enum": [
+              "ctf",
+              "network",
+              "defense",
+              "general"
+            ],
+            "title": "Lab Category"
+          },
           "version": {
             "type": "integer",
             "title": "Version"
@@ -5349,6 +5403,7 @@
           "slug",
           "title",
           "difficulty",
+          "lab_category",
           "version",
           "is_published",
           "created_at"
