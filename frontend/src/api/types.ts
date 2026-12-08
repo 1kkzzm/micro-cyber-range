@@ -31,6 +31,7 @@ export type SubmitResult = S["SubmitResult"];
 export type Leaderboard = S["Leaderboard"];
 export type AttackCatalogItem = S["AttackCatalogItem"];
 export type AttackRun = S["AttackRunOut"];
+export type TrafficProfile = S["TrafficProfile"];
 export type IdsAlert = S["IdsAlertOut"];
 
 /** Event đẩy qua WS /ws/sandboxes/{id}/events (xem docs/07-api.md mục WebSocket). */

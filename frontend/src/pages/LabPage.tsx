@@ -28,6 +28,7 @@ import { snapshotMatchesSandbox, useSandboxSync } from "../lib/sandboxSync";
 import { useSandboxEvents } from "../lib/ws";
 import { useAuth } from "../store/auth";
 import AttackPanel from "./instructor/AttackPanel";
+import TrafficPanel from "./instructor/TrafficPanel";
 
 type ConsoleTab = { node: string; kind: "shell" | "desktop"; desktopEpoch: number };
 type ConsoleTabs = { tabs: ConsoleTab[]; active: string | null; generation?: string | null };
@@ -282,6 +283,9 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         </section>}
         {isStaff && devices.some((node) => node.kind === "attacker") && (
           <AttackPanel sandboxId={sandboxId} events={sync.log} />
+        )}
+        {isStaff && devices.some((node) => node.kind === "traffic") && (
+          <TrafficPanel sandboxId={sandboxId} available={sync.status === "running"} />
         )}
         <section className="card space-y-2">
           <h3 className="panel-title">

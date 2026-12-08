@@ -550,6 +550,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{sandbox_id}/traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List managed traffic profiles */
+        get: operations["list_traffic_profiles_api_v1_sandboxes__sandbox_id__traffic_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sandboxes/{sandbox_id}/traffic/{profile}/{action}": {
         parameters: {
             query?: never;
@@ -1511,6 +1528,30 @@ export interface components {
             nodes: components["schemas"]["GraphNode"][];
             /** Edges */
             edges: components["schemas"]["GraphEdge"][];
+        };
+        /** TrafficProfile */
+        TrafficProfile: {
+            /** Name */
+            name: string;
+            /** From */
+            from: string;
+            /**
+             * Profile
+             * @enum {string}
+             */
+            profile: "http" | "dns" | "icmp" | "ssh" | "mixed";
+            /** Target */
+            target: string;
+            /**
+             * Rate
+             * @default 1/s
+             */
+            rate: string;
+            /**
+             * Autostart
+             * @default true
+             */
+            autostart: boolean;
         };
         /** UserCreate */
         UserCreate: {
@@ -2939,6 +2980,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttackRunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_traffic_profiles_api_v1_sandboxes__sandbox_id__traffic_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandbox_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficProfile"][];
                 };
             };
             /** @description Validation Error */

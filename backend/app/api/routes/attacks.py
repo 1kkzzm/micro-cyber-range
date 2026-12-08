@@ -11,9 +11,11 @@ from app.db.base import utcnow
 from app.models import AttackRun, IdsAlert, JobStatus, Sandbox, SandboxStatus, Scenario, UserRole
 from app.schemas.activity import AttackCatalogItem, AttackRunCreate, AttackRunOut, IdsAlertOut
 from app.schemas.common import JobAccepted, Page
+from app.services.routing_policy import supports_configured_runtime
 from app.workers.tasks.attacks import apply_traffic_request, resolve_attack_args, run_campaign
 from app.workers.tasks.attacks import run_attack as run_attack_task
 from orchestrator.topology import parse_topology
+from orchestrator.topology.schema import TrafficProfile
 from orchestrator.traffic import traffic_command
 
 router = APIRouter(prefix="/sandboxes/{sandbox_id}", tags=["attacks & traffic"])
@@ -140,6 +142,18 @@ async def list_attack_runs(sandbox_id: uuid.UUID, db: DbSession, user: StaffUser
             .order_by(AttackRun.created_at.desc(), AttackRun.id)
         )
     ).all()
+
+
+@router.get(
+    "/traffic", response_model=list[TrafficProfile], summary="List managed traffic profiles"
+)
+async def list_traffic_profiles(sandbox_id: uuid.UUID, db: DbSession, _: StaffUser):
+    sandbox = await db.get(Sandbox, sandbox_id)
+    if sandbox is None:
+        raise HTTPException(404, "Không tìm thấy sandbox")
+    scenario = await db.get(Scenario, sandbox.scenario_id)
+    topo = parse_topology(scenario.topology_yaml)
+    return topo.traffic if supports_configured_runtime(topo) else []
 
 
 @router.post(

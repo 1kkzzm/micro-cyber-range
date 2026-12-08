@@ -8,6 +8,34 @@ from app.models import Sandbox, SandboxStatus, Scenario, User
 from app.workers.tasks.attacks import apply_traffic_request
 
 SOURCE = Path(__file__).resolve().parents[2] / "topologies/scenario-02-ospf-ids/topology.yaml"
+MANAGED = (
+    Path(__file__).resolve().parents[2] / "topologies/scenario-07-traffic-monitoring/topology.yaml"
+)
+
+
+async def test_managed_traffic_catalog_is_staff_only(client, instructor_headers, student_headers):
+    topology = MANAGED.read_text(encoding="utf-8")
+    created = await client.post(
+        "/api/v1/scenarios",
+        headers=instructor_headers,
+        json={"topology_yaml": topology, "is_published": True},
+    )
+    assert created.status_code == 201
+    with sync_session() as db:
+        scenario = db.scalar(select(Scenario).where(Scenario.slug == "traffic-monitoring"))
+        sandbox = Sandbox(
+            scenario_id=scenario.id, owner_id=scenario.author_id, status=SandboxStatus.RUNNING
+        )
+        db.add(sandbox)
+        db.flush()
+        path = f"/api/v1/sandboxes/{sandbox.id}/traffic"
+    assert (await client.get(path, headers=student_headers)).status_code == 403
+    response = await client.get(path, headers=instructor_headers)
+    assert response.status_code == 200
+    assert [(profile["name"], profile["from"]) for profile in response.json()] == [
+        ("normal-http", "generator"),
+        ("normal-icmp", "generator"),
+    ]
 
 
 async def test_staff_controls_declared_profile(client, instructor_headers, student_headers):

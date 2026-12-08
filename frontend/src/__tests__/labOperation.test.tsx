@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { loadScenarioRevision, qk, useNodeAction } from "../api/hooks";
 import { api } from "../api/client";
+import TrafficPanel from "../pages/instructor/TrafficPanel";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -62,4 +63,32 @@ it("passes the original scenario revision validator on a write", async () => {
   const { etag } = await loadScenarioRevision("test");
   await api("/scenarios/test", { method: "PATCH", ifMatch: etag, body: { is_published: true } });
   expect(fetched.mock.calls[1][1].headers).toMatchObject({ "If-Match": '"original-tag"' });
+});
+
+it("shows the result of a declared background traffic action", async () => {
+  let status = "idle";
+  const run = { id: "job-1", attack_key: "normal-icmp", kind: "traffic", output: "" };
+  const fetch = vi.fn((url: string, options: RequestInit) => {
+    if (url.endsWith("/traffic")) return Response.json([
+      { name: "normal-icmp", from: "generator", profile: "icmp", target: "web", rate: "1/s", autostart: false },
+    ]);
+    if (url.endsWith("/normal-icmp/start") && options.method === "POST") {
+      status = "queued";
+      return Response.json({ ...run, status }, { status: 202 });
+    }
+    if (url.endsWith("/attack-runs")) return Response.json(status === "idle" ? [] : [
+      { ...run, status, output: status === "succeeded" ? "start normal-icmp" : "" },
+    ]);
+    throw new Error("Unexpected path: " + url);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={query}><TrafficPanel sandboxId="sb-1" available /></QueryClientProvider>);
+  const start = await screen.findByRole("button", { name: "Start normal-icmp" });
+  fireEvent.click(start);
+  await screen.findByText("queued");
+  expect(start).toBeDisabled();
+  status = "succeeded";
+  await screen.findByText("start normal-icmp", {}, { timeout: 3000 });
+  expect(start).toBeEnabled();
 });
