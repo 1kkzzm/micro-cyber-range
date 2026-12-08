@@ -6,6 +6,7 @@ from .refresh_token import UsedRefreshToken
 from .sandbox import LabOperation, Sandbox, SandboxNode
 from .scenario import Assignment, Challenge, Scenario
 from .scoring import Award, CheckResult, Submission
+from .training import Training, TrainingEnrollment, TrainingLab
 from .user import User
 
 __all__ = [
@@ -25,6 +26,9 @@ __all__ = [
     "SandboxStatus",
     "Scenario",
     "Submission",
+    "Training",
+    "TrainingEnrollment",
+    "TrainingLab",
     "UsedRefreshToken",
     "User",
     "UserRole",

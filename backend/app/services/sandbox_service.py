@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.db.base import utcnow
-from app.models import Assignment, Sandbox, SandboxNode, SandboxStatus, User, UserRole
+from app.models import Sandbox, SandboxNode, SandboxStatus, User, UserRole
 from app.services import audit, lab_operations, routing_policy, scenario_bundle, scenario_service
 from orchestrator.naming import short_id
 
@@ -94,10 +94,7 @@ async def create_sandbox(
         raise HTTPException(403, "Chỉ có thể tạo sandbox của mình")
     if owner.role == UserRole.STUDENT:
         assigned = await db.scalar(
-            select(Assignment.id).where(
-                Assignment.scenario_id == scenario_id,
-                Assignment.student_id == owner.id,
-            )
+            select(scenario_service.student_can_access(owner.id, scenario_id))
         )
         if not assigned or not scenario.is_published:
             raise HTTPException(404, "Không tìm thấy bài lab được giao")

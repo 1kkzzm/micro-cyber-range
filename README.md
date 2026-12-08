@@ -78,6 +78,16 @@ Chi tiết: [docs/03-architecture.md](docs/03-architecture.md).
 
 ## Sử dụng bản demo
 
+Trong **Training studio**, instructor/admin tạo bản nháp, chọn các scenario đã publish và
+xếp thứ tự lab, chọn layout CTF, Network hoặc Defense, rồi thêm danh sách sinh viên một lần.
+Sau khi publish, sinh viên trong roster xem bài và tiến độ ở **My training**. Sandbox được
+tạo khi sinh viên chọn Start lab. Training đã publish giữ nguyên thứ tự và roster.
+
+Có thể thử một Training gồm **CTF Fundamentals → OSPF and passive monitoring →
+SOC Incident Triage**. Nếu chưa có các scenario này, import từ `topologies/` rồi publish qua
+**Scenarios**. Bài OSPF cần ZIP với `topology.yaml` và thư mục `configs/` cùng ở gốc bundle.
+Hạn nộp được hiển thị trên trang Training.
+
 1. Với vai trò instructor, vào **Scenarios** để import, publish và giao bài.
 2. Với vai trò student, mở bài được giao ở Dashboard, chọn node rồi mở **Shell** hoặc **Desktop**.
 3. Xem kết quả trong **Challenges** và **Scoreboard**. Instructor quản lý vòng đời bài thực hành từ **Sandboxes**.

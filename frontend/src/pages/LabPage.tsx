@@ -10,8 +10,8 @@ import {
   TerminalSquare,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useAlerts, useChallenges, useSubmitChallenge, useTopology } from "../api/hooks";
 import { isGuacamoleConsole, type SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
@@ -60,6 +60,9 @@ export default function LabPage() {
 function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   const navigate = useNavigate();
   const { hash } = useLocation();
+  const [search] = useSearchParams();
+  const mode = search.get("mode");
+  const training = search.get("training");
   const user = useAuth((s) => s.user);
   const isStaff = user?.role === "admin" || user?.role === "instructor";
   const alerts = useAlerts(sandboxId);
@@ -85,6 +88,10 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   const devices = graph?.nodes.filter((node) => node.kind !== "network") ?? [];
   const vpnNode = graph?.nodes.find((node) => node.kind === "vpn")?.id;
   const consoleAvailable = !sync.destroyed && (sync.status == null || sync.status === "running");
+  const offlineHost = mode !== "network" && graph?.edges.length === 0 && devices.length === 1
+    && devices[0].kind === "host" && devices[0].console === "shell" && devices[0].accessible
+    ? devices[0] : null;
+  const generation = sync.runtimeGeneration ?? null;
   const { refetchSnapshot } = topo;
 
   const onAuthExpired = useCallback(() => {
@@ -115,16 +122,17 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
     if (snapshot) reconcile(snapshot);
   }, [snapshot, topo.dataUpdatedAt, reconcile]);
 
-  const selectedNode = useMemo(() => {
-    const found = graph?.nodes.find((n) => n.id === selected);
-    if (!found) return null;
-    return { ...found, status: sync.statuses[found.id] ?? found.status };
-  }, [graph, selected, sync.statuses]);
+  const selectedDevice = graph?.nodes.find((node) => node.id === (selected ?? offlineHost?.id));
+  const selectedNode = selectedDevice
+    ? { ...selectedDevice, status: sync.statuses[selectedDevice.id] ?? selectedDevice.status }
+    : null;
 
-  const availableTabs = (state: ConsoleTabs) =>
-    state.generation === sync.runtimeGeneration
+  const availableTabs = (state: ConsoleTabs): ConsoleTab[] =>
+    state.generation === generation
       ? state.tabs.filter((tab) => tab.kind === "shell" || tab.desktopEpoch === (sync.desktopEpochs.get(tab.node) ?? 0))
-      : [];
+      : offlineHost && sync.status === "running" && (sync.statuses[offlineHost.id] ?? offlineHost.status) === "running"
+        ? [{ node: offlineHost.id, kind: "shell", desktopEpoch: 0 }]
+        : [];
   const openConsole = (node: string, kind: ConsoleTab["kind"], reconnectExisting = false) => {
     setConsolesExpanded(true);
     setConsoleTabs((state) => {
@@ -138,7 +146,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
           reconnectToken: (tabs[index].reconnectToken ?? 0) + 1,
         };
       }
-      return { tabs, active: node, generation: sync.runtimeGeneration };
+      return { tabs, active: node, generation };
     });
   };
 
@@ -152,14 +160,16 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         <PageHeader title="Lab workspace" description={`Sandbox ${sandboxId.slice(0, 8)}`} actions={(
           <>
             {sync.status && <StatusBadge status={sync.status} />}
-            <Link className="btn-ghost" to={isStaff ? "/instructor/sandboxes" : "/"}>Back to labs</Link>
+            <Link className="btn-ghost" to={training ? `/trainings/${encodeURIComponent(training)}` : isStaff ? "/instructor/sandboxes" : "/"}>
+              {training ? "Back to training" : "Back to labs"}
+            </Link>
           </>
         )} />
       </div>
       <div className="flex min-h-0 min-w-0 flex-col gap-4">
         <ProvisionBanner provision={sync.provision} destroyed={sync.destroyed} />
         {topo.isError && <ApiErrorBox error={topo.error} />}
-        {graph && (
+        {graph && !offlineHost && (
           <TopologyGraph graph={graph} statusOverrides={sync.statuses} onSelectNode={setSelected}
             height={devices.length === 1 && graph.edges.length === 0 ? 160 : showConsoles && consolesExpanded ? 280 : 400}
             viewportKey={sync.destroyed ? "destroyed" : sync.provision.phase}
@@ -205,7 +215,9 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
                       type="button"
                       aria-label={`Close ${kind === "desktop" ? "desktop" : "terminal"} ${node}`}
                       title={`Close ${kind === "desktop" ? "desktop" : "terminal"} ${node}`}
-                      onClick={() => setConsoleTabs((s) => removeConsole(s, node))}
+                      onClick={() => setConsoleTabs((state) => removeConsole({
+                        ...state, tabs: availableTabs(state), generation,
+                      }, node))}
                       className="rounded p-2 text-subtle hover:bg-raised hover:text-fg"
                     >
                       <X size={14} aria-hidden="true" />
@@ -252,8 +264,8 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         )}
       </div>
 
-      <aside aria-label="Lab details" className="min-w-0 space-y-4">
-        {devices.length > 0 && (
+      <aside aria-label="Lab details" className="flex min-w-0 flex-col gap-4">
+        {devices.length > 0 && !offlineHost && (
           <div className="card flex items-center gap-3">
             <label htmlFor="lab-device" className="shrink-0 text-sm font-medium">Device</label>
             <select id="lab-device" className="input min-w-0" value={selectedNode?.id ?? ""}
@@ -287,7 +299,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
               ? graph.vpn_config_status
               : sync.provision.phase === "running" ? "pending" : "unavailable"} />
         )}
-        {(devices.some((node) => node.kind === "ids") || !!alerts.data?.total) && <section className="card space-y-3">
+        {(devices.some((node) => node.kind === "ids") || !!alerts.data?.total) && <section className={clsx("card space-y-3", mode === "defense" && "order-first")}>
           <h3 className="panel-title">
             <ShieldAlert size={16} aria-hidden="true" /> IDS alerts
             {alerts.data && alerts.data.total > 0 && (
@@ -317,7 +329,7 @@ function LabWorkspace({ sandboxId }: { sandboxId: string }) {
         {isStaff && devices.some((node) => node.kind === "traffic") && (
           <TrafficPanel sandboxId={sandboxId} available={sync.status === "running"} />
         )}
-        <section className="card space-y-2">
+        <section className={clsx("card space-y-2", mode === "defense" && "-order-2")}>
           <h3 className="panel-title">
             <Activity size={16} aria-hidden="true" /> Events
           </h3>

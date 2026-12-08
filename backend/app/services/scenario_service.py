@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import HTTPException
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from app.db.base import utcnow
 from app.models import Assignment, Challenge, Sandbox, Scenario, User, UserRole
 from app.schemas.scenario import ValidationResult
-from app.services import audit, routing_policy, scenario_bundle
+from app.services import audit, routing_policy, scenario_bundle, training_service
 from orchestrator.exceptions import TopologyValidationError
 from orchestrator.topology import parse_topology
 from orchestrator.topology.schema import Topology
@@ -65,12 +65,19 @@ def challenges_from_topology(topo: Topology) -> list[Challenge]:
     return out
 
 
+def student_can_access(student_id: uuid.UUID, scenario_id):
+    return or_(
+        exists().where(Assignment.scenario_id == scenario_id, Assignment.student_id == student_id),
+        training_service.enrollment_access(student_id, scenario_id),
+    )
+
+
 def visible_scenarios(user: User):
     stmt = select(Scenario)
     if user.role == UserRole.STUDENT:
         stmt = stmt.where(
             Scenario.is_published.is_(True),
-            exists().where(Assignment.scenario_id == Scenario.id, Assignment.student_id == user.id),
+            student_can_access(user.id, Scenario.id),
         )
     return stmt
 
@@ -204,7 +211,16 @@ async def import_zip(db: AsyncSession, data: bytes, author_id: uuid.UUID) -> Sce
 
 
 async def was_used(db: AsyncSession, scenario_id: uuid.UUID) -> bool:
-    return bool(await db.scalar(select(exists().where(Sandbox.scenario_id == scenario_id))))
+    return bool(
+        await db.scalar(
+            select(
+                or_(
+                    exists().where(Sandbox.scenario_id == scenario_id),
+                    training_service.published_training_uses(scenario_id),
+                )
+            )
+        )
+    )
 
 
 async def fork_scenario(
@@ -245,7 +261,9 @@ async def update_scenario(
     published = scenario.is_published if is_published is None else is_published
     if topology_yaml is not None and topology_yaml != scenario.topology_yaml:
         if await was_used(db, scenario.id):
-            raise HTTPException(409, "Scenario có lịch sử sandbox; hãy tạo bản mới")
+            raise HTTPException(
+                409, "Scenario đã có sandbox hoặc thuộc training đã xuất bản; hãy tạo bản mới"
+            )
         base_dir = scenario_bundle.assets_path(scenario.assets_dir, scenario.slug)
         topo = await run_in_threadpool(parse_for_storage, topology_yaml, base_dir)
         if topo.metadata.name != scenario.slug:

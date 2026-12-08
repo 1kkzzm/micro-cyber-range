@@ -10,6 +10,7 @@ from .routes import (
     sandboxes,
     scenarios,
     scoring,
+    trainings,
     users,
 )
 
@@ -24,6 +25,7 @@ for r in (
     attacks,
     scoring,
     learning,
+    trainings,
     admin,
 ):
     api_router.include_router(r.router)

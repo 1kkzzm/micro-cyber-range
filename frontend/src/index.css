@@ -1,39 +1,35 @@
 @import "tailwindcss";
 @import "@xterm/xterm/css/xterm.css";
 
-/*
- * Design tokens. Crisp flat tactical dark palette (zero gradients, zero neon glow):
- * Deep obsidian/navy slate surfaces + hairline borders + single high-contrast lime accent (#9fef00).
- * Status colors carry semantic meaning only: ok / warn / bad.
- */
+/* Range Academy uses blue surfaces with teal controls and separate status colors. */
 @theme {
   --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --color-canvas: #0b121f;
-  --color-sidebar: #0f1726;
-  --color-surface: #141d2b;
-  --color-raised: #1a2332;
-  --color-line: #232f42;
-  --color-line-strong: #324158;
+  --color-canvas: #0a1424;
+  --color-sidebar: #0d192a;
+  --color-surface: #121f33;
+  --color-raised: #192a41;
+  --color-line: #273953;
+  --color-line-strong: #3b526f;
 
   --color-fg: #f1f5f9;
   --color-muted: #a4b1cd;
   --color-subtle: #8596b2;
 
-  --color-accent: #9fef00;
-  --color-accent-strong: #9fef00;
-  --color-accent-hover: #b2ff1a;
-  --color-accent-fg: #0b121f;
+  --color-accent: #65e5db;
+  --color-accent-strong: #65e5db;
+  --color-accent-hover: #9bf5ed;
+  --color-accent-fg: #0a1424;
 
-  --color-ok: #9fef00;
+  --color-ok: #8be9ab;
   --color-warn: #ffaf00;
   --color-bad: #ff4d4f;
   --color-bad-strong: #dc2626;
   --color-bad-hover: #b91c1c;
 
-  --radius-control: 0.25rem;
-  --radius-panel: 0.375rem;
+  --radius-control: 0.45rem;
+  --radius-panel: 0.75rem;
 
   --shadow-panel: none;
   --shadow-pop: 0 12px 28px rgb(0 0 0 / 0.45);
@@ -62,7 +58,7 @@
     text-wrap: balance;
   }
   ::selection {
-    background: rgb(159 239 0 / 0.24);
+    background: rgb(101 229 219 / 0.24);
     color: var(--color-fg);
   }
   :focus-visible {

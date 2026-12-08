@@ -228,7 +228,7 @@ async def delete_scenario(
     scenario = await scenario_service.load_scenario(db, scenario_id, user, lock=True)
     require_if_match(if_match, entity_tag(ScenarioOut.model_validate(scenario)))
     if await scenario_service.was_used(db, scenario_id):
-        raise HTTPException(409, "Scenario có lịch sử sandbox")
+        raise HTTPException(409, "Scenario đã có sandbox hoặc thuộc training đã xuất bản")
     await db.delete(scenario)
     await db.commit()
     # Imported bundles are immutable; retain assets pending offline retention/GC.

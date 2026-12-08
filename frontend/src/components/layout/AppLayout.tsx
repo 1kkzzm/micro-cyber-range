@@ -3,6 +3,7 @@ import clsx from "clsx";
 import {
   BookOpen,
   Flag,
+  GraduationCap,
   LayoutDashboard,
   LogOut,
   Map,
@@ -25,6 +26,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     heading: "Workspace",
     items: [
       { to: "/", label: "Dashboard", icon: LayoutDashboard },
+      { to: "/trainings", label: "My training", icon: GraduationCap, roles: ["student"] },
       { to: "/learning-path", label: "Learning path", icon: Map, roles: ["student"] },
       { to: "/challenges", label: "Challenges", icon: Flag, roles: ["student"] },
       { to: "/scoreboard", label: "Scoreboard", icon: Trophy },
@@ -33,6 +35,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Instructor",
     items: [
+      { to: "/instructor/trainings", label: "Training studio", icon: GraduationCap, roles: ["instructor", "admin"] },
       {
         to: "/instructor/scenarios",
         label: "Scenarios",

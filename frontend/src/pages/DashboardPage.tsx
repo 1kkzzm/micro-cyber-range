@@ -46,7 +46,7 @@ export default function DashboardPage() {
             <RefreshCw size={14} aria-hidden="true" /> Refresh labs
           </button>
         ) : (
-          <Link className="btn-primary" to="/instructor/scenarios">Manage scenarios</Link>
+          <Link className="btn-primary" to="/instructor/trainings">Open training studio</Link>
         )}
       />
 
@@ -71,6 +71,15 @@ export default function DashboardPage() {
         </section>
       )}
 
+      {isStudent && (
+        <section className="academy-hero">
+          <div className="relative z-10 max-w-lg space-y-2">
+            <h2 className="text-2xl font-semibold">Continue your training</h2>
+            <p className="text-muted">Open a training assigned by your instructor and see what comes next.</p>
+            <Link className="btn-primary mt-2" to="/trainings"><BookOpen size={16} /> My training</Link>
+          </div>
+        </section>
+      )}
       <section className="space-y-3" aria-labelledby="my-sandboxes">
         <h2 id="my-sandboxes" className="panel-title">
           <Server size={16} aria-hidden="true" /> My sandboxes

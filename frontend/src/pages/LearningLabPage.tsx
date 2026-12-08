@@ -14,11 +14,17 @@ export default function LearningLabPage() {
   const create = useCreateSandbox();
   const { scenario, sandbox_id: sandboxId, action } = entry.data ?? {};
   const target = scenario?.challenges.find((challenge) => challenge.key === search.get("challenge"));
+  const context = new URLSearchParams();
+  for (const key of ["mode", "training"]) {
+    const value = search.get(key);
+    if (value) context.set(key, value);
+  }
+  const training = context.get("training");
   if (!entry.isFetchedAfterMount || entry.isPending || (entry.isFetching && action === "resume")) {
     return <Loading label={entry.isPaused ? "Waiting for a connection…" : "Checking the current lab…"} />;
   }
   if (!entry.error && action === "resume" && sandboxId) {
-    return <Navigate to={sandboxChallengeLink(sandboxId, target?.key)} replace />;
+    return <Navigate to={sandboxChallengeLink(sandboxId, target?.key, context)} replace />;
   }
 
   return (
@@ -33,11 +39,11 @@ export default function LearningLabPage() {
       <div className="flex flex-wrap gap-2">
         {!entry.error && action === "start" && (
           <button className="btn-primary" disabled={create.isPending || entry.isFetching} onClick={() => create.mutate(scenarioId, {
-            onSuccess: (sandbox) => { void navigate(sandboxChallengeLink(sandbox.id, target?.key), { replace: true }); },
+            onSuccess: (sandbox) => { void navigate(sandboxChallengeLink(sandbox.id, target?.key, context), { replace: true }); },
             onError: () => { void entry.refetch(); },
           })}>{create.isPending ? "Starting…" : "Start lab"}</button>
         )}
-        <Link className="btn-ghost" to="/">Dashboard</Link>
+        <Link className="btn-ghost" to={training ? `/trainings/${encodeURIComponent(training)}` : "/"}>{training ? "Back to training" : "Dashboard"}</Link>
       </div>
     </div>
   );

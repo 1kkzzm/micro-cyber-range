@@ -1,0 +1,58 @@
+@reference "./index.css";
+
+@layer components {
+  .academy-page {
+    @apply mx-auto flex w-full max-w-6xl flex-col gap-6;
+  }
+
+  .academy-hero {
+    @apply relative isolate overflow-hidden rounded-panel border border-line px-5 py-7 sm:px-8 sm:py-10;
+    background: radial-gradient(ellipse at 82% 10%, #233758, transparent 65%), var(--color-surface);
+  }
+
+  .academy-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 36%;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, #799acb20 1px, transparent 1px),
+      linear-gradient(#799acb20 1px, transparent 1px);
+    background-size: 2rem 2rem;
+    mask-image: linear-gradient(to right, transparent, black);
+  }
+
+  .academy-hero h1 {
+    @apply text-3xl font-bold tracking-tight sm:text-5xl;
+  }
+
+  .academy-wordmark {
+    @apply inline-flex items-center gap-2 text-sm font-semibold text-accent;
+  }
+
+  .academy-card {
+    @apply flex min-w-0 flex-col gap-3 rounded-panel border border-line bg-surface p-5 transition-colors hover:border-line-strong;
+  }
+
+  .academy-track, .academy-step {
+    @apply flex min-w-0 flex-wrap items-center gap-3 rounded-panel border border-line bg-surface p-4;
+    --track-color: #65e5db;
+  }
+
+  .academy-track[data-mode="ctf"], .academy-step[data-mode="ctf"] { --track-color: #ad9efa; }
+  .academy-track[data-mode="defense"], .academy-step[data-mode="defense"] { --track-color: #ffc782; }
+  .academy-track > svg, .academy-mode-icon { color: var(--track-color); }
+
+  .academy-step-index {
+    @apply grid size-8 flex-none place-items-center rounded-control bg-raised font-mono text-xs text-muted;
+  }
+
+  .academy-progress {
+    @apply block h-2 w-full max-w-md overflow-hidden rounded-full bg-raised;
+    accent-color: var(--color-accent);
+  }
+
+  .academy-progress::-webkit-progress-bar { background: var(--color-raised); }
+  .academy-progress::-webkit-progress-value { background: var(--color-accent); }
+  .academy-progress::-moz-progress-bar { background: var(--color-accent); }
+}

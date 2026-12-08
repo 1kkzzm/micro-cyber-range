@@ -47,8 +47,13 @@ export default function LoginPage() {
     <div className="grid min-h-[100dvh] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <section
         aria-hidden="true"
-        className="graph-canvas relative hidden items-center justify-center overflow-hidden border-r border-line lg:flex"
+        className="academy-hero hidden flex-col justify-center gap-6 rounded-none border-y-0 border-l-0 lg:flex"
       >
+        <div className="relative z-10 mx-auto w-[80%] max-w-xl space-y-3">
+          <span className="academy-wordmark">Range Academy</span>
+          <h1>Practice cybersecurity</h1>
+          <p className="text-muted">CTF challenges, network labs and defense exercises for your class.</p>
+        </div>
         <RangeSketch />
       </section>
 
@@ -70,6 +75,7 @@ export default function LoginPage() {
               <input
                 className="input"
                 name="username"
+                required
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -81,6 +87,7 @@ export default function LoginPage() {
               <input
                 className="input"
                 name="password"
+                required
                 type="password"
                 autoComplete="current-password"
                 value={password}

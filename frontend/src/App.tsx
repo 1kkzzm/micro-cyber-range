@@ -17,6 +17,10 @@ const SystemPage = lazy(() => import("./pages/admin/SystemPage"));
 const ChallengeCatalogPage = lazy(() => import("./pages/ChallengeCatalogPage"));
 const LearningPathPage = lazy(() => import("./pages/LearningPathPage"));
 const LearningLabPage = lazy(() => import("./pages/LearningLabPage"));
+const TrainingsPage = lazy(() => import("./pages/training/TrainingPages").then((m) => ({ default: m.TrainingsPage })));
+const TrainingDetailPage = lazy(() => import("./pages/training/TrainingPages").then((m) => ({ default: m.TrainingDetailPage })));
+const NewTrainingPage = lazy(() => import("./pages/training/TrainingPages").then((m) => ({ default: m.NewTrainingPage })));
+const EditTrainingPage = lazy(() => import("./pages/training/TrainingPages").then((m) => ({ default: m.EditTrainingPage })));
 
 /**
  * Bản đồ route (xem docs/03-architecture.md mục Frontend):
@@ -42,9 +46,15 @@ export default function App() {
             <Route element={<RequireRole roles={["student"]} />}>
               <Route path="challenges" element={<ChallengeCatalogPage />} />
               <Route path="learning-path" element={<LearningPathPage />} />
+              <Route path="trainings" element={<TrainingsPage />} />
+              <Route path="trainings/:trainingId" element={<TrainingDetailPage />} />
               <Route path="learning/labs/:scenarioId" element={<LearningLabPage />} />
             </Route>
             <Route element={<RequireRole roles={["instructor", "admin"]} />}>
+              <Route path="instructor/trainings" element={<TrainingsPage staff />} />
+              <Route path="instructor/trainings/new" element={<NewTrainingPage />} />
+              <Route path="instructor/trainings/:trainingId" element={<TrainingDetailPage staff />} />
+              <Route path="instructor/trainings/:trainingId/edit" element={<EditTrainingPage />} />
               <Route path="instructor/scenarios" element={<ScenariosPage />} />
               <Route path="instructor/scenarios/new" element={<ScenarioEditorPage />} />
               <Route path="instructor/scenarios/:scenarioId" element={<ScenarioEditorPage />} />

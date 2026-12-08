@@ -65,6 +65,7 @@ TAGS = [
     {"name": "users", "description": "Quản lý tài khoản (Admin)"},
     {"name": "scenarios", "description": "Bài lab / topology YAML (Instructor)"},
     {"name": "assignments", "description": "Giao bài cho sinh viên"},
+    {"name": "trainings", "description": "Lộ trình gồm nhiều lab, roster và tiến độ"},
     {"name": "sandboxes", "description": "Vòng đời sandbox & node"},
     {"name": "attacks & traffic", "description": "Attack injection, traffic, IDS alerts"},
     {"name": "scoring", "description": "Flag, check tự động, leaderboard"},
