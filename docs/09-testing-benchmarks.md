@@ -97,7 +97,8 @@ Kiểm thử trình duyệt đi qua HTTPS và WebSocket thật. Đo API và term
 
 Hai scenario WAF/SQLi và OSPF/IDS đầy đủ vẫn bị chính sách managed runtime từ chối. Kết quả IDS
 ở trên dựa trên ICMP thụ động. Đã có [lượt cài trên Ubuntu sạch](11-deployment.md#2-cài-đặt-1-lệnh).
-Còn xác nhận giảng viên và bộ PDF/video theo rubric. Hồ sơ có [OpenAPI 3.0.3 đã kiểm cấu trúc](api/openapi-3.0.yaml).
+Còn xác nhận giảng viên và cảnh điều phối tấn công trong video theo rubric. Hồ sơ có PDF kỹ thuật 29 trang trong thư mục nộp cục bộ
+và [OpenAPI 3.0.3 đã kiểm cấu trúc](api/openapi-3.0.yaml).
 
 ### 2.3 Guacamole trên VM Ubuntu 24.04.5 và VPS
 
@@ -262,11 +263,11 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 3. IaC và vòng đời sandbox | Import YAML, JSON và ZIP. Năm lượt VPS cấp 5 node trong 0,66–0,88 giây. Đã kiểm cgroup, dọn container/bridge/veth và phục hồi job sau khi Redis gián đoạn. | |
 | 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm quản lý tài khoản qua Edge, giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms trong lượt đo đọc dữ liệu. Bản `08a2b40` có p95 đăng nhập Argon2id **148,7 ms** trong lượt thử bốn student đăng nhập đồng thời. Request đầu vào trang System mất **64,6 ms** sau khi API lên lại ở bản `813bdd9`. | Mẫu đăng nhập chuyển đổi lần đầu từ bcrypt sang Argon2id mất 334,1 ms. VPS còn 7 tài khoản bcrypt đang hoạt động trong lượt đối chiếu khi triển khai `2b66d83`. |
 | 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Node đổi màu sau 6,4–35,0 ms từ lúc nhận WebSocket trong bốn lượt. Trên VPS bản `74803ca`, chín thao tác Start/Stop/Restart qua Edge có xác nhận trên giao diện trong tối đa 562,8 ms. | |
-| 6. Console HTML5 | Đã mở shell, VNC, SSH, RDP và serial console QEMU qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. Trong 420 mẫu VNC/RDP, input đến guest X11 tối đa 55,5 ms. Với image desktop đã tối ưu, 540 mẫu và hai click sau khi idle đều nhận phản hồi trên canvas dưới 150 ms, ở độ phân giải 1024 × 768. SSH qua Guacamole và serial console QEMU chạy lệnh bằng UID guest 1000 trong các lượt thử tương ứng. | Nếu đo ngưỡng 100 ms đến lúc canvas vẽ lại thì mẫu phím VNC chậm nhất là 126,9 ms. |
+| 6. Console HTML5 | Đã mở Shell, VNC, SSH, RDP và serial QEMU qua trình duyệt. Shell echo p95 1,30 ms qua LAN. Image TigerVNC `dade020` đo 301 mẫu Edge desktop, input đến X11 tối đa 69,5 ms và canvas p95 54,9 ms. VPS ARM64 kiểm đủ VNC, RDP và SSH qua HTTPS. | 1/301 mẫu có canvas 178,2 ms, là phím VNC. Tiêu chí canvas dưới 150 ms còn mở. Xem mục 5.27. |
 | 7. Traffic và IDS | Đã kiểm Start/Stop qua REST, giao diện instructor và bắt gói lưu lượng nền trên VPS. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Bài `traffic-monitoring` có bài thực hành firewall chấm tự động. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. Bài VM phục hồi route chấm tự động 0, 100 và 200 điểm theo trạng thái kết nối. | |
 | 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Worker đọc RAM daemon chính qua proxy Unix giới hạn endpoint từ bản `c09d055`. Bản `08a2b40` đạt 88,36% coverage và RAM toàn VM tối đa 1.393,9 MiB trong lượt đo idle với năm node. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
-| 10. Đóng gói và bàn giao | Bản `009564a` cài trong **379 giây** trên Ubuntu sạch, gồm cài Docker và dựng PostgreSQL mới. Bản demo có mười bài khi bật GUI và VM. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
+| 10. Đóng gói và bàn giao | Bản `009564a` cài trong **379 giây** trên Ubuntu sạch, gồm cài Docker và dựng PostgreSQL mới. Bản demo có mười bài khi bật GUI và VM. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. Thư mục nộp cục bộ có PDF và video desktop **10 phút 32 giây** quay lượt cài Ubuntu mới cùng các luồng managed đã nghiệm thu. Nhánh `deploy/vps` đã có trên GitHub. [Triển khai](11-deployment.md) | Repo vẫn private và tag giữa kỳ chưa phát hành trên GitHub. Video còn thiếu cảnh điều phối tấn công managed và cảnh báo tương ứng. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [Kịch bản](report/demo-script.md) |
 
 Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Tag `v0.5-alpha` được tạo cục bộ ở `c1fd933`, bản đã kiểm qua CLI và clone từ Git bundle. Release GitHub vẫn chưa có. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
 
@@ -642,3 +643,70 @@ hai lượt đều báo `cyberrange-node (enforce)`. Đã dọn container, bridg
 Kiểm thử backend mô phỏng daemon không hỗ trợ AppArmor khi có yêu cầu Reset và xác nhận worker
 giữ dữ liệu runtime để có thể dọn lab. Backend ngoài suite attack engine đạt **246 pass, 1 skip**,
 coverage **87,56%**. Orchestrator đạt **123 pass, 1 skip**, với 7 bài cần đặc quyền để kiểm riêng.
+
+### 5.26 Đo lại độ trễ VNC/RDP trên Edge desktop
+
+Edge trên Windows dùng viewport 1440 × 1080, kết nối qua VMware NAT đến guest Ubuntu với desktop
+1024 × 768. Chương trình X11 ghi thời điểm nhận input và đổi màu một pixel. Trình duyệt ghi thời điểm
+gửi input và nhận màu mới trên canvas. RTT hiệu chỉnh đồng hồ nằm trong khoảng 0,30–0,59 ms.
+
+| Cấu hình image desktop | Mẫu | Canvas tối đa | Mẫu canvas ≥ 150 ms |
+|---|---:|---:|---:|
+| Image đang phát hành, lượt VNC/RDP | 180 | 187,4 ms | 2 |
+| Image đang phát hành, lượt phím VNC bổ sung 1 | 90 | 260,8 ms | 2 |
+| Image đang phát hành, lượt phím VNC bổ sung 2 | 90 | 75,3 ms | 0 |
+| Image thử `-nonap`, phím VNC | 90 | 78,1 ms | 0 |
+| Image thử `-nonap`, phím VNC lặp lại | 180 | 287,8 ms | 1 |
+
+Với image đang phát hành, input đến X11 tối đa **71,2 ms** trên 360 mẫu. Ở lượt VNC/RDP, click VNC
+tối đa **78,3 ms** và RDP tối đa **88,7 ms** trên canvas. Các mẫu vượt ngưỡng console trình duyệt
+đều là phím VNC. Ước lượng các chặng từ bản ghi loopback dựa trên payload VNC gửi ra đầu tiên sau
+sự kiện, cho thấy có độ trễ cả ở chặng X11 → VNC và ở các chặng sau đó.
+
+Biến thể `-nonap` dùng trung bình 1,64% một lõi lúc idle và phím đầu tiên sau 30 giây idle có phản hồi
+55,6 ms. Mẫu 287,8 ms trong lượt lặp lại gồm khoảng 57,0 ms đến X11, 202,0 ms từ X11 đến VNC,
+26,2 ms từ VNC đến đồng bộ phía trình duyệt và 2,7 ms đến canvas. Giữ image gốc trên VM thử.
+
+### 5.27 Đối chứng TigerVNC trên Edge desktop
+
+Bản `dade020` chạy XFCE trên X server tích hợp RFB của TigerVNC. Kích thước guest giữ ở
+1024 × 768. Đo từ Edge viewport 1440 × 1080 qua VMware NAT như mục 5.26. Mỗi lượt chuẩn gồm
+90 phím, 30 click giữa và 30 click ở rìa cửa sổ thử cho mỗi giao thức VNC và RDP, sau các
+mẫu làm nóng. Lượt image phát hành có thêm một phím sau 30 giây idle.
+
+| Image | Mẫu | Input tối đa tại X11 | Canvas p95 | Canvas tối đa | Canvas ≥ 150 ms |
+|---|---:|---:|---:|---:|---:|
+| Xvfb và x11vnc | 300 | 59,5 ms | 78,1 ms | 186,0 ms | 2 |
+| TigerVNC thử, hai lượt | 600 | 67,9 ms | 54,6 ms | 121,0 ms | 0 |
+| TigerVNC build từ `dade020` | 301 | 69,5 ms | 54,9 ms | 178,2 ms | 1 |
+
+Phím đầu tiên sau idle hiện trên canvas sau **28,0 ms**. Ở lượt riêng dùng build chính
+thức và bắt gói loopback, 180 phím VNC có canvas tối đa 104,6 ms. Ước lượng chặng của
+mẫu 104,6 ms gồm 31,0 ms đến X11, 49,5 ms đến payload VNC đầu tiên, 17,1 ms đến đồng
+bộ của trình duyệt và 7,0 ms đến canvas. Cgroup ghi tám lần throttle, tổng 914.460 µs
+trong cửa sổ đo.
+
+Thử riêng trên VM với cùng tỷ lệ 0,5 lõi, rút chu kỳ cgroup từ 100 ms xuống 20 ms.
+Trong 180 phím VNC, X11 tối đa 22,0 ms và canvas tối đa 103,2 ms. Chặng VNC đến
+đồng bộ trình duyệt của mẫu đó khoảng 82,2 ms. Cgroup ghi 11 lần throttle, tổng
+92.462 µs trong cửa sổ đo. Bản triển khai giữ chu kỳ hiện tại.
+
+Image build trực tiếp trên AMD64 và ARM64 qua smoke test kiểm thiếu mật khẩu, UID
+mặc định 1000, mạng `none`, listener vòng lặp yêu cầu VNC Auth và dừng bằng
+SIGTERM. Trên VPS, lab mới dùng image ARM64 của `dade020` và AppArmor enforce.
+Edge nhận hình, phím và chuột ở VNC/RDP qua HTTPS. SSH chạy lệnh với UID 1000.
+UID 1000 trong node không đọc được tệp VNC Auth của listener UID 1001.
+Đã hủy lab, dọn tài khoản thử và kiểm readiness công khai.
+
+### 5.28 Lượt quay trên Ubuntu sạch
+
+VM Ubuntu 24.04.5 mới chưa có Docker. Bản `dade020` chạy lệnh cài có GUI
+và VM trong **460,4 giây**. Edge desktop trên cùng stack ghi các cảnh import YAML,
+preview, publish, giao bài và cập nhật Dashboard. Video cũng ghi ping ba node,
+thu và đóng phiên Shell/VNC, cấu hình OSPF với cảnh báo thụ động SID 9000010,
+nộp flag tăng 25 điểm và hủy bốn sandbox. Đối chiếu từng ID sau hủy ghi nhận
+0 container, bridge hoặc veth còn lại.
+
+Bản MP4/H.264 1920 × 1080 dài **632,5 giây**, đã giải mã toàn bộ để kiểm lỗi
+và kiểm hình các cảnh chính. Video có phụ đề tiếng Việt. Phần mô phỏng điều phối
+tấn công tự động của spec vẫn là mục mở.

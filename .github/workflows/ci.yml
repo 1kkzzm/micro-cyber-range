@@ -55,8 +55,8 @@ jobs:
         run: docker compose build api web
       - name: Validate packaged topology as backend user
         run: docker run --rm --network none --entrypoint crange cyberrange/backend:latest validate /srv/topologies/scenario-02-routing-monitor/topology.yaml
-      - name: Build node images
-        run: ./images/build-all.sh host router attacker
+      - name: Build managed node images
+        run: ./images/build-all.sh host router
       - name: Validate passive sensor configuration
         run: |
           ./images/build-all.sh ids
