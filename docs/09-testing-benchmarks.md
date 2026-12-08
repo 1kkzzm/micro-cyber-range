@@ -257,16 +257,16 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 
 | Bước | Bằng chứng hiện có | Điều kiện còn mở |
 |---|---|---|
-| 1. Kiến trúc và yêu cầu | SAD, sơ đồ component và trình tự, ERD, OpenAPI 3.0.3 có 40 đường dẫn và 50 thao tác. [SAD](03-architecture.md) · [ERD](06-database.md) · [OpenAPI](api/openapi-3.0.yaml) | Chưa thấy xác nhận thiết kế của giảng viên trước khi triển khai. [Issue 43](https://github.com/1kkzzm/micro-cyber-range/issues/43) |
+| 1. Kiến trúc và yêu cầu | SAD, sơ đồ component và trình tự, ERD, OpenAPI 3.0.3 có 41 đường dẫn và 51 thao tác. [SAD](03-architecture.md) · [ERD](06-database.md) · [OpenAPI](api/openapi-3.0.yaml) | Chưa thấy xác nhận thiết kế của giảng viên trước khi triển khai. [Issue 43](https://github.com/1kkzzm/micro-cyber-range/issues/43) |
 | 2. Lõi ảo hóa và mạng | Kiểm tra kết nối qua router, RIP/OSPF/BGP, QEMU với KVM và TCG. Hai sandbox riêng dùng cùng subnet vẫn ping nội bộ và không trao đổi frame trong mẫu đo. | |
 | 3. IaC và vòng đời sandbox | Import YAML, JSON và ZIP. Năm lượt VPS cấp 5 node trong 0,66–0,88 giây. Đã kiểm cgroup, dọn container/bridge/veth và phục hồi job sau khi Redis gián đoạn. | |
 | 4. API và cơ sở dữ liệu | API REST, RBAC/JWT, PostgreSQL, Celery/Redis. Đã kiểm giao bài, phân quyền và thu hồi phiên đang mở. Với bốn client tại gateway nội bộ VPS, p95 của 9 endpoint GET đều dưới 26 ms. Tạo tài khoản và đăng nhập với Argon2id đạt tối đa 110,0 ms trong lượt đo. | Mẫu đăng nhập chuyển đổi lần đầu từ bcrypt sang Argon2id mất 334,1 ms. |
 | 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Node đổi màu sau 6,4–35,0 ms từ lúc nhận WebSocket trong bốn lượt. Trên VPS bản `74803ca`, chín thao tác Start/Stop/Restart qua Edge có xác nhận trên giao diện trong tối đa 562,8 ms. | |
 | 6. Console HTML5 | Đã mở shell, VNC, SSH và RDP qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms. SSH qua Guacamole trên daemon remap chạy lệnh bằng UID guest 1000. | |
-| 7. Traffic và IDS | Đã kiểm Start/Stop qua REST và bắt gói lưu lượng nền HTTP/DNS/ICMP trên VPS dùng daemon remap. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
+| 7. Traffic và IDS | Đã kiểm Start/Stop qua REST, giao diện instructor và bắt gói lưu lượng nền trên VPS. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Bài `traffic-monitoring` có bài thực hành firewall chấm tự động. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
 | 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. | |
-| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Backend đạt 87,95% coverage ở lượt kiểm bản `d6c0afb`. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
-| 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có bảy bài. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
+| 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Backend đạt 88,09% coverage ở lượt kiểm bản `e7d65f0`. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
+| 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có tám bài trên VPS. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
 
 Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Tag `v0.5-alpha` được tạo cục bộ ở `c1fd933`, bản đã kiểm qua CLI và clone từ Git bundle. Release GitHub vẫn chưa có. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
 
@@ -372,3 +372,16 @@ chỉ phục vụ truy vấn tên miền nội bộ của lab.
 | Chạy | 5 | 6 / 6 | 5 / 5 |
 | Dừng | 0 | 0 / 0 | 0 / 0 |
 | Chạy lại | 5 | 5 / 5 | 6 / 6 |
+
+### 5.9 Lab Traffic Monitoring and Service Availability
+
+- Bản `e7d65f0` có bảng **Background traffic** cho instructor và admin. Instructor mở sandbox
+  của student qua Edge, bật hai profile, quan sát TCP handshake tới web và alert SID `9000011`
+  trên trang student. API danh mục và Start/Stop trả HTTP 403 khi gọi với quyền student.
+- Student áp dụng firewall từ shell trên trình duyệt. Checker không ping được web, vẫn đọc được
+  trang HTTP 200 và challenge được tự chấm **100 điểm**. Instructor dừng hai profile. Cửa sổ 4 giây
+  sau khi dừng có 0 gói phù hợp trên interface kiểm thử.
+- VPS xuất bản và giao bài cho bốn sinh viên demo. Backend **251 pass, 1 skip, 88,09% coverage**.
+  Frontend **71 pass**, lint và build đạt. Suricata nạp đủ tám rule, không có rule lỗi.
+- Chạy lại bài OSPF với image IDS mới. Alert SID `9000010` vào DB, WebSocket và Edge sau
+  **11,39 giây** tính từ lúc áp cấu hình OSPF. Sandbox đối chứng không nhận alert và đọc chéo trả 403.
