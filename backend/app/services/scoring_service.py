@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 
@@ -116,9 +117,13 @@ async def submit_flag(
 ) -> SubmitResult:
     if user.id != sandbox.owner_id:
         raise HTTPException(403, "Sandbox thuộc người dùng khác")
-    allowed = await event_bus.get_async_redis().eval(
-        _LIMIT, 1, f"flag-attempts:{sandbox.id}", str(uuid.uuid4())
-    )
+    try:
+        async with asyncio.timeout(1.0):
+            allowed = await event_bus.get_async_redis().eval(
+                _LIMIT, 1, f"flag-attempts:{sandbox.id}", str(uuid.uuid4())
+            )
+    except (RedisError, RuntimeError, TimeoutError) as exc:
+        raise HTTPException(503, "Không kiểm tra được giới hạn nộp flag, thử lại sau") from exc
     if not allowed:
         raise HTTPException(429, "Tối đa 10 lượt nộp mỗi phút")
     challenge = await db.scalar(

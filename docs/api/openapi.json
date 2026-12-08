@@ -3656,10 +3656,14 @@
         "properties": {
           "username": {
             "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
             "title": "Username"
           },
           "password": {
             "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
             "title": "Password"
           }
         },

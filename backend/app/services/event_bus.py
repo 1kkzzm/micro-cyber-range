@@ -37,11 +37,16 @@ def _encode(event: dict) -> str:
 _sync_client: redis.Redis | None = None
 
 
-def publish_sync(channel: str, event: dict) -> None:
+def get_sync_redis() -> redis.Redis:
+    """Client Redis đồng bộ dùng lại giữa các task của Celery worker."""
     global _sync_client
     if _sync_client is None:
         _sync_client = redis.Redis.from_url(settings.redis_url)
-    _sync_client.publish(channel, _encode(event))
+    return _sync_client
+
+
+def publish_sync(channel: str, event: dict) -> None:
+    get_sync_redis().publish(channel, _encode(event))
 
 
 # ---- async (FastAPI) ------------------------------------------------------ #

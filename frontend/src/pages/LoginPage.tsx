@@ -44,7 +44,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+    <div className="grid min-h-[100dvh] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <section
         aria-hidden="true"
         className="graph-canvas relative hidden items-center justify-center overflow-hidden border-r border-line lg:flex"
@@ -53,18 +53,18 @@ export default function LoginPage() {
       </section>
 
       <main className="flex items-center justify-center p-6">
-        <div className="w-full max-w-sm space-y-8">
+        <div className="w-full max-w-sm space-y-6">
           <div className="space-y-3">
             <div className="flex items-center gap-3">
               <BrandMark size={36} />
-              <span className="text-lg font-semibold tracking-tight">Micro Cyber Range</span>
+              <span className="text-lg font-bold tracking-tight">Micro Cyber Range</span>
             </div>
             <p className="text-muted">
               Isolated network sandboxes for hands-on security training. Sign in to open your labs.
             </p>
           </div>
 
-          <form onSubmit={submit} className="space-y-4">
+          <form onSubmit={submit} className="card space-y-4 p-5">
             <label className="field">
               <span className="field-label">Username</span>
               <input
@@ -126,7 +126,7 @@ function RangeSketch() {
           y1={at(a).y}
           x2={at(b).x}
           y2={at(b).y}
-          stroke="oklch(0.42 0.018 255)"
+          stroke="#232f42"
           strokeWidth="2"
           strokeDasharray={b === "a" ? "5 6" : undefined}
         />
@@ -137,9 +137,9 @@ function RangeSketch() {
             cx={n.x}
             cy={n.y}
             r="22"
-            fill="oklch(0.21 0.014 255)"
+            fill="#141d2b"
             stroke={KIND_STYLE[n.kind].color}
-            strokeWidth="3"
+            strokeWidth="2.5"
           />
           <text
             x={n.x}
@@ -157,7 +157,7 @@ function RangeSketch() {
             y={n.y + 42}
             textAnchor="middle"
             fontSize="12"
-            fill="oklch(0.78 0.012 255)"
+            fill="#a4b1cd"
             fontFamily="var(--font-mono)"
           >
             {n.label}

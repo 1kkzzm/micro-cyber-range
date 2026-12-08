@@ -52,10 +52,10 @@ export const useUsers = (q: string, offset: number) =>
     queryFn: () => api<Page<User>>(`/users?${new URLSearchParams({ q, offset: String(offset) })}`),
   });
 
-export const useScenarios = (live = false) =>
+export const useScenarios = (live = false, offset = 0) =>
   useQuery({
-    queryKey: qk.scenarios,
-    queryFn: () => api<Page<ScenarioSummary>>("/scenarios"),
+    queryKey: offset ? [...qk.scenarios, offset] : qk.scenarios,
+    queryFn: () => api<Page<ScenarioSummary>>(offset ? `/scenarios?offset=${offset}` : "/scenarios"),
     refetchInterval: live ? 5000 : false,
     refetchOnWindowFocus: live,
   });
@@ -89,14 +89,18 @@ export const useAssignmentStudents = (q: string) =>
   });
 
 const transientStatuses = ["pending", "provisioning", "stopping", "resetting", "destroying"];
-export const useSandboxes = (filters = "") =>
-  useQuery({
-    queryKey: [...qk.sandboxes, filters],
-    queryFn: () => api<Page<Sandbox>>(`/sandboxes${filters ? `?${filters}` : ""}`),
-    refetchInterval: (query) => query.state.data?.items.some(
+export const useSandboxes = (filters = "", offset = 0) => {
+  const params = new URLSearchParams(filters);
+  if (offset > 0) params.set("offset", String(offset));
+  const query = params.toString();
+  return useQuery({
+    queryKey: offset > 0 ? [...qk.sandboxes, filters, offset] : [...qk.sandboxes, filters],
+    queryFn: () => api<Page<Sandbox>>(`/sandboxes${query ? `?${query}` : ""}`),
+    refetchInterval: (queryState) => queryState.state.data?.items.some(
       (sandbox) => transientStatuses.includes(sandbox.status),
     ) ? 2000 : false,
   });
+};
 
 export const useSandbox = (id: string) =>
   useQuery({

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
+from kombu.exceptions import OperationalError
 from redis.exceptions import RedisError
 from sqlalchemy import func, select
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import AdminUser, DbSession
 from app.models import AuditLog
@@ -64,7 +66,12 @@ async def cleanup(_: AdminUser, body: CleanupRequest | None = None) -> JobAccept
     # Worker (host netns, có Docker socket) mới làm được -> giao qua Celery, trả 202 + job_id.
     from app.workers.tasks.maintenance import cleanup_orphans
 
-    job = cleanup_orphans.delay(prune_storage=bool(body and body.prune_storage))
+    try:
+        job = await run_in_threadpool(
+            cleanup_orphans.delay, prune_storage=bool(body and body.prune_storage)
+        )
+    except (OperationalError, RedisError, OSError) as exc:
+        raise HTTPException(503, "Không gửi được yêu cầu dọn tài nguyên tới worker") from exc
     return JobAccepted(job_id=job.id)
 
 

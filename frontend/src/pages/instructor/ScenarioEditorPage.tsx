@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { yaml } from "@codemirror/lang-yaml";
-import CodeMirror from "@uiw/react-codemirror";
+import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { CheckCircle2, Eye, Save, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -12,6 +12,8 @@ import TopologyGraph from "../../components/topology/TopologyGraph";
 import EmptyState from "../../components/ui/EmptyState";
 import Loading from "../../components/ui/Loading";
 import PageHeader from "../../components/ui/PageHeader";
+
+const YAML_EXTENSIONS = [yaml(), EditorView.lineWrapping];
 
 const TEMPLATE = `apiVersion: cyberrange.io/v1
 kind: Lab
@@ -49,6 +51,8 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
   const queries = useQueryClient();
   const validate = useValidateYaml();
   const preview = usePreviewYaml();
+  const validation = validate.variables === text ? validate.data : undefined;
+  const graph = preview.variables === text ? preview.data : undefined;
   const save = useMutation({
     mutationFn: () => base
       ? api(`/scenarios/${base.scenario.id}`, {
@@ -70,14 +74,14 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
         description={base ? base.scenario.title : "Describe the lab topology in YAML. Validate and preview before saving."}
         actions={
           <>
-            <button className="btn-ghost" onClick={() => validate.mutate(text)}>
-              <CheckCircle2 size={14} aria-hidden="true" /> Validate
+            <button className="btn-ghost" disabled={validate.isPending} onClick={() => validate.mutate(text)}>
+              <CheckCircle2 size={14} aria-hidden="true" /> {validate.isPending ? "Validating…" : "Validate"}
             </button>
-            <button className="btn-ghost" onClick={() => preview.mutate(text)}>
-              <Eye size={14} aria-hidden="true" /> Preview
+            <button className="btn-ghost" disabled={preview.isPending} onClick={() => preview.mutate(text)}>
+              <Eye size={14} aria-hidden="true" /> {preview.isPending ? "Previewing…" : "Preview"}
             </button>
             {base && revision && base.etag !== revision.etag && (
-              <button className="btn-ghost" onClick={() => {
+              <button className="btn-ghost" disabled={save.isPending} onClick={() => {
                 if (window.confirm("Load the latest version and discard the current draft?")) {
                   setBase(revision);
                   setText(revision.scenario.topology_yaml);
@@ -86,38 +90,40 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
               }}>Load latest</button>
             )}
             <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>
-              <Save size={14} aria-hidden="true" /> Save
+              <Save size={14} aria-hidden="true" /> {save.isPending ? "Saving…" : "Save"}
             </button>
           </>
         }
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="min-w-0 overflow-hidden rounded-panel border border-line">
-          <CodeMirror value={text} onChange={setText} extensions={[yaml()]} theme="dark"
-            height="calc(100vh - 210px)" minHeight="420px" className="text-sm" aria-label="Scenario YAML" />
+          <CodeMirror value={text} onChange={setText} editable={!save.isPending} readOnly={save.isPending}
+            extensions={YAML_EXTENSIONS} theme="dark"
+            height="calc(100dvh - 210px)" minHeight="420px" className="text-sm" aria-label="Scenario YAML" />
         </div>
 
         <div className="min-w-0 space-y-3">
-          {validate.data &&
-            (validate.data.valid ? (
+          {validation &&
+            (validation.valid ? (
               <div className="notice notice-ok">
                 <CheckCircle2 size={16} aria-hidden="true" />
-                <span>Valid — {validate.data.node_count} node,{" "}
-                {validate.data.network_count} network</span>
+                <span>Valid — {validation.node_count} node,{" "}
+                {validation.network_count} network</span>
               </div>
             ) : (
               <ul className="notice notice-bad flex-col">
-                {validate.data.errors?.map((e) => (
+                {validation.errors?.map((e) => (
                   <li key={e} className="flex gap-2 text-sm"><XCircle size={14} className="mt-0.5 flex-none" aria-hidden="true" /> {e}</li>
                 ))}
               </ul>
             ))}
-          {validate.data?.warnings?.map((warning) => (
+          {validation?.warnings?.map((warning) => (
             <p className="notice notice-warn" key={warning}>{warning}</p>
           ))}
-          <ApiErrorBox error={validate.error ?? preview.error ?? save.error} />
-          {preview.data ? (
-            <TopologyGraph graph={preview.data} height={600} />
+          <ApiErrorBox error={save.error ?? (validate.variables === text ? validate.error : null)
+            ?? (preview.variables === text ? preview.error : null)} />
+          {graph ? (
+            <TopologyGraph graph={graph} height={600} />
           ) : (
             <div className="card">
               <EmptyState icon={Eye} title="No preview yet">

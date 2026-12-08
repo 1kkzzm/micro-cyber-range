@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { useAssignmentStudents, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../../api/hooks";
 import type { Sandbox } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import TablePagination from "../../components/TablePagination";
 import LabOperationStatus from "../../components/topology/LabOperationStatus";
 import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
@@ -20,11 +21,10 @@ export default function SandboxesPage() {
   if (onlyBlocked) filters.set("cleanup_blocked", "true");
   if (scenario) filters.set("scenario_id", scenario);
   if (owner) filters.set("owner_id", owner);
-  const sandboxes = useSandboxes(filters.toString());
+  const filterKey = filters.toString();
   const scenarios = useScenarios();
   const students = useAssignmentStudents(search);
   const create = useCreateSandbox();
-  const visible = sandboxes.data?.items.filter((s) => showDestroyed || s.status !== "destroyed") ?? [];
   const names = new Map(students.data?.items.map((student) => [student.id, student.username]));
 
   return (
@@ -33,7 +33,7 @@ export default function SandboxesPage() {
         title="Sandboxes"
         description="Every student sandbox. Filter by scenario or student, or create one on a student's behalf."
       />
-      <ApiErrorBox error={sandboxes.error ?? scenarios.error ?? students.error ?? create.error} />
+      <ApiErrorBox error={scenarios.error ?? students.error ?? create.error} />
       <div className="card space-y-4">
         <div className="flex flex-wrap items-end gap-4">
           <label className="field w-full sm:w-56"><span className="field-label">Scenario</span>
@@ -64,6 +64,27 @@ export default function SandboxesPage() {
           onChange={(event) => setShowDestroyed(event.target.checked)} />
           Show destroyed</label>
       </div>
+      <SandboxList key={filterKey} filters={filterKey} showDestroyed={showDestroyed} names={names} />
+    </div>
+  );
+}
+
+function SandboxList({
+  filters,
+  showDestroyed,
+  names,
+}: {
+  filters: string;
+  showDestroyed: boolean;
+  names: Map<string, string>;
+}) {
+  const [offset, setOffset] = useState(0);
+  const sandboxes = useSandboxes(filters, offset);
+  const visible = sandboxes.data?.items.filter((s) => showDestroyed || s.status !== "destroyed") ?? [];
+
+  return (
+    <>
+      <ApiErrorBox error={sandboxes.error} />
       {sandboxes.isPending && <SkeletonRows rows={3} />}
       {sandboxes.data && (
         <div className="card card-flush overflow-x-auto">
@@ -82,9 +103,16 @@ export default function SandboxesPage() {
               ))}</tbody>
             </table>
           )}
+          <TablePagination
+            data={sandboxes.data}
+            offset={offset}
+            onChange={setOffset}
+            pending={sandboxes.isPending}
+            label="Sandbox pages"
+          />
         </div>
       )}
-    </div>
+    </>
   );
 }
 

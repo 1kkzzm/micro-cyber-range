@@ -110,13 +110,10 @@ def collect_system_snapshot() -> dict:
 
     API đọc key này cho trang Admin › System; TTL 60 s để snapshot cũ tự hết hạn khi worker chết.
     """
-    import redis
-
-    from app.core.config import settings
-    from app.services import system_service
+    from app.services import event_bus, system_service
 
     snap = system_service.take_snapshot()
-    redis.Redis.from_url(settings.redis_url).set(
+    event_bus.get_sync_redis().set(
         system_service.SNAPSHOT_KEY,
         system_service.encode_snapshot(snap),
         ex=system_service.SNAPSHOT_TTL_SECONDS,

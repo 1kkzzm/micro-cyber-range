@@ -68,21 +68,21 @@ export function StatsView({ data, history }: { data: Stats; history: Point[] }) 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="card space-y-3">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-sm text-muted">CPU (whole host)</span>
-            <span className="text-2xl font-semibold tabular">{data.cpu_percent.toFixed(1)}%</span>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-subtle">CPU (whole host)</span>
+            <span className="font-mono text-2xl font-bold tabular text-fg">{data.cpu_percent.toFixed(1)}%</span>
           </div>
-          <Sparkline values={history.map((h) => h.cpu)} color="#5ab4f2" label="CPU, last 5 min" />
-          <div className="text-xs text-subtle">
+          <Sparkline values={history.map((h) => h.cpu)} color="#9fef00" label="CPU, last 5 min" />
+          <div className="font-mono text-xs text-subtle">
             load avg: {data.load_avg.map((x) => x.toFixed(2)).join(" · ")}
           </div>
         </div>
         <div className="card space-y-3">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-sm text-muted">RAM (Cyber Range)</span>
-            <span className="text-2xl font-semibold tabular">{appMem == null ? "—" : `${appMem} MB`}</span>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-subtle">RAM (Cyber Range)</span>
+            <span className="font-mono text-2xl font-bold tabular text-fg">{appMem == null ? "—" : `${appMem} MB`}</span>
           </div>
-          <Sparkline values={history.map((h) => h.mem)} color="#a69cf5" label="RAM, last 5 min" />
-          <div className="text-xs text-subtle">
+          <Sparkline values={history.map((h) => h.mem)} color="#a4b1cd" label="RAM, last 5 min" />
+          <div className="font-mono text-xs text-subtle">
             {appMem == null
               ? "no data from the worker yet"
               : `platform ${data.app_mem_platform_mb} MB · sandboxes ${data.app_mem_sandboxes_mb} MB · ` +
@@ -172,11 +172,12 @@ export function Sparkline({
     <svg
       viewBox={`0 0 ${w} ${h}`}
       preserveAspectRatio="none"
-      className="h-12 w-full rounded-control bg-canvas"
+      className="h-12 w-full rounded-control border border-line bg-canvas"
       role="img"
       aria-label={label}
     >
-      <polygon points={`${first},${h} ${pts} ${last},${h}`} fill={color} fillOpacity="0.14" />
+      <line x1="0" y1={h / 2} x2={w} y2={h / 2} stroke="#232f42" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <polygon points={`${first},${h} ${pts} ${last},${h}`} fill={color} fillOpacity="0.1" />
       <polyline
         points={pts}
         fill="none"
@@ -192,8 +193,8 @@ export function Sparkline({
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="card">
-      <div className="text-sm text-muted">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular">{value}</div>
+      <div className="font-mono text-[11px] uppercase tracking-wider text-subtle">{label}</div>
+      <div className="mt-1.5 font-mono text-2xl font-bold tabular text-fg">{value}</div>
     </div>
   );
 }

@@ -63,6 +63,20 @@ export default function TopologyGraph({
   useEffect(() => {
     if (!container.current) return;
     const elements = JSON.parse(structure) as ReturnType<typeof toElements>;
+    const key = layoutKey ? `cyberrange:layout:${layoutKey}` : null;
+    let saved: Record<string, { x: number; y: number }> | null = null;
+    if (key) {
+      try {
+        const raw = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, { x: number; y: number }>;
+        const nodeIds = elements.filter((el) => el.group === "nodes").map((el) => el.data.id);
+        if (
+          nodeIds.length > 0
+          && nodeIds.every((id) => Number.isFinite(raw?.[id]?.x) && Number.isFinite(raw?.[id]?.y))
+        ) {
+          saved = raw;
+        }
+      } catch { /* Layout remains usable without browser storage. */ }
+    }
     const instance = cytoscape({
       container: container.current,
       elements,
@@ -73,9 +87,9 @@ export default function TopologyGraph({
           selector: "node",
           style: {
             label: "data(label)",
-            "background-color": "#131f2e",
+            "background-color": "#141d2b",
             shape: "round-rectangle",
-            color: "#eef4fb",
+            color: "#f1f5f9",
             "font-size": 13,
             "font-weight": 600,
             "text-valign": "bottom",
@@ -101,9 +115,9 @@ export default function TopologyGraph({
           style: {
             width: 108,
             height: 34,
-            "background-color": "#192a3b",
+            "background-color": "#1a2332",
             "border-width": 1,
-            "border-color": "#455b72",
+            "border-color": "#324158",
             color: "data(color)",
             "font-size": 11,
             "text-valign": "center",
@@ -113,26 +127,33 @@ export default function TopologyGraph({
         },
         {
           selector: "node:selected",
-          style: { "underlay-color": "#67d7fc", "underlay-opacity": 0.25, "underlay-padding": 5 },
+          style: { "underlay-color": "#9fef00", "underlay-opacity": 0.2, "underlay-padding": 5 },
         },
         {
           selector: "edge",
-          style: { width: 2, "line-color": "#536880", "curve-style": "bezier" },
+          style: { width: 2, "line-color": "#324158", "curve-style": "bezier" },
         },
         {
           selector: "edge.link-hover, edge:selected",
           style: {
-            "line-color": "#93b5d0",
+            "line-color": "#a4b1cd",
             label: "data(label)",
             "font-size": 11,
-            color: "#eef4fb",
-            "text-background-color": "#101c29",
+            color: "#f1f5f9",
+            "text-background-color": "#0b121f",
             "text-background-opacity": 1,
             "text-background-padding": "3px",
           },
         },
       ],
-      layout: autoLayout,
+      layout: saved
+        ? {
+            name: "preset",
+            positions: saved,
+            fit: true,
+            padding: 30,
+          }
+        : autoLayout,
     });
     instance.on("tap", "node", (e) => {
       const id = e.target.id() as string;
@@ -141,18 +162,7 @@ export default function TopologyGraph({
     instance.on("tap", (e) => e.target === instance && selectRef.current?.(null));
     instance.on("mouseover", "edge", (e) => e.target.addClass("link-hover"));
     instance.on("mouseout", "edge", (e) => e.target.removeClass("link-hover"));
-    if (layoutKey) {
-      const key = `cyberrange:layout:${layoutKey}`;
-      try {
-        const saved = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, { x: number; y: number }>;
-        instance.batch(() => {
-          instance.nodes().forEach((node) => {
-            const pos = saved?.[node.id()];
-            if (Number.isFinite(pos?.x) && Number.isFinite(pos?.y)) node.position(pos);
-          });
-        });
-        if (Object.keys(saved ?? {}).length) instance.fit(undefined, 30);
-      } catch { /* Layout remains usable without browser storage. */ }
+    if (key) {
       instance.on("dragfree", "node", () => {
         try {
           const positions = instance.nodes().map((node) => [node.id(), node.position()] as const);

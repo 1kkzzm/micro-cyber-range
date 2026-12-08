@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { qk, useUsers } from "../../api/hooks";
 import type { Role, User } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import TablePagination from "../../components/TablePagination";
 import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
 import StatusBadge from "../../components/ui/StatusBadge";
@@ -163,17 +164,13 @@ export default function UsersPage() {
               </tbody>
             </table>
           )}
-          {page.total > page.limit && (
-            <nav className="flex flex-wrap items-center justify-between gap-2 px-4 py-3" aria-label="User pages">
-              <span className="text-sm text-muted">{offset + 1}–{Math.min(offset + page.limit, page.total)} of {page.total}</span>
-              <div className="flex gap-2">
-                <button className="btn-ghost btn-sm" disabled={offset === 0}
-                  onClick={() => setOffset(Math.max(0, offset - page.limit))}>Previous</button>
-                <button className="btn-ghost btn-sm" disabled={offset + page.limit >= page.total}
-                  onClick={() => setOffset(offset + page.limit)}>Next</button>
-              </div>
-            </nav>
-          )}
+          <TablePagination
+            data={page}
+            offset={offset}
+            onChange={setOffset}
+            pending={users.isPending}
+            label="User pages"
+          />
         </div>
       )}
     </div>

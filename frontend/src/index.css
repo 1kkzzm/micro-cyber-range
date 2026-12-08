@@ -2,41 +2,41 @@
 @import "@xterm/xterm/css/xterm.css";
 
 /*
- * Design tokens. One dark theme (the range is used in long sessions next to a terminal).
- * Neutrals are tinted toward blue (hue 255) so panels, lines and text belong to one family;
- * the single accent (azure) is reserved for primary actions, selection and links.
- * Status colors carry meaning only: ok / warn / bad.
+ * Design tokens. Crisp flat tactical dark palette (zero gradients, zero neon glow):
+ * Deep obsidian/navy slate surfaces + hairline borders + single high-contrast lime accent (#9fef00).
+ * Status colors carry semantic meaning only: ok / warn / bad.
  */
 @theme {
   --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --color-canvas: oklch(0.165 0.012 255);
-  --color-sidebar: oklch(0.19 0.013 255);
-  --color-surface: oklch(0.21 0.014 255);
-  --color-raised: oklch(0.255 0.016 255);
-  --color-line: oklch(0.32 0.016 255);
-  --color-line-strong: oklch(0.42 0.018 255);
+  --color-canvas: #0b121f;
+  --color-sidebar: #0f1726;
+  --color-surface: #141d2b;
+  --color-raised: #1a2332;
+  --color-line: #232f42;
+  --color-line-strong: #324158;
 
-  --color-fg: oklch(0.96 0.005 255);
-  --color-muted: oklch(0.78 0.012 255);
-  --color-subtle: oklch(0.66 0.014 255);
+  --color-fg: #f1f5f9;
+  --color-muted: #a4b1cd;
+  --color-subtle: #8596b2;
 
-  --color-accent: oklch(0.76 0.12 240);
-  --color-accent-strong: oklch(0.54 0.17 255);
-  --color-accent-hover: oklch(0.6 0.17 255);
+  --color-accent: #9fef00;
+  --color-accent-strong: #9fef00;
+  --color-accent-hover: #b2ff1a;
+  --color-accent-fg: #0b121f;
 
-  --color-ok: oklch(0.78 0.15 155);
-  --color-warn: oklch(0.83 0.14 82);
-  --color-bad: oklch(0.74 0.15 20);
-  --color-bad-strong: oklch(0.55 0.19 22);
-  --color-bad-hover: oklch(0.61 0.19 22);
+  --color-ok: #9fef00;
+  --color-warn: #ffaf00;
+  --color-bad: #ff4d4f;
+  --color-bad-strong: #dc2626;
+  --color-bad-hover: #b91c1c;
 
-  --radius-control: 0.375rem;
-  --radius-panel: 0.625rem;
+  --radius-control: 0.25rem;
+  --radius-panel: 0.375rem;
 
-  --shadow-panel: 0 1px 0 oklch(1 0 0 / 0.03) inset, 0 1px 2px oklch(0 0 0 / 0.35);
-  --shadow-pop: 0 8px 24px oklch(0 0 0 / 0.4);
+  --shadow-panel: none;
+  --shadow-pop: 0 12px 28px rgb(0 0 0 / 0.45);
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -62,7 +62,7 @@
     text-wrap: balance;
   }
   ::selection {
-    background: oklch(0.54 0.17 255 / 0.55);
+    background: rgb(159 239 0 / 0.24);
     color: var(--color-fg);
   }
   :focus-visible {
@@ -111,10 +111,10 @@
 
   /* Headings */
   .page-title {
-    font-size: 1.375rem;
-    line-height: 1.25;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 1.5rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -0.025em;
   }
   .page-lead {
     margin-top: 0.25rem;
@@ -125,9 +125,10 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     line-height: 1.3;
     font-weight: 600;
+    letter-spacing: -0.01em;
   }
   .panel-title svg {
     color: var(--color-subtle);
@@ -165,7 +166,8 @@
   }
   .btn-primary {
     background: var(--color-accent-strong);
-    color: #fff;
+    color: var(--color-accent-fg);
+    font-weight: 600;
   }
   .btn-primary:hover {
     background: var(--color-accent-hover);
@@ -188,11 +190,11 @@
   /* Destructive action that sits in a dense row: outlined until hovered. */
   .btn-danger-quiet {
     background: transparent;
-    border-color: oklch(0.74 0.15 20 / 0.45);
+    border-color: rgb(255 77 79 / 0.4);
     color: var(--color-bad);
   }
   .btn-danger-quiet:hover {
-    background: oklch(0.74 0.15 20 / 0.14);
+    background: rgb(255 77 79 / 0.12);
     border-color: var(--color-bad);
   }
   .btn:disabled,
@@ -236,7 +238,7 @@
   }
   .input:focus-visible {
     border-color: var(--color-accent);
-    outline: 2px solid oklch(0.76 0.12 240 / 0.35);
+    outline: 2px solid rgb(159 239 0 / 0.28);
     outline-offset: 0;
   }
   .input:disabled {
@@ -272,11 +274,14 @@
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    border-radius: 999px;
-    padding: 0.0625rem 0.5rem;
-    font-size: 0.75rem;
+    border-radius: var(--radius-control);
+    padding: 0.125rem 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
     line-height: 1.25rem;
     font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     white-space: nowrap;
     border: 1px solid var(--badge-line, var(--color-line));
     background: var(--badge-bg, var(--color-raised));
@@ -291,23 +296,23 @@
   }
   .badge-ok {
     --badge-fg: var(--color-ok);
-    --badge-bg: oklch(0.78 0.15 155 / 0.12);
-    --badge-line: oklch(0.78 0.15 155 / 0.3);
+    --badge-bg: rgb(159 239 0 / 0.1);
+    --badge-line: rgb(159 239 0 / 0.32);
   }
   .badge-warn {
     --badge-fg: var(--color-warn);
-    --badge-bg: oklch(0.83 0.14 82 / 0.12);
-    --badge-line: oklch(0.83 0.14 82 / 0.3);
+    --badge-bg: rgb(255 175 0 / 0.1);
+    --badge-line: rgb(255 175 0 / 0.32);
   }
   .badge-bad {
     --badge-fg: var(--color-bad);
-    --badge-bg: oklch(0.74 0.15 20 / 0.12);
-    --badge-line: oklch(0.74 0.15 20 / 0.3);
+    --badge-bg: rgb(255 77 79 / 0.1);
+    --badge-line: rgb(255 77 79 / 0.32);
   }
   .badge-info {
-    --badge-fg: var(--color-accent);
-    --badge-bg: oklch(0.76 0.12 240 / 0.12);
-    --badge-line: oklch(0.76 0.12 240 / 0.3);
+    --badge-fg: var(--color-fg);
+    --badge-bg: rgb(164 177 205 / 0.1);
+    --badge-line: var(--color-line-strong);
   }
 
   /* Notices */
@@ -328,18 +333,18 @@
   }
   .notice-bad {
     --notice-fg: var(--color-bad);
-    --notice-bg: oklch(0.74 0.15 20 / 0.1);
-    --notice-line: oklch(0.74 0.15 20 / 0.35);
+    --notice-bg: rgb(255 77 79 / 0.08);
+    --notice-line: rgb(255 77 79 / 0.32);
   }
   .notice-warn {
     --notice-fg: var(--color-warn);
-    --notice-bg: oklch(0.83 0.14 82 / 0.1);
-    --notice-line: oklch(0.83 0.14 82 / 0.35);
+    --notice-bg: rgb(255 175 0 / 0.08);
+    --notice-line: rgb(255 175 0 / 0.32);
   }
   .notice-ok {
     --notice-fg: var(--color-ok);
-    --notice-bg: oklch(0.78 0.15 155 / 0.1);
-    --notice-line: oklch(0.78 0.15 155 / 0.35);
+    --notice-bg: rgb(159 239 0 / 0.08);
+    --notice-line: rgb(159 239 0 / 0.32);
   }
   .notice-info {
     --notice-fg: var(--color-muted);
@@ -354,8 +359,11 @@
   .data-table th {
     padding: 0.625rem 0.75rem;
     text-align: left;
-    font-size: 0.8125rem;
-    font-weight: 500;
+    background: rgb(26 35 50 / 0.65);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--color-subtle);
     border-bottom: 1px solid var(--color-line);
     white-space: nowrap;
@@ -372,7 +380,7 @@
     transition: background-color 120ms var(--ease-out-expo);
   }
   .data-table tbody tr:hover {
-    background: oklch(1 0 0 / 0.025);
+    background: rgb(26 35 50 / 0.55);
   }
   .data-table .num {
     text-align: right;
@@ -407,29 +415,24 @@
   }
   .skeleton {
     border-radius: var(--radius-control);
-    background: linear-gradient(
-      90deg,
-      var(--color-raised) 0%,
-      oklch(0.3 0.016 255) 50%,
-      var(--color-raised) 100%
-    );
-    background-size: 200% 100%;
-    animation: skeleton-sweep 1.4s linear infinite;
+    background: var(--color-raised);
+    animation: skeleton-pulse 1.5s ease-in-out infinite;
   }
-  @keyframes skeleton-sweep {
-    from {
-      background-position: 200% 0;
+  @keyframes skeleton-pulse {
+    0%,
+    100% {
+      opacity: 0.55;
     }
-    to {
-      background-position: -200% 0;
+    50% {
+      opacity: 1;
     }
   }
 
-  /* Topology canvas: a quiet measurement grid behind the graph. */
+  /* Topology canvas: a clean tactical measurement grid behind the graph. */
   .graph-canvas {
     background-color: var(--color-canvas);
-    background-image: radial-gradient(oklch(0.38 0.018 255 / 0.55) 1px, transparent 1px);
-    background-size: 22px 22px;
+    background-image: radial-gradient(#1b2638 1px, transparent 1px);
+    background-size: 24px 24px;
   }
 
   /* Collapsible run output (red team panel) */
@@ -459,10 +462,17 @@
     background-color: var(--color-canvas) !important;
     font-family: var(--font-mono);
   }
+  .cm-editor .cm-scroller {
+    font-family: var(--font-mono);
+  }
   .cm-editor .cm-gutters {
+    flex-shrink: 0;
     background-color: var(--color-sidebar) !important;
     border-right: 1px solid var(--color-line) !important;
     color: var(--color-subtle) !important;
+  }
+  .cm-editor .cm-content {
+    padding-left: 0.25rem;
   }
   .cm-editor .cm-activeLine,
   .cm-editor .cm-activeLineGutter {

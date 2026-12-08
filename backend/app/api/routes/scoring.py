@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 from fastapi import APIRouter, HTTPException, status
+from kombu.exceptions import OperationalError
+from redis.exceptions import RedisError
 from sqlalchemy import func, select
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, StaffUser
 from app.models import Award, Challenge, CheckResult, Sandbox, UserRole
@@ -83,11 +87,21 @@ async def run_checks_now(sandbox_id: uuid.UUID, db: DbSession, user: CurrentUser
         raise HTTPException(403, "Sandbox thuộc người dùng khác")
     if sandbox.status.value != "running":
         raise HTTPException(409, "Sandbox chưa chạy")
-    if not await event_bus.get_async_redis().set(
-        f"checks:request:{sandbox_id}", "1", nx=True, ex=10
-    ):
+    try:
+        async with asyncio.timeout(1.0):
+            accepted = await event_bus.get_async_redis().set(
+                f"checks:request:{sandbox_id}", "1", nx=True, ex=10
+            )
+    except (RedisError, RuntimeError, TimeoutError) as exc:
+        raise HTTPException(
+            503, "Không kiểm tra được trạng thái cooldown check, thử lại sau"
+        ) from exc
+    if not accepted:
         raise HTTPException(429, "Chờ 10 giây trước khi chạy lại")
-    job = run_checks.delay(str(sandbox_id))
+    try:
+        job = await run_in_threadpool(run_checks.delay, str(sandbox_id))
+    except (OperationalError, RedisError, OSError) as exc:
+        raise HTTPException(503, "Không gửi được yêu cầu chạy check tới worker") from exc
     return JobAccepted(job_id=job.id)
 
 
