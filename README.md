@@ -28,8 +28,9 @@ CR_SEED_DEMO=1 ./setup.sh --managed --gui
 ```
 
 Mở `http://localhost:8080`. Setup in mật khẩu admin ở cuối và in mật khẩu instructor `teacher`
-cùng các student `sv01`–`sv04` khi tạo mới. Trên Linux bridge, mỗi student demo thấy bảy bài đã giao,
-gồm định tuyến, kiểm soát truy cập web, phân tích bằng chứng, CTF và Guacamole. [Hướng dẫn triển khai](docs/11-deployment.md)
+cùng các student `sv01`–`sv04` khi tạo mới. Trên Linux bridge, mỗi student demo thấy tám bài đã giao,
+gồm định tuyến, kiểm soát truy cập web, phân tích bằng chứng, CTF, giám sát lưu lượng và Guacamole.
+[Hướng dẫn triển khai](docs/11-deployment.md)
 
 Phát triển: xem [docs/10-dev-workflow.md](docs/10-dev-workflow.md). Tóm tắt:
 
