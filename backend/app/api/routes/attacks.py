@@ -5,6 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Query, status
 from kombu.exceptions import OperationalError
+from redis.exceptions import RedisError
 from sqlalchemy import func, select
 from starlette.concurrency import run_in_threadpool
 
@@ -130,7 +131,10 @@ async def run_campaign_now(sandbox_id: uuid.UUID, db: DbSession, user: StaffUser
     endpoint này là cách giảng viên kích hoạt thủ công cho 1 sandbox.
     """
     sandbox = await _load_running_sandbox(db, sandbox_id)
-    job = run_campaign.delay(str(sandbox.id))
+    try:
+        job = await run_in_threadpool(run_campaign.delay, str(sandbox.id))
+    except (OperationalError, RedisError, OSError) as exc:
+        raise HTTPException(503, "Không gửi được yêu cầu chạy campaign tới worker") from exc
     return JobAccepted(job_id=job.id)
 
 

@@ -6,12 +6,16 @@ Swagger UI: http://localhost:8000/docs   |   OpenAPI JSON: /openapi.json
 
 from __future__ import annotations
 
+import re
+import uuid
 from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.router import api_router
 from app.api.ws.routes import router as ws_router
@@ -22,6 +26,39 @@ from app.db.session import AsyncSessionLocal
 from app.models import User, UserRole
 
 log = structlog.get_logger()
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+class RequestIdMiddleware:
+    """Attach a bounded X-Request-ID header and structlog contextvar per request."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+
+        req_id = None
+        for name, value in scope.get("headers", ()):
+            if name == b"x-request-id":
+                candidate = value.decode("latin1", errors="ignore").strip()
+                if _REQUEST_ID_RE.fullmatch(candidate):
+                    req_id = candidate
+                break
+        if req_id is None:
+            req_id = uuid.uuid4().hex
+
+        async def send_with_request_id(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-ID"] = req_id
+            await send(message)
+
+        with structlog.contextvars.bound_contextvars(request_id=req_id):
+            await self.app(scope, receive, send_with_request_id)
+
 
 TAGS = [
     {"name": "auth", "description": "Đăng nhập, JWT, WS ticket"},
@@ -65,11 +102,17 @@ async def lifespan(_: FastAPI):
 
 
 def create_app() -> FastAPI:
+    docs_url = "/docs" if settings.docs_exposed else None
+    redoc_url = "/redoc" if settings.docs_exposed else None
+    openapi_url = "/openapi.json" if settings.docs_exposed else None
     app = FastAPI(
         title=f"{settings.project_name} API",
         version="0.1.0",
         description="REST + WebSocket API cho nền tảng Cyber Range (đồ án Mạng máy tính).",
         openapi_tags=TAGS,
+        docs_url=docs_url,
+        redoc_url=redoc_url,
+        openapi_url=openapi_url,
         lifespan=lifespan,
     )
     app.add_middleware(
@@ -78,8 +121,9 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["ETag", "Location"],
+        expose_headers=["ETag", "Location", "X-Request-ID"],
     )
+    app.add_middleware(RequestIdMiddleware)
     app.include_router(api_router, prefix=settings.api_prefix)
     app.include_router(ws_router)
     return app

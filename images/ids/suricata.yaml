@@ -20,9 +20,6 @@ outputs:
         - alert:
             payload-printable: yes
             http-body-printable: yes
-        - http
-        - ssh
-        - flow
 
 af-packet:
   - interface: default

@@ -6,8 +6,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _is_weak_secret(value: str, *, min_len: int) -> bool:
+    return len(value) < min_len or value.startswith(("dev-only-", "change-me"))
 
 
 class Settings(BaseSettings):
@@ -30,6 +34,10 @@ class Settings(BaseSettings):
     ws_ticket_seconds: int = 30
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str | None = None  # None = không tự tạo admin
+    trust_cloudflare_headers: bool = False
+    auth_rate_limit_ip: int = Field(default=60, ge=1)
+    auth_rate_limit_account: int = Field(default=10, ge=1)
+    auth_rate_limit_window_seconds: int = Field(default=60, ge=1)
 
     # --- scoring --------------------------------------------------------- #
     flag_secret: str = "dev-only-flag-secret"
@@ -54,10 +62,46 @@ class Settings(BaseSettings):
 
     # --- web ------------------------------------------------------------- #
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]
+    expose_docs: bool | None = None
+
+    @field_validator("expose_docs", mode="before")
+    @classmethod
+    def _empty_expose_docs_is_none(cls, value: object) -> object:
+        return None if value == "" else value
 
     # --- managed desktop ------------------------------------------------ #
     desktop_vnc_secret: SecretStr = SecretStr("")
     guacd_host: str = "guacd"
+
+    @model_validator(mode="after")
+    def _validate_production_secrets(self) -> Settings:
+        if self.env != "prod":
+            return self
+        if _is_weak_secret(self.jwt_secret, min_len=32):
+            raise ValueError(
+                "CR_JWT_SECRET must be at least 32 chars and not a placeholder in prod"
+            )
+        if _is_weak_secret(self.flag_secret, min_len=16):
+            raise ValueError(
+                "CR_FLAG_SECRET must be at least 16 chars and not a placeholder in prod"
+            )
+        desktop_secret = self.desktop_vnc_secret.get_secret_value()
+        if desktop_secret and _is_weak_secret(desktop_secret, min_len=32):
+            raise ValueError(
+                "CR_DESKTOP_VNC_SECRET must be >= 32 chars and not a placeholder in prod"
+            )
+        vpn_secret = self.vpn_peer_secret.get_secret_value()
+        if bool(self.vpn_public_host) != bool(vpn_secret):
+            raise ValueError(
+                "CR_VPN_PUBLIC_HOST and CR_VPN_PEER_SECRET must be configured together in prod"
+            )
+        if vpn_secret and _is_weak_secret(vpn_secret, min_len=32):
+            raise ValueError("CR_VPN_PEER_SECRET must be >= 32 chars and not a placeholder in prod")
+        return self
+
+    @property
+    def docs_exposed(self) -> bool:
+        return self.expose_docs if self.expose_docs is not None else self.env != "prod"
 
     @property
     def desktop_enabled(self) -> bool:

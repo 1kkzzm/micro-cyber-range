@@ -10,10 +10,14 @@ Phiên đăng nhập (docs/08 T8b, T13):
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import ipaddress
 import uuid
 from typing import Annotated
 
 import jwt
+import structlog
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from redis.exceptions import RedisError
@@ -22,29 +26,109 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
-from app.core.security import create_token, decode_token, hash_password_async, verify_password_async
+from app.core.security import (
+    create_token,
+    decode_token,
+    hash_password,
+    hash_password_async,
+    verify_password_async,
+)
 from app.models import User
 from app.schemas.auth import AccessToken, LoginRequest, WsTicket
 from app.schemas.user import UserOut
-from app.services import audit, refresh_tokens
+from app.services import audit, event_bus, refresh_tokens
 from app.services import ws_ticket as tickets
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+log = structlog.get_logger()
 
 REFRESH_COOKIE = "cr_refresh"
 REFRESH_COOKIE_PATH = f"{settings.api_prefix}/auth"
 RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE)]
+_DUMMY_HASH = hash_password("dummy-timing-guard")
+
+
+def _parse_ip(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    try:
+        return str(ipaddress.ip_address(raw.strip()))
+    except ValueError:
+        return None
 
 
 def _client_ip(request: Request) -> str:
-    """IP client: Nginx đặt X-Forwarded-For; gọi thẳng API (dev) thì lấy IP kết nối."""
+    """IP client: ưu tiên CF-Connecting-IP (khi tin cậy tunnel) -> phần tử cuối X-Forwarded-For -> socket."""
+    if settings.trust_cloudflare_headers:
+        cf_ip = _parse_ip(request.headers.get("cf-connecting-ip"))
+        if cf_ip is not None:
+            return cf_ip
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         # Nginx nối $remote_addr vào cuối chuỗi; lấy phần tử cuối để tránh client giả mạo đầu chuỗi.
         parts = [p.strip() for p in forwarded.split(",") if p.strip()]
         if parts:
-            return parts[-1]
-    return request.client.host if request.client else ""
+            return _parse_ip(parts[-1]) or parts[-1][:64]
+    return request.client.host if request.client and request.client.host else "unknown"
+
+
+def _account_rl_key(ip: str, username: str) -> str:
+    digest = hashlib.sha256(username.strip().lower().encode()).hexdigest()[:24]
+    return f"auth:rl:acct:{ip}:{digest}"
+
+
+async def _sliding_window_allow(client, key: str, limit: int, window_s: int) -> bool:
+    """Atomic sliding-window counter via Redis pipeline (tương thích FakeAsyncRedis không có Lua)."""
+    window_ms = window_s * 1000
+    member = uuid.uuid4().hex
+    seconds, micros = await client.time()
+    now_ms = int(seconds) * 1000 + int(micros) // 1000
+    async with client.pipeline(transaction=True) as pipe:
+        pipe.zremrangebyscore(key, "-inf", now_ms - window_ms)
+        pipe.zcard(key)
+        pipe.zadd(key, {member: now_ms})
+        pipe.pexpire(key, window_ms)
+        results = await pipe.execute()
+    current_count = int(results[1])
+    if current_count >= limit:
+        # Không giữ bản ghi vượt ngưỡng trong window.
+        await client.zrem(key, member)
+        return False
+    return True
+
+
+async def _enforce_login_rate_limit(ip: str, username: str) -> None:
+    window = settings.auth_rate_limit_window_seconds
+    try:
+        async with asyncio.timeout(1.0):
+            client = event_bus.get_async_redis()
+            if not await _sliding_window_allow(
+                client, f"auth:rl:ip:{ip}", settings.auth_rate_limit_ip, window
+            ):
+                raise HTTPException(
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    "Quá nhiều lần đăng nhập từ địa chỉ này, thử lại sau",
+                    headers={"Retry-After": str(window)},
+                )
+            if not await _sliding_window_allow(
+                client, _account_rl_key(ip, username), settings.auth_rate_limit_account, window
+            ):
+                raise HTTPException(
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    "Quá nhiều lần đăng nhập thất bại cho tài khoản này, thử lại sau",
+                    headers={"Retry-After": str(window)},
+                )
+    except (RedisError, RuntimeError, TimeoutError) as exc:
+        # Fail-open khi Redis gián đoạn để tránh khóa toàn bộ hệ thống (verify_c2_redis_restart).
+        log.warning("auth_rate_limit_unavailable", error_type=type(exc).__name__)
+
+
+async def _clear_account_rate_limit(ip: str, username: str) -> None:
+    try:
+        async with asyncio.timeout(1.0):
+            await event_bus.get_async_redis().delete(_account_rl_key(ip, username))
+    except (RedisError, RuntimeError, TimeoutError):
+        pass
 
 
 def _is_https(request: Request) -> bool:
@@ -62,14 +146,22 @@ def _cookie_options(request: Request) -> dict:
 
 
 async def _authenticate(db: DbSession, request: Request, username: str, password: str) -> User:
+    ip = _client_ip(request)
+    await _enforce_login_rate_limit(ip, username)
     user = await db.scalar(select(User).where(User.username == username))
     ok = False
+    verified_once = False
     # ponytail: one retry covers a concurrent rehash. Repeated changes require a fresh login.
     for _ in range(2):
         if user is None or not user.is_active:
+            await db.commit()
+            if not verified_once:
+                await verify_password_async(password, _DUMMY_HASH)
+                verified_once = True
             break
         password_hash = user.password_hash
         await db.commit()  # Release the connection during password verification.
+        verified_once = True
         if not await verify_password_async(password, password_hash):
             break
         upgraded = await hash_password_async(password) if password_hash.startswith("$2") else None
@@ -81,7 +173,7 @@ async def _authenticate(db: DbSession, request: Request, username: str, password
                 user.password_hash = upgraded
             ok = True
             break
-    detail = {"username": username[:50], "ip": _client_ip(request)}
+    detail = {"username": username[:50], "ip": ip}
     if not ok:
         audit.record(
             db,
@@ -93,6 +185,7 @@ async def _authenticate(db: DbSession, request: Request, username: str, password
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sai tên đăng nhập hoặc mật khẩu")
     audit.record(db, action="auth.login", user_id=user.id, detail=detail)
     await db.commit()
+    await _clear_account_rate_limit(ip, username)
     return user
 
 
@@ -125,6 +218,11 @@ async def token(
     db: DbSession,
     form: OAuth2PasswordRequestForm = Depends(),
 ) -> AccessToken:
+    if not (1 <= len(form.username) <= 128) or not (1 <= len(form.password) <= 1024):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Username phải từ 1–128 ký tự và mật khẩu từ 1–1024 ký tự",
+        )
     user = await _authenticate(db, request, form.username, form.password)
     return _start_session(user, request, response)
 
