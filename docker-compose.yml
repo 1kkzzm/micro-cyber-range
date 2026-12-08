@@ -72,6 +72,25 @@ services:
       - ./deploy/docker-proxy/haproxy.cfg.template:/usr/local/etc/haproxy/haproxy.cfg.template:ro
     mem_limit: 32m
 
+  platform-metrics:
+    image: tecnativa/docker-socket-proxy:0.3
+    restart: unless-stopped
+    entrypoint: [haproxy, -db, -f, /etc/platform-metrics.cfg]
+    command: []
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        read_only: true
+        bind: { create_host_path: false }
+      - ./deploy/docker-proxy/platform-metrics.cfg:/etc/platform-metrics.cfg:ro
+      - platform-metrics:/run/platform-metrics
+    mem_limit: 32m
+
   api:
     build: { context: ., dockerfile: backend/Dockerfile }
     image: cyberrange/backend:latest
@@ -113,22 +132,19 @@ services:
       CR_DATABASE_URL: postgresql+psycopg://cyberrange:${POSTGRES_PASSWORD}@127.0.0.1:5432/cyberrange
       CR_REDIS_URL: redis://127.0.0.1:6379/0
       CR_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-cyberrange}
-      CR_PLATFORM_DOCKER_HOST: unix:///run/cyberrange-platform.sock
+      CR_PLATFORM_DOCKER_HOST: unix:///run/platform-metrics/docker.sock
       # setup.sh ghi: cyberrange-node nếu host đã nạp AppArmor profile, ngược lại none
       ORCH_APPARMOR_PROFILE: ${ORCH_APPARMOR_PROFILE:-none}
       ORCH_VM_KVM: ${ORCH_VM_KVM:-0}   # 1 = node VM chạy KVM (setup.sh tự đặt theo /dev/kvm)
       ORCH_IDS_MIRROR: ${ORCH_IDS_MIRROR:-auto}   # tc | hub | auto (setup.sh thử kernel rồi đặt)
     volumes:
       - *lab-docker-socket
-      - type: bind
-        source: /var/run/docker.sock
-        target: /run/cyberrange-platform.sock
-        read_only: true
-        bind: { create_host_path: false }
+      - platform-metrics:/run/platform-metrics:ro
       - scenario-bundles:/srv/scenario-bundles:ro
       - ./deploy/security/seccomp:/srv/seccomp:ro
     depends_on:
       api: { condition: service_healthy }
+      platform-metrics: { condition: service_started }
     # 6 tiến trình Celery (main + beat + 4 child) ~370 MB khi rảnh (đo VPS 02/12/2026); 384m làm worker
     # chạm trần liên tục (memory.events max) -> chừa chỗ cho lúc provision / chạy attack song song.
     mem_limit: 640m
@@ -161,5 +177,6 @@ networks:
     internal: true
 
 volumes:
+  platform-metrics:
   scenario-bundles:
   pgdata:

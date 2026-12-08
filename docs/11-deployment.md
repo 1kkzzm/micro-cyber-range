@@ -97,7 +97,8 @@ docker save cyberrange/{host,router,server,traffic,ids}:latest \
 
 Nạp thêm `cyberrange/desktop:latest` hoặc `cyberrange/vpn:latest` khi dùng các tính năng tương ứng.
 Đặt `CR_LAB_DOCKER_SOCKET=/run/cyberrange-labs.sock` trong `.env` và chạy
-`docker compose up -d --no-deps docker-proxy worker`. Kiểm tra `/api/v1/health/ready` rồi tạo lab mới.
+`docker compose up -d --no-deps platform-metrics docker-proxy worker`. Kiểm tra `/api/v1/health/ready`
+rồi tạo lab mới. Trang System nhận số RAM của nền tảng qua proxy socket Unix `platform-metrics`.
 `./setup.sh --managed --gui` tự chuyển các image managed vừa build lên daemon lab. Với image
 WireGuard build riêng, chạy `docker save` và `load` như khi cài đặt lần đầu.
 

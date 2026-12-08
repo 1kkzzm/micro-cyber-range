@@ -81,7 +81,8 @@ class _FakeClient:
         self.api = SimpleNamespace(stats=self._stats)
         self.list_filters = None
 
-    def _list(self, filters):
+    def _list(self, *, filters, sparse):
+        assert sparse
         self.list_filters = filters
         return [
             SimpleNamespace(id="api", status="running"),
@@ -138,7 +139,7 @@ def test_take_snapshot_with_separate_platform_daemon(monkeypatch):
     runtime.client.STATS = {"n1": _mem_stats(30, 5)}
     platform = _FakeClient()
     platform.STATS = {"api": _mem_stats(100, 10), "pg": _mem_stats(50, 0)}
-    host = "unix:///run/cyberrange-platform.sock"
+    host = "unix:///run/platform-metrics/docker.sock"
     monkeypatch.setattr(settings, "platform_docker_host", host)
     monkeypatch.setattr(system_service, "_snapshot_backends", lambda: (runtime, _FakeDriver()))
 
@@ -152,7 +153,7 @@ def test_take_snapshot_with_separate_platform_daemon(monkeypatch):
     assert platform.list_filters == {"label": "com.docker.compose.project=cyberrange"}
     assert runtime.client.list_filters is None
 
-    def unavailable(*, filters):
+    def unavailable(*, filters, sparse):
         raise docker.errors.DockerException("platform daemon unavailable")
 
     platform.containers.list = unavailable

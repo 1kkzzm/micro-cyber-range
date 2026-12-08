@@ -156,7 +156,7 @@ def take_snapshot() -> dict:
         if settings.platform_docker_host:
             client = _platform_client(settings.platform_docker_host)
         platform = client.containers.list(
-            filters={"label": f"com.docker.compose.project={settings.compose_project}"}
+            filters={"label": f"com.docker.compose.project={settings.compose_project}"}, sparse=True
         )
         mem_platform_mb = _mem_mb(client, platform)
     except (docker.errors.DockerException, RequestException) as exc:

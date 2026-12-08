@@ -97,8 +97,8 @@ Bẫy đã gặp: Ubuntu 24.04 chạy `runc` dưới profile AppArmor `runc` →
   dùng UID 0 để tách X11 (UID 1000) và VNC (UID 1001) và quản lý quyền đọc secret.
 - **`userns-remap`:** daemon riêng ánh xạ UID 0 của node sandbox sang UID 165536 trên VPS. Worker
   và Docker proxy dùng socket `/run/cyberrange-labs.sock` để quản lý node. API, PostgreSQL, Redis và
-  gateway chạy trên daemon chính. Worker truy cập socket daemon chính để lấy RAM các service Compose
-  cho trang System. Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host.
+  gateway chạy trên daemon chính. Ở cấu hình tách daemon, worker đọc RAM của các service Compose
+  qua socket Unix của `platform-metrics`. Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host.
 - Trên VM Ubuntu, UID 0 trong node ánh xạ thành UID 100000, bảy test mạng cần quyền đặc biệt chạy đạt.
   Đã kiểm routing, firewall, IDS, VNC/RDP, CTF và hai tunnel WireGuard. Daemon lab gắn bridge riêng
   `cr-lab0`. Phép thử khởi động và restart daemon giữ nguyên `docker0` trên cả VM lẫn VPS.
@@ -150,3 +150,13 @@ docker compose exec -T api python - < scripts/check_docker_proxy_acl.py
 Lệnh chỉ đọc mã HTTP. Bài thử terminal riêng dùng một container Alpine và DB
 tạm, qua đường API bình thường. Xác nhận lại trên lab do B8 provision trước khi
 nghiệm thu bản tích hợp.
+
+### 6.1 Quyền đọc số liệu daemon chính
+
+`platform-metrics` chạy với `network_mode: none`, bỏ toàn bộ Linux capability và nghe trên socket
+Unix quyền `0600`. ACL chỉ cho phép GET phiên bản Docker, danh sách container và thống kê tài nguyên
+theo ID. Worker lọc container theo nhãn Compose và lấy thống kê RAM cho trang System.
+
+```bash
+docker compose exec -T worker python - < scripts/check_platform_metrics.py
+```
