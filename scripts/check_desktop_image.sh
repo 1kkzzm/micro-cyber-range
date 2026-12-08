@@ -51,9 +51,12 @@ docker exec "$name" bash -ec '
     '"'"'
     exec 3<>/dev/tcp/127.0.0.1/5900
     IFS= read -r -t 3 greeting <&3
-    [[ "$greeting" == "RFB "* ]]
+    [[ "$greeting" == "RFB 003.008" ]]
+    printf "RFB 003.008\n" >&3
+    IFS= read -r -t 3 -N 2 security_types <&3
+    [[ "$security_types" == $'"'"'\x01\x02'"'"' ]]
 '
-printf '%s\n' 'PASS: UID 1000, network none, local X11 and RFB, VNC listens only on loopback'
+printf '%s\n' 'PASS: UID 1000, network none, local X11, loopback RFB requires VNC authentication'
 docker stop -t 8 "$name" >/dev/null
 test "$(docker inspect --format '{{.State.ExitCode}}' "$name")" = 0
 printf '%s\n' 'PASS: desktop shuts down cleanly on SIGTERM'
