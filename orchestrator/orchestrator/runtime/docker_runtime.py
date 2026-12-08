@@ -19,10 +19,11 @@ import tarfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path, PurePosixPath
 
 from .. import naming
-from ..exceptions import ProvisionError
+from ..exceptions import AppArmorUnavailable, ProvisionError
 from ..topology.resources import effective_memory
 from ..topology.resources import memory_to_bytes as memory_to_bytes
 from ..topology.schema import DESKTOP_PORTS, ConsoleType, Node, NodeKind, Resources
@@ -213,6 +214,23 @@ class DockerRuntime:
             "kvm" if self.vm_kvm else "tcg (không có /dev/kvm)",
         )
 
+    @cached_property
+    def _apparmor_supported(self) -> bool:
+        options = self.client.info().get("SecurityOptions") or []
+        return any(option.partition(",")[0] == "name=apparmor" for option in options)
+
+    def require_apparmor(self) -> None:
+        if not self.apparmor_profile:
+            return
+        try:
+            supported = self._apparmor_supported
+        except Exception as exc:
+            raise AppArmorUnavailable("Không thể kiểm tra AppArmor trên daemon Docker của lab") from exc
+        if not supported:
+            raise AppArmorUnavailable(
+                f"Daemon Docker của lab không hỗ trợ AppArmor: cần profile {self.apparmor_profile}"
+            )
+
     # ------------------------------------------------------------------ #
     def build_create_kwargs(
         self, sandbox_id: str, node: Node, resources: Resources, extra_env: dict[str, str]
@@ -282,6 +300,7 @@ class DockerRuntime:
         Lưu ý: image phải được build/pull sẵn (setup.sh) — `containers.run` sẽ tự pull
         nếu thiếu, làm provision chậm hàng chục giây.
         """
+        self.require_apparmor()
         kwargs = self.build_create_kwargs(sandbox_id, node, resources, extra_env)
         if node.kind == NodeKind.DESKTOP and self.desktop_password is not None:
             protocol = node.console.type

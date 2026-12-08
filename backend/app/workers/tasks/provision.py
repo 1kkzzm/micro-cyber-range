@@ -25,6 +25,7 @@ from app.workers import vpn_runtime
 from app.workers.celery_app import celery_app
 from app.workers.runtime_locks import runtime_lock
 from orchestrator.engine import Orchestrator
+from orchestrator.exceptions import AppArmorUnavailable
 from orchestrator.network import get_driver
 from orchestrator.runtime.docker_runtime import DockerRuntime
 from orchestrator.state import SandboxState
@@ -101,6 +102,7 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
     vpn = next((node for node in topo.nodes if node.kind == NodeKind.VPN), None)
     if op.node is None and action in {"provision", "reset"}:
         if resumed or action == "reset":
+            engine.runtime.require_apparmor()
             _teardown(engine, sb)
         flags = {
             challenge.key: flag_service.generate_flag(sid, challenge.key)
@@ -130,6 +132,8 @@ def _perform(engine, sb: Sandbox, scenario: Scenario, op: LabOperation, resumed:
     state = SandboxState.from_dict(sb.runtime_state)
     names = [op.node] if op.node is not None else [node.name for node in topo.nodes]
     changes_vpn = vpn is not None and vpn.name in names
+    if changes_vpn and action == "restart":
+        engine.runtime.require_apparmor()
     if changes_vpn and action in {"stop", "restart"}:
         vpn_runtime.deactivate(engine.runtime, state)
     for name in names:
@@ -301,10 +305,14 @@ def execute_lab_job(job_id: str) -> None:
             if not no_runtime:
                 engine = build_engine()
             state = _perform(engine, sb, scenario, op, resumed)
-        except Exception:
+        except Exception as exc:
             log.exception("Lifecycle operation %s failed", job_id)
-            cleaned = False
-            if engine is not None and op.node is None and op.action in {"provision", "reset"}:
+            preflight_failed = isinstance(exc, AppArmorUnavailable)
+            cleaned = preflight_failed and op.action == "provision" and not resumed
+            if (
+                not preflight_failed and engine is not None
+                and op.node is None and op.action in {"provision", "reset"}
+            ):
                 try:
                     engine.teardown(sid)
                     cleaned = True

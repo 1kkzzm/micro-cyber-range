@@ -74,6 +74,7 @@ class Orchestrator:
             flags: {challenge_key: flag_value} do backend sinh (HMAC per-sandbox).
         """
         t0 = time.perf_counter()
+        self.runtime.require_apparmor()
         state = SandboxState(sandbox_id=sandbox_id)
         try:
             self._create_networks(sandbox_id, topo, state, on_event)
@@ -167,12 +168,14 @@ class Orchestrator:
             raise ProvisionError("Container ownership does not match sandbox")
         container.reload()
         running = bool(container.attrs["State"].get("Running"))
+        if action == "start" and running and current.status == "running":
+            return
+        if action != "stop":
+            self.runtime.require_apparmor()
         if action in {"stop", "restart"} and running:
             container.stop(timeout=5)
         if action == "stop":
             current.status, current.pid = "stopped", None
-            return
-        if action == "start" and running and current.status == "running":
             return
         if not running or action == "restart":
             container.start()

@@ -27,6 +27,9 @@ async def test_ctf_lab_provisions_and_scores_all_artifacts(
     artifacts = {}
 
     class Runtime:
+        def require_apparmor(self):
+            pass
+
         def create_and_start(self, sid, node, resources, env):
             assert not node.interfaces
             return SimpleNamespace(id=node.name, name=node.name), 1
@@ -130,6 +133,9 @@ async def test_static_flag_is_scored_without_injection(
 """
 
     class Runtime:
+        def require_apparmor(self):
+            pass
+
         def create_and_start(self, sid, node, resources, env):
             return SimpleNamespace(id=node.name, name=node.name), 1
 
