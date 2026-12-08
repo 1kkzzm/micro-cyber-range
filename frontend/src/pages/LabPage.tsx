@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAlerts, useChallenges, useSubmitChallenge, useTopology } from "../api/hooks";
 import { isGuacamoleConsole, type SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
@@ -59,10 +59,15 @@ export default function LabPage() {
 
 function LabWorkspace({ sandboxId }: { sandboxId: string }) {
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const user = useAuth((s) => s.user);
   const isStaff = user?.role === "admin" || user?.role === "instructor";
   const alerts = useAlerts(sandboxId);
   const challenges = useChallenges(sandboxId);
+  const hasTarget = challenges.data?.some((challenge) => hash === `#challenge-${challenge.key}`);
+  useEffect(() => {
+    if (hasTarget) document.getElementById(hash.slice(1))?.focus();
+  }, [hash, hasTarget]);
   const { refetch: refreshAlerts } = alerts;
   const { refetch: refreshChallenges } = challenges;
   const topo = useTopology(sandboxId);
@@ -352,7 +357,7 @@ function ChallengesCard({ sandboxId, challenges, canGrade }: {
       {challenges.isPending && <SkeletonRows rows={2} className="h-16" />}
       <ul className="divide-y divide-line">
       {challenges.data?.map((c) => (
-        <li key={c.key} className="space-y-2 py-3 text-sm first:pt-0 last:pb-0">
+        <li key={c.key} id={`challenge-${c.key}`} tabIndex={-1} className="space-y-2 py-3 text-sm first:pt-0 last:pb-0">
           <div className="flex items-start justify-between gap-3">
             <span className={clsx("flex items-center gap-1.5 font-medium", c.solved && "text-ok")}>
               {c.solved && <CheckCircle2 size={14} aria-hidden="true" />}

@@ -132,6 +132,8 @@ Trên runtime managed dùng Linux bridge, mỗi sandbox dùng tối đa một pr
 
 ## 9. `challenges[]`
 
+Mỗi challenge có thể khai báo `category` (tối đa 80 ký tự), `difficulty` (`easy`, `medium`, `hard`) và `rating` (số nguyên 1–5 do giảng viên đặt). Danh mục và lộ trình dùng các trường này. Khi bỏ trống category hoặc difficulty, giao diện lấy chủ đề hoặc độ khó của scenario. Rating độc lập với `points`.
+
 ```yaml
 - key: sqli-flag            # duy nhất
   title: "..."

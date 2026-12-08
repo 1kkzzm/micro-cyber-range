@@ -4,6 +4,7 @@ import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { CheckCircle2, Eye, Save, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { isMap, parseDocument } from "yaml";
 import { api } from "../../api/client";
 import { qk, usePreviewYaml, useScenario, useValidateYaml } from "../../api/hooks";
 import type { Scenario } from "../../api/types";
@@ -12,6 +13,7 @@ import TopologyGraph from "../../components/topology/TopologyGraph";
 import EmptyState from "../../components/ui/EmptyState";
 import Loading from "../../components/ui/Loading";
 import PageHeader from "../../components/ui/PageHeader";
+import AddChallengeForm from "./AddChallengeForm";
 
 const YAML_EXTENSIONS = [yaml(), EditorView.lineWrapping];
 
@@ -47,6 +49,9 @@ export default function ScenarioEditorPage() {
 function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } }) {
   const [base, setBase] = useState(revision);
   const [text, setText] = useState(base?.scenario.topology_yaml ?? TEMPLATE);
+  const [topic, setTopic] = useState(revision?.scenario.learning_topic ?? "");
+  const [order, setOrder] = useState(revision?.scenario.learning_order ?? 0);
+  const [adding, setAdding] = useState(false);
   const navigate = useNavigate();
   const queries = useQueryClient();
   const validate = useValidateYaml();
@@ -54,15 +59,26 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
   const validation = validate.variables === text ? validate.data : undefined;
   const graph = preview.variables === text ? preview.data : undefined;
   const save = useMutation({
-    mutationFn: () => base
-      ? api(`/scenarios/${base.scenario.id}`, {
-          method: "PATCH", body: { topology_yaml: text }, ifMatch: base.etag,
-        })
-      : api("/scenarios", { method: "POST", body: { topology_yaml: text } }),
+    mutationFn: (copy: boolean) => {
+      const body = { topology_yaml: text, learning_topic: topic.trim(), learning_order: order };
+      if (!base) return api<Scenario>("/scenarios", { method: "POST", body });
+      if (!copy) return api<Scenario>(`/scenarios/${base.scenario.id}`, { method: "PATCH", body, ifMatch: base.etag });
+      const topology = parseDocument(text);
+      if (topology.errors.length || !isMap(topology.get("metadata", true))) {
+        throw new Error("Fix the topology YAML before saving a draft copy.");
+      }
+      const suffix = Array.from(crypto.getRandomValues(new Uint32Array(2)), (value) => value.toString(16).padStart(8, "0")).join("");
+      const slug = base.scenario.slug.slice(0, 46).replace(/-+$/, "");
+      topology.setIn(["metadata", "name"], `${slug}-${suffix}`);
+      return api<Scenario>(`/scenarios/${base.scenario.id}/draft-copy`, {
+        method: "POST", body: { ...body, topology_yaml: topology.toString() }, ifMatch: base.etag,
+      });
+    },
     onError: () => { void queries.invalidateQueries({ queryKey: qk.scenarios }); },
-    onSuccess: () => {
+    onSuccess: (scenario, copy) => {
       void queries.invalidateQueries({ queryKey: qk.scenarios });
-      void navigate("/instructor/scenarios");
+      void queries.invalidateQueries({ queryKey: qk.learning });
+      void navigate(copy ? `/instructor/scenarios/${scenario.id}` : "/instructor/scenarios");
     },
   });
 
@@ -80,21 +96,38 @@ function Editor({ revision }: { revision?: { scenario: Scenario; etag: string } 
             <button className="btn-ghost" disabled={preview.isPending} onClick={() => preview.mutate(text)}>
               <Eye size={14} aria-hidden="true" /> {preview.isPending ? "Previewing…" : "Preview"}
             </button>
+            <button className="btn-ghost" disabled={adding || save.isPending} onClick={() => setAdding(true)}>
+              Add challenge
+            </button>
             {base && revision && base.etag !== revision.etag && (
-              <button className="btn-ghost" disabled={save.isPending} onClick={() => {
+              <button className="btn-ghost" disabled={save.isPending || adding} onClick={() => {
                 if (window.confirm("Load the latest version and discard the current draft?")) {
                   setBase(revision);
                   setText(revision.scenario.topology_yaml);
+                  setTopic(revision.scenario.learning_topic ?? "");
+                  setOrder(revision.scenario.learning_order ?? 0);
                   save.reset();
                 }
               }}>Load latest</button>
             )}
-            <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>
+            {base && <button className="btn-ghost" disabled={save.isPending || adding} onClick={() => save.mutate(true)}>Save as new draft</button>}
+            <button className="btn-primary" disabled={save.isPending || adding} onClick={() => save.mutate(false)}>
               <Save size={14} aria-hidden="true" /> {save.isPending ? "Saving…" : "Save"}
             </button>
           </>
         }
       />
+      <div className="card grid gap-3 sm:grid-cols-2">
+        <label className="field"><span className="field-label">Learning topic</span>
+          <input className="input" value={topic} maxLength={80} disabled={save.isPending}
+            placeholder="Use the first topology tag" onChange={(event) => setTopic(event.target.value)} />
+        </label>
+        <label className="field"><span className="field-label">Order within topic</span>
+          <input className="input" type="number" min={0} max={10000} value={order} disabled={save.isPending}
+            onChange={(event) => setOrder(event.target.valueAsNumber || 0)} />
+        </label>
+      </div>
+      {adding && <AddChallengeForm text={text} add={setText} close={() => setAdding(false)} disabled={save.isPending} />}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="min-w-0 overflow-hidden rounded-panel border border-line">
           <CodeMirror value={text} onChange={setText} editable={!save.isPending} readOnly={save.isPending}

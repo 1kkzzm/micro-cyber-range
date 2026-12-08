@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
+from app.db.base import utcnow
 from app.models import Assignment, Challenge, Sandbox, Scenario, User, UserRole
 from app.schemas.scenario import ValidationResult
 from app.services import audit, routing_policy, scenario_bundle
@@ -54,6 +56,10 @@ def challenges_from_topology(topo: Topology) -> list[Challenge]:
                 type=ch.type,
                 spec=spec,
                 order=idx,
+                category=ch.category,
+                difficulty=ch.difficulty,
+                rating=ch.rating,
+                release_tracked=True,
             )
         )
     return out
@@ -107,6 +113,16 @@ def _set_metadata(scenario: Scenario, topo: Topology) -> None:
     scenario.difficulty = topo.metadata.difficulty
 
 
+def _default_learning_topic(topo: Topology) -> str:
+    return (topo.metadata.tags[0].strip()[:80] if topo.metadata.tags else "") or "General"
+
+
+def _record_challenge_releases(scenario: Scenario, published_at: datetime) -> None:
+    for challenge in scenario.challenges:
+        if challenge.release_tracked and challenge.first_published_at is None:
+            challenge.first_published_at = published_at
+
+
 def _require_publishable(topo: Topology) -> None:
     if not routing_policy.supports_configured_runtime(topo):
         raise HTTPException(422, "Topology hợp lệ nhưng cấu hình hiện tại chưa hỗ trợ chạy lab này")
@@ -121,20 +137,28 @@ async def create_scenario(
     assets_dir: str | None = None,
     base_dir: Path | None = None,
     commit: bool = True,
+    learning_topic: str | None = None,
+    learning_order: int | None = None,
 ) -> Scenario:
     topo = await run_in_threadpool(parse_for_storage, topology_yaml, base_dir)
     if is_published:
         _require_publishable(topo)
+    published_at = utcnow() if is_published else None
     scenario = Scenario(
         id=uuid.uuid4(),
         slug=topo.metadata.name,
         topology_yaml=topology_yaml,
         author_id=author_id,
         is_published=is_published,
+        first_published_at=published_at,
+        learning_topic=learning_topic or _default_learning_topic(topo),
+        learning_order=learning_order or 0,
         assets_dir=assets_dir,
         challenges=challenges_from_topology(topo),
     )
     _set_metadata(scenario, topo)
+    if published_at is not None:
+        _record_challenge_releases(scenario, published_at)
     db.add(scenario)
     audit.record(
         db,
@@ -183,14 +207,40 @@ async def was_used(db: AsyncSession, scenario_id: uuid.UUID) -> bool:
     return bool(await db.scalar(select(exists().where(Sandbox.scenario_id == scenario_id))))
 
 
+async def fork_scenario(
+    db: AsyncSession,
+    source: Scenario,
+    *,
+    topology_yaml: str,
+    author_id: uuid.UUID,
+    learning_topic: str | None,
+    learning_order: int | None,
+) -> Scenario:
+    assets_dir = source.assets_dir or source.slug
+    base_dir = scenario_bundle.assets_path(source.assets_dir, source.slug)
+    return await create_scenario(
+        db,
+        topology_yaml=topology_yaml,
+        author_id=author_id,
+        is_published=False,
+        assets_dir=assets_dir,
+        base_dir=base_dir,
+        learning_topic=learning_topic if learning_topic is not None else source.learning_topic,
+        learning_order=learning_order if learning_order is not None else source.learning_order,
+    )
+
+
 async def update_scenario(
     db: AsyncSession,
     scenario: Scenario,
     *,
     topology_yaml: str | None,
     is_published: bool | None,
+    learning_topic: str | None = None,
+    learning_order: int | None = None,
 ) -> Scenario:
     original_version = scenario.version
+    was_published = scenario.is_published
     topo = None
     published = scenario.is_published if is_published is None else is_published
     if topology_yaml is not None and topology_yaml != scenario.topology_yaml:
@@ -207,7 +257,17 @@ async def update_scenario(
         for incoming in challenges_from_topology(topo):
             keep = old.get(incoming.key)
             if keep is not None:
-                for attr in ("title", "description", "points", "type", "spec", "order"):
+                for attr in (
+                    "title",
+                    "description",
+                    "points",
+                    "type",
+                    "spec",
+                    "order",
+                    "category",
+                    "difficulty",
+                    "rating",
+                ):
                     setattr(keep, attr, getattr(incoming, attr))
             revised.append(keep or incoming)
         scenario.challenges = revised
@@ -223,5 +283,26 @@ async def update_scenario(
         scenario.is_published = is_published
         if scenario.version == original_version:
             scenario.version += 1
+    if published and (not was_published or topo is not None):
+        published_at = utcnow()
+        if not was_published and scenario.first_published_at is None:
+            scenario.first_published_at = published_at
+        _record_challenge_releases(scenario, published_at)
+    if learning_topic == "":
+        if topo is None:
+            try:
+                topo = await run_in_threadpool(parse_topology, scenario.topology_yaml)
+            except TopologyValidationError as exc:
+                raise HTTPException(422, exc.errors) from exc
+        learning_topic = _default_learning_topic(topo)
+    learning_changed = False
+    if learning_topic is not None and learning_topic != scenario.learning_topic:
+        scenario.learning_topic = learning_topic
+        learning_changed = True
+    if learning_order is not None and learning_order != scenario.learning_order:
+        scenario.learning_order = learning_order
+        learning_changed = True
+    if learning_changed and scenario.version == original_version:
+        scenario.version += 1
     await db.commit()
     return scenario

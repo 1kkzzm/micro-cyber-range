@@ -6,6 +6,7 @@ from .routes import (
     attacks,
     auth,
     health,
+    learning,
     sandboxes,
     scenarios,
     scoring,
@@ -13,5 +14,16 @@ from .routes import (
 )
 
 api_router = APIRouter()
-for r in (health, auth, users, scenarios, assignments, sandboxes, attacks, scoring, admin):
+for r in (
+    health,
+    auth,
+    users,
+    scenarios,
+    assignments,
+    sandboxes,
+    attacks,
+    scoring,
+    learning,
+    admin,
+):
     api_router.include_router(r.router)

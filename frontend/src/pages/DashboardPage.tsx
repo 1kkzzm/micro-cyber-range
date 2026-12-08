@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Calendar, Play, RefreshCw, Server, SquareArrowOutUpRight } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { Link, useNavigate } from "react-router";
-import { qk, useAssignments, useCreateSandbox, useSandboxAction, useSandboxes, useScenarios } from "../api/hooks";
+import { qk, useAssignments, useCreateSandbox, useLearningProgress, useLearningUpdates, useSandboxAction, useSandboxes, useScenarios } from "../api/hooks";
 import type { Sandbox, SandboxEvent } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import LabOperationStatus from "../components/topology/LabOperationStatus";
@@ -17,6 +17,9 @@ import { useAuth } from "../store/auth";
 export default function DashboardPage() {
   const user = useAuth((s) => s.user);
   const isStudent = user?.role === "student";
+  const progress = useLearningProgress(isStudent);
+  useLearningUpdates(isStudent);
+  const labProgress = new Map(progress.data?.labs.map((lab) => [lab.scenario_id, lab]));
   const qc = useQueryClient();
   const filters = user ? `owner_id=${user.id}` : "";
   const scenarios = useScenarios(isStudent);
@@ -36,16 +39,37 @@ export default function DashboardPage() {
     <div className="mx-auto w-full max-w-6xl space-y-8">
       <PageHeader
         title={<>Hello, {user?.full_name || user?.username}</>}
-        description="Pick up a running lab or start a new one."
+        description={isStudent && user ? `@${user.username} · Student` : "Pick up a running lab or start a new one."}
         actions={isStudent ? (
           <button type="button" className="btn-ghost" disabled={scenarios.isFetching}
-            onClick={() => { void scenarios.refetch(); void assignments.refetch(); }}>
+            onClick={() => { void scenarios.refetch(); void assignments.refetch(); void progress.refetch(); }}>
             <RefreshCw size={14} aria-hidden="true" /> Refresh labs
           </button>
         ) : (
           <Link className="btn-primary" to="/instructor/scenarios">Manage scenarios</Link>
         )}
       />
+
+      {isStudent && (
+        <section className="space-y-3" aria-label="Learning progress">
+          <ApiErrorBox error={progress.error} />
+          {progress.isPending && <SkeletonRows rows={1} className="h-20" />}
+          {progress.data && (
+            <dl className="grid gap-3 sm:grid-cols-3">
+              {[
+                { label: "Challenges solved", value: progress.data.solved },
+                { label: "Total points", value: progress.data.points },
+                { label: "Current streak", value: `${progress.data.streak_days} ${progress.data.streak_days === 1 ? "day" : "days"}` },
+              ].map(({ label, value }) => (
+                <div key={label} className="card">
+                  <dt className="text-sm text-muted">{label}</dt>
+                  <dd className="mt-1 text-2xl font-semibold tabular">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      )}
 
       <section className="space-y-3" aria-labelledby="my-sandboxes">
         <h2 id="my-sandboxes" className="panel-title">
@@ -82,6 +106,7 @@ export default function DashboardPage() {
         )}
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {scenarios.data?.items.map((sc) => {
+            const completion = labProgress.get(sc.id);
             const due = assignments.data?.find((assignment) => assignment.scenario_id === sc.id)?.due_at;
             const active = sandboxes.data?.items.find((sandbox) =>
               sandbox.scenario_id === sc.id && !["error", "destroyed"].includes(sandbox.status));
@@ -103,6 +128,12 @@ export default function DashboardPage() {
                   <span className={`badge ${diffBadge} capitalize`}>{sc.difficulty}</span>
                   {active && <StatusBadge status={active.status} />}
                 </div>
+                {completion && completion.total > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                    <span>{completion.solved}/{completion.total} solved</span>
+                    {completion.solved === completion.total && <span className="badge badge-ok">Completed</span>}
+                  </div>
+                )}
                 {due && <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
                   <Calendar size={13} aria-hidden="true" />
                   <span>Due: {new Date(due).toLocaleString("en-US")}</span>

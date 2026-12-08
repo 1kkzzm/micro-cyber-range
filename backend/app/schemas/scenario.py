@@ -2,20 +2,28 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from app.models.enums import ChallengeType
 
 from .common import ORMModel
 
 
-class ScenarioCreate(BaseModel):
+class ScenarioLearningSettings(BaseModel):
+    learning_topic: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] | None
+    ) = None
+    learning_order: int | None = Field(default=None, ge=0, le=10000)
+
+
+class ScenarioCreate(ScenarioLearningSettings):
     topology_yaml: str = Field(max_length=5 * 1024**2, description="Nội dung file topology (YAML)")
     is_published: bool = False
 
 
-class ScenarioUpdate(BaseModel):
+class ScenarioUpdate(ScenarioLearningSettings):
     topology_yaml: str | None = Field(default=None, max_length=5 * 1024**2)
     is_published: bool | None = None
 
@@ -47,6 +55,8 @@ class ScenarioPublic(ScenarioSummary):
 
 class ScenarioOut(ScenarioPublic):
     topology_yaml: str
+    learning_topic: str = "General"
+    learning_order: int = 0
 
 
 class ValidationResult(BaseModel):

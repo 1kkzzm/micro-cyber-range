@@ -17,7 +17,14 @@ import re
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 # Tên node/network: chữ thường, số, gạch ngang; ngắn để ghép vào tên container.
 NAME_RE = r"^[a-z][a-z0-9-]{0,19}$"
@@ -275,6 +282,11 @@ class Challenge(StrictModel):
     check: CheckSpec | None = None
     hidden_checks: list[CheckSpec] = Field(default_factory=list)
     hints: list[str] = []
+    category: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None
+    ) = None
+    difficulty: Literal["easy", "medium", "hard"] | None = None
+    rating: int | None = Field(default=None, ge=1, le=5)
 
 
 # --------------------------------------------------------------------------- #
