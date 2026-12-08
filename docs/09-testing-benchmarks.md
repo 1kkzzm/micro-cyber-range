@@ -555,3 +555,16 @@ Bản API `813bdd9` lấy mẫu trong 50 ms ở nhánh này. Web UI vẫn thăm 
 Cả 12 response trả HTTP 200, CPU trong khoảng 0–100% và có số RAM nền tảng từ worker.
 Readiness qua HTTPS trả `ready`. OpenAPI công khai khớp JSON trong repo với **41 đường dẫn và 51 thao tác**.
 Backend ngoài suite attack engine đạt **246 pass, 1 skip, 87,56% coverage**.
+
+### 5.21 Điều khiển console trên Edge desktop
+
+Trên VPS bản web `6c90cec`, Edge ở **1440 × 900** mở hai tab Shell. **Hide consoles** thu panel cao 432 px
+về thanh tab và giữ cả hai WebSocket. **Show consoles** hoặc chọn một tab mở lại panel. Lệnh chạy sau khi
+mở lại đọc được biến môi trường đã đặt trong phiên Shell trước khi thu gọn.
+
+- Nút × đóng đúng WebSocket của tab đang chọn và chuyển sang tab kế cận. Sau khi gõ `exit`,
+  **Reconnect** mở phiên mới và chạy được lệnh. Đóng tab cuối ẩn panel.
+- Phiên VNC giữ một WebSocket qua thao tác thu gọn và mở lại. Nút × đóng phiên.
+- Cả năm phần tử của topology nằm trong canvas khi panel chuyển giữa chiều cao **280 px và 400 px**.
+- Frontend ngoài suite AttackPanel đạt **68 pass**. Lint và build production đạt. Đã dọn hai sandbox,
+  container, bridge, veth và tài khoản thử. Readiness qua HTTPS trả `ready`.
