@@ -51,6 +51,17 @@ def test_cpu_percent_between(fake_proc: Path):
     assert system_service.cpu_percent_between(b, b) == 0.0
 
 
+async def test_cold_cpu_sample_leaves_time_for_api(fake_proc: Path, monkeypatch):
+    async def advance_cpu(seconds: float) -> None:
+        assert 0 < seconds <= 0.1
+        (fake_proc / "stat").write_text(STAT_2)
+
+    monkeypatch.setattr(system_service, "_last_cpu", None)
+    monkeypatch.setattr(system_service, "asyncio", SimpleNamespace(sleep=advance_cpu))
+
+    assert await system_service.cpu_percent(fake_proc) == 40.0
+
+
 def test_load_avg(fake_proc: Path):
     assert system_service.load_avg(fake_proc) == [0.42, 0.30, 0.10]
 

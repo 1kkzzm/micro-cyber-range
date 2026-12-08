@@ -73,7 +73,8 @@ def cpu_percent_between(a: CpuTimes, b: CpuTimes) -> float:
 _last_cpu: tuple[float, CpuTimes] | None = None
 
 
-async def cpu_percent(proc: Path = PROC, sample_seconds: float = 0.25) -> float:
+# ponytail: bound the cold sample to 50 ms. Sample periodically if small hosts need a smoother first reading.
+async def cpu_percent(proc: Path = PROC, sample_seconds: float = 0.05) -> float:
     """% CPU từ lần gọi trước (UI poll 5 s) hoặc lấy mẫu `sample_seconds` nếu chưa có / quá cũ."""
     global _last_cpu
     now = time.monotonic()
