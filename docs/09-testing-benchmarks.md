@@ -264,9 +264,9 @@ nhau, báo cáo trung bình ± độ lệch chuẩn.
 | 5. Topology tương tác | Cytoscape có auto-layout và điều khiển Start/Stop/Restart/Shell. Node đổi màu sau 6,4–35,0 ms từ lúc nhận WebSocket trong bốn lượt. Trên VPS bản `74803ca`, chín thao tác Start/Stop/Restart qua Edge có xác nhận trên giao diện trong tối đa 562,8 ms. | |
 | 6. Console HTML5 | Đã mở shell, VNC, SSH, RDP và serial console QEMU qua trình duyệt. Echo terminal p95 1,30 ms qua LAN. 540 mẫu VNC/RDP với desktop 1024 × 768 và hai click sau khi idle đều dưới 150 ms. SSH qua Guacamole và serial console QEMU chạy lệnh bằng UID guest 1000 trong các lượt thử tương ứng. | |
 | 7. Traffic và IDS | Đã kiểm Start/Stop qua REST, giao diện instructor và bắt gói lưu lượng nền trên VPS. Suricata phát hiện ICMP hợp lệ và gửi alert vào đúng sandbox qua API và WebSocket. Bài `traffic-monitoring` có bài thực hành firewall chấm tự động. Có biên bản thử WAF qua Orchestrator trực tiếp ngày 30/11. [Biên bản WAF](report/data/role-d-waf-uat.json) | Workflow điều phối tấn công trên bản managed và chữ ký IDS tương ứng còn thiếu bằng chứng nghiệm thu. Biên bản WAF sử dụng working tree thử riêng và bỏ phần IDS. |
-| 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. | |
+| 8. Chấm điểm | Có flag tĩnh, flag HMAC theo sandbox và check dịch vụ/mạng. Đã thử nộp lại, nộp flag từ sandbox khác, chấm tay và cập nhật nhiều tab qua WebSocket. Bài VM phục hồi route chấm tự động 0, 100 và 200 điểm theo trạng thái kết nối. | |
 | 9. Hardening và định lượng | Đã kiểm AppArmor, Seccomp, cgroup, cô lập ARP/ICMP, phân quyền và WireGuard. Docker lab trên VPS ánh xạ UID 0 trong node sang UID 165536 trên host. Ba workstation CTF offline chạy UID 1000 trong node và `CapBnd=0`. Bản `08a2b40` đạt 88,36% coverage và RAM toàn VM tối đa 1.393,9 MiB trong lượt đo idle với năm node. | Hai daemon và worker vẫn dùng UID 0 ở lớp quản trị host. [Phạm vi non-root](08-security.md) |
-| 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có chín bài trên VPS khi bật VM. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
+| 10. Đóng gói và bàn giao | Đã kiểm `setup.sh` trên Ubuntu sạch và cài lại từ checkout riêng với DB trống. Bản demo có mười bài trên VPS khi bật VM. Installer chuyển image managed sang daemon lab khi cấu hình socket riêng. [Triển khai](11-deployment.md) | GitHub đang private, `main` ở `ac261e1` và chưa có nhánh `deploy/vps`. Chưa thấy PDF 25–40 trang và video 10–15 phút trong workspace. [Repo](https://github.com/1kkzzm/micro-cyber-range) · [PDF](https://github.com/1kkzzm/micro-cyber-range/issues/87) · [Video](https://github.com/1kkzzm/micro-cyber-range/issues/88) |
 
 Mốc giữa kỳ mục 3.11 có bằng chứng CLI dựng lab ba node và ping qua router. Tag `v0.5-alpha` được tạo cục bộ ở `c1fd933`, bản đã kiểm qua CLI và clone từ Git bundle. Release GitHub vẫn chưa có. [Issue 86](https://github.com/1kkzzm/micro-cyber-range/issues/86)
 
@@ -494,3 +494,19 @@ Mỗi host gửi năm ICMP echo đến guest của mình qua router, dùng ID IC
 Mỗi cổng đều bắt đủ năm echo request và năm echo reply của lab mình. Cả hai student truy cập
 chéo qua REST nhận **403** và mở serial WebSocket chéo nhận **4403**. Sau khi hủy A, B vẫn ping được
 guest. Đã kiểm các container, bridge và veth của cả hai lab được dọn và xóa hai tài khoản thử.
+
+### 5.17 Chấm tự động bài Recover VM Management Access
+
+Student sửa bảng định tuyến của CirrOS qua serial console. Hai node kiểm thử nằm ở subnet quản trị
+và subnet tenant. Worker chỉ ghi điểm phân vùng khi đường quản trị hoạt động trong cùng lượt check.
+
+| Bảng định tuyến của guest | Ping từ quản trị | Ping từ tenant | Tổng điểm |
+|---|---|---|---:|
+| Thiếu route trả về | Thất bại | Thất bại | 0 |
+| Có default route qua gateway | Thành công | Thành công | 100 |
+| Chỉ có route về subnet quản trị qua gateway | Thành công | Thất bại | 200 |
+
+Qua Edge trên VM, trang lab và tab Scoreboard cập nhật tự động ở cả hai mốc điểm. Backend đạt
+**254 pass, 1 skip, 88,37% coverage**. Nhóm kiểm fixture và parser topology đạt **16 pass**.
+Trên VPS bản `99d8341`, Edge cho cùng kết quả ở cả ba trạng thái và Scoreboard cập nhật trong tab
+riêng. Seed giao bài cho `sv01`–`sv04`. Đã dọn sandbox và tài khoản thử.
