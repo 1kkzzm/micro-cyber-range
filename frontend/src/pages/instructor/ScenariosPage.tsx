@@ -6,15 +6,18 @@ import { api, ApiError } from "../../api/client";
 import { loadScenarioRevision, qk, useAssignments, useAssignmentStudents, useScenarios } from "../../api/hooks";
 import type { Assignment, ScenarioSummary } from "../../api/types";
 import ApiErrorBox from "../../components/ApiErrorBox";
+import LabSearch from "../../components/LabSearch";
 import TablePagination from "../../components/TablePagination";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import EmptyState, { SkeletonRows } from "../../components/ui/EmptyState";
 import PageHeader from "../../components/ui/PageHeader";
 import StatusBadge from "../../components/ui/StatusBadge";
+import { useLabSearch } from "../../lib/useLabSearch";
 
 export default function ScenariosPage() {
-  const [offset, setOffset] = useState(0);
-  const q = useScenarios(false, offset);
+  const filter = useLabSearch();
+  const { offset, setOffset } = filter;
+  const q = useScenarios(false, offset, filter.query);
   const qc = useQueryClient();
   const [assigning, setAssigning] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ScenarioSummary | null>(null);
@@ -50,7 +53,7 @@ export default function ScenariosPage() {
     <div className="mx-auto w-full max-w-6xl space-y-4">
       <PageHeader
         title="Scenarios"
-        description="Lab definitions students can start. Publish a scenario to make it available."
+        description="Publish a lab, then assign it to students."
         actions={
           <>
             <label className="btn-ghost has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
@@ -72,13 +75,14 @@ export default function ScenariosPage() {
           </>
         }
       />
+      <div className="flex"><LabSearch filter={filter} /></div>
       <ApiErrorBox error={q.error ?? write.error ?? upload.error} />
       {q.isPending && <SkeletonRows rows={3} />}
       {assignmentScenario && <AssignmentPanel key={assignmentScenario.id} scenario={assignmentScenario} close={() => setAssigning(null)} />}
       {q.data?.total === 0 ? (
         <div className="card">
-          <EmptyState icon={BookOpen} title="No scenarios yet">
-            Import a YAML, JSON or ZIP file, or create a scenario from YAML.
+          <EmptyState icon={BookOpen} title={filter.query ? "No matching scenarios" : "No scenarios yet"}>
+            {filter.query ? "Try a different name." : "Import a file or create a scenario from YAML."}
           </EmptyState>
         </div>
       ) : (

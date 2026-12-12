@@ -36,7 +36,8 @@ export default function App() {
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/login" element={<LoginPage key="login" />} />
+        <Route path="/register" element={<LoginPage key="register" registering />} />
         <Route element={<RequireRole />}>
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />

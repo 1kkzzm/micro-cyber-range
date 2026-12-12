@@ -178,9 +178,9 @@ export default function WebTerminal({
       fontSize: fontSizeRef.current,
       fontFamily: "var(--font-mono)",
       theme: {
-        background: "#0b121f",
+        background: "#101720",
         foreground: "#e2e8f0",
-        cursor: "#9fef00",
+        cursor: "#74e4ca",
         selectionBackground: "#213624",
       },
     });

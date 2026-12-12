@@ -16,7 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from app.db.base import Base, Timestamped, UUIDPk, utcnow
 
@@ -31,6 +31,8 @@ class Sandbox(UUIDPk, Timestamped, Base):
     scenario_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("scenarios.id", ondelete="RESTRICT"), index=True
     )
+    # Populated by the list query even when the matching scenario is off the current page.
+    scenario_title: Mapped[str | None] = query_expression()
     scenario_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     lifecycle_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     owner_id: Mapped[uuid.UUID] = mapped_column(

@@ -127,7 +127,7 @@ export default function TopologyGraph({
         },
         {
           selector: "node:selected",
-          style: { "underlay-color": "#9fef00", "underlay-opacity": 0.2, "underlay-padding": 5 },
+          style: { "underlay-color": "#74e4ca", "underlay-opacity": 0.2, "underlay-padding": 5 },
         },
         {
           selector: "edge",
@@ -140,7 +140,7 @@ export default function TopologyGraph({
             label: "data(label)",
             "font-size": 11,
             color: "#f1f5f9",
-            "text-background-color": "#0b121f",
+            "text-background-color": "#101720",
             "text-background-opacity": 1,
             "text-background-padding": "3px",
           },

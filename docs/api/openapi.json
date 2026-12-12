@@ -52,6 +52,57 @@
         }
       }
     },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Register",
+        "description": "Create a student account without granting any classroom assignments.",
+        "operationId": "register_api_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentRegistration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationReceipt"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Account already exists"
+          },
+          "429": {
+            "description": "Too many registrations"
+          },
+          "503": {
+            "description": "Registration temporarily unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -741,6 +792,17 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Q"
+            }
           }
         ],
         "responses": {
@@ -749,7 +811,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ScenarioSummary_"
+                  "$ref": "#/components/schemas/Page_ScenarioListItem_"
                 }
               }
             }
@@ -1743,6 +1805,16 @@
                 }
               ],
               "title": "Cleanup Blocked"
+            }
+          },
+          {
+            "name": "include_destroyed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Destroyed"
             }
           },
           {
@@ -4647,11 +4719,11 @@
         ],
         "title": "Page[SandboxOut]"
       },
-      "Page_ScenarioSummary_": {
+      "Page_ScenarioListItem_": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/ScenarioSummary"
+              "$ref": "#/components/schemas/ScenarioListItem"
             },
             "type": "array",
             "title": "Items"
@@ -4676,7 +4748,7 @@
           "limit",
           "offset"
         ],
-        "title": "Page[ScenarioSummary]"
+        "title": "Page[ScenarioListItem]"
       },
       "Page_UserOut_": {
         "properties": {
@@ -4709,6 +4781,19 @@
         ],
         "title": "Page[UserOut]"
       },
+      "RegistrationReceipt": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "title": "RegistrationReceipt"
+      },
       "SandboxAccepted": {
         "properties": {
           "id": {
@@ -4720,6 +4805,17 @@
             "type": "string",
             "format": "uuid",
             "title": "Scenario Id"
+          },
+          "scenario_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Title"
           },
           "scenario_version": {
             "type": "integer",
@@ -4994,6 +5090,17 @@
             "format": "uuid",
             "title": "Scenario Id"
           },
+          "scenario_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Title"
+          },
           "scenario_version": {
             "type": "integer",
             "title": "Scenario Version",
@@ -5162,6 +5269,63 @@
           "topology_yaml"
         ],
         "title": "ScenarioCreate"
+      },
+      "ScenarioListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "difficulty": {
+            "type": "string",
+            "title": "Difficulty"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "is_published": {
+            "type": "boolean",
+            "title": "Is Published"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "difficulty",
+          "version",
+          "is_published",
+          "created_at"
+        ],
+        "title": "ScenarioListItem"
       },
       "ScenarioOut": {
         "properties": {
@@ -5361,51 +5525,6 @@
         ],
         "title": "ScenarioPublic"
       },
-      "ScenarioSummary": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "difficulty": {
-            "type": "string",
-            "title": "Difficulty"
-          },
-          "version": {
-            "type": "integer",
-            "title": "Version"
-          },
-          "is_published": {
-            "type": "boolean",
-            "title": "Is Published"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "slug",
-          "title",
-          "difficulty",
-          "version",
-          "is_published",
-          "created_at"
-        ],
-        "title": "ScenarioSummary"
-      },
       "ScenarioUpdate": {
         "properties": {
           "learning_topic": {
@@ -5459,6 +5578,42 @@
         },
         "type": "object",
         "title": "ScenarioUpdate"
+      },
+      "StudentRegistration": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 3,
+            "pattern": "^[a-zA-Z0-9_.-]+$",
+            "title": "Username"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "full_name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Full Name",
+            "default": ""
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "username",
+          "email",
+          "password"
+        ],
+        "title": "StudentRegistration"
       },
       "StudentScenarioProgress": {
         "properties": {
@@ -5918,6 +6073,7 @@
             "default": "student"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "username",

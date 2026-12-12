@@ -16,7 +16,7 @@ import uuid
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import joinedload, selectinload, with_expression
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
@@ -27,6 +27,7 @@ from app.models import (
     Sandbox,
     SandboxNode,
     SandboxStatus,
+    Scenario,
     User,
     UserRole,
 )
@@ -211,7 +212,16 @@ async def get_sandbox_for_user(
 
 
 async def list_sandboxes(
-    db, user, *, status_, owner_id, scenario_id, cleanup_blocked, limit, offset
+    db,
+    user,
+    *,
+    status_,
+    owner_id,
+    scenario_id,
+    cleanup_blocked,
+    limit,
+    offset,
+    include_destroyed=True,
 ):
     stmt = select(Sandbox)
     if user.role == UserRole.STUDENT:
@@ -222,12 +232,18 @@ async def list_sandboxes(
         stmt = stmt.where(Sandbox.scenario_id == scenario_id)
     if status_ is not None:
         stmt = stmt.where(Sandbox.status == status_)
+    if not include_destroyed:
+        stmt = stmt.where(Sandbox.status != S.DESTROYED)
     if cleanup_blocked is not None:
         stmt = stmt.where(Sandbox.cleanup_blocked.is_(cleanup_blocked))
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
     items = (
         await db.scalars(
-            stmt.options(selectinload(Sandbox.nodes))
+            stmt.join(Scenario, Scenario.id == Sandbox.scenario_id)
+            .options(
+                selectinload(Sandbox.nodes),
+                with_expression(Sandbox.scenario_title, Scenario.title),
+            )
             .order_by(Sandbox.created_at.desc(), Sandbox.id)
             .limit(limit)
             .offset(offset)

@@ -10,11 +10,18 @@ from app.models.enums import UserRole
 from .common import ORMModel
 
 
-class UserCreate(BaseModel):
+class StudentRegistration(BaseModel, extra="forbid"):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_.-]+$")
     email: EmailStr
     full_name: str = Field(default="", max_length=120)
     password: str = Field(min_length=8, max_length=128)
+
+
+class RegistrationReceipt(BaseModel):
+    username: str
+
+
+class UserCreate(StudentRegistration):
     role: UserRole = UserRole.STUDENT
 
 

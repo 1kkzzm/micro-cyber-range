@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from app.models.enums import JobStatus, SandboxStatus
 
-from .common import ORMModel
+from .common import ORMModel, Timestamp
 
 
 class SandboxCreate(BaseModel):
@@ -26,6 +26,7 @@ class SandboxNodeOut(ORMModel):
 class SandboxOut(ORMModel):
     id: uuid.UUID
     scenario_id: uuid.UUID
+    scenario_title: str | None = None
     scenario_version: int = 1
     lifecycle_revision: int = 0
     runtime_generation: str | None = None
@@ -36,7 +37,7 @@ class SandboxOut(ORMModel):
     cleanup_blocked: bool = False
     created_at: datetime
     started_at: datetime | None
-    expires_at: datetime | None
+    expires_at: Timestamp | None
     nodes: list[SandboxNodeOut] = []
 
 
@@ -91,7 +92,7 @@ class TopologyGraph(BaseModel):
     lifecycle_revision: int | None = None
     runtime_generation: str | None = None
     provision_seconds: float | None = None
-    expires_at: datetime | None = None
+    expires_at: Timestamp | None = None
     layout_key: str | None = None
     vpn_config_status: Literal["pending", "ready", "unavailable"] | None = None
     nodes: list[GraphNode]

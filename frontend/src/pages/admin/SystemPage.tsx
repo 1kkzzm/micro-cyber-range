@@ -72,7 +72,7 @@ export function StatsView({ data, history }: { data: Stats; history: Point[] }) 
             <span className="font-mono text-[11px] uppercase tracking-wider text-subtle">CPU (whole host)</span>
             <span className="font-mono text-2xl font-bold tabular text-fg">{data.cpu_percent.toFixed(1)}%</span>
           </div>
-          <Sparkline values={history.map((h) => h.cpu)} color="#9fef00" label="CPU, last 5 min" />
+          <Sparkline values={history.map((h) => h.cpu)} color="#74e4ca" label="CPU, last 5 min" />
           <div className="font-mono text-xs text-subtle">
             load avg: {data.load_avg.map((x) => x.toFixed(2)).join(" · ")}
           </div>

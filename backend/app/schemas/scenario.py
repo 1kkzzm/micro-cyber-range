@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from app.models.enums import ChallengeType, SandboxStatus
 
-from .common import ORMModel
+from .common import ORMModel, Timestamp
 
 
 class ScenarioLearningSettings(BaseModel):
@@ -48,6 +48,10 @@ class ScenarioSummary(ORMModel):
     created_at: datetime
 
 
+class ScenarioListItem(ScenarioSummary):
+    due_at: Timestamp | None = None
+
+
 class ScenarioPublic(ScenarioSummary):
     description: str
     challenges: list[ChallengeOut] = []
@@ -77,7 +81,7 @@ class AssignmentOut(ORMModel):
     id: uuid.UUID
     scenario_id: uuid.UUID
     student_id: uuid.UUID
-    due_at: datetime | None
+    due_at: Timestamp | None
     created_at: datetime
 
 
@@ -98,7 +102,7 @@ class StudentScenarioProgress(BaseModel):
     student_id: uuid.UUID
     username: str
     full_name: str
-    due_at: datetime | None = None
+    due_at: Timestamp | None = None
     sandbox_id: uuid.UUID | None = None
     sandbox_status: SandboxStatus | None = None
     score: int

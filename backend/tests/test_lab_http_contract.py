@@ -1,5 +1,11 @@
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
+from sqlalchemy import select
+
+from app.db.session import AsyncSessionLocal
+from app.models import Sandbox, SandboxStatus, User, UserRole
 from app.services import sandbox_service
 
 TOPOLOGY = (
@@ -75,3 +81,56 @@ async def test_accepted_sandbox_links_to_scoped_operation(
     assert destroyed.status_code == 202, destroyed.text
     assert destroyed.headers["location"] == destroyed.json()["status_url"]
     assert (await client.get(location, headers=instructor_headers)).json()["status"] == "cancelled"
+
+
+async def test_dashboard_search_and_history(client, instructor_headers, student_headers):
+    staff = instructor_headers
+    created = await client.post(
+        f"{ROOT}/scenarios", headers=staff, json={"topology_yaml": TOPOLOGY}
+    )
+    sid = created.json()["id"]
+    async with AsyncSessionLocal() as db:
+        owner = await db.scalar(select(User.id).where(User.role == UserRole.INSTRUCTOR))
+        expiry = datetime(2030, 9, 4, 7, 30, tzinfo=UTC)
+        for state in [SandboxStatus.RUNNING, SandboxStatus.DESTROYED]:
+            db.add(
+                Sandbox(owner_id=owner, scenario_id=uuid.UUID(sid), status=state, expires_at=expiry)
+            )
+        await db.commit()
+
+    url = f"{ROOT}/sandboxes?limit=1"
+    assert (await client.get(url, headers=staff)).json()["total"] == 2
+    page = (await client.get(url + "&include_destroyed=false", headers=staff)).json()
+    assert page["total"] == 1 and page["items"][0]["status"] == "running"
+    assert page["items"][0]["expires_at"] == "2030-09-04T07:30:00Z"
+    assert page["items"][0]["scenario_title"] == created.json()["title"]
+    assert (await client.get(url, headers=student_headers)).json()["total"] == 0
+    url = f"{ROOT}/scenarios"
+    for q in ["%", "_", "unmatched-title-987"]:
+        assert (await client.get(url, params={"q": q}, headers=staff)).json()["total"] == 0
+    match = {"q": created.json()["slug"].upper()}
+    assert (await client.get(url, params=match, headers=staff)).json()["total"] == 1
+    assert (await client.get(url, params=match, headers=student_headers)).json()["total"] == 0
+
+
+async def test_student_list_includes_only_own_due_date(client, instructor_headers, student_headers):
+    staff = instructor_headers
+    student = (await client.get(f"{ROOT}/auth/me", headers=student_headers)).json()
+    lab = await client.post(
+        f"{ROOT}/scenarios", headers=staff, json={"topology_yaml": TOPOLOGY, "is_published": True}
+    )
+    due = "2030-09-04T14:30:00+07:00"
+    result = await client.post(
+        f"{ROOT}/assignments",
+        headers=staff,
+        json={"scenario_id": lab.json()["id"], "student_ids": [student["id"]], "due_at": due},
+    )
+    assert result.status_code == 201
+    url = f"{ROOT}/scenarios"
+    mine = (
+        await client.get(url, params={"q": lab.json()["title"]}, headers=student_headers)
+    ).json()
+    assert mine["total"] == 1
+    assert mine["items"][0]["due_at"] == "2030-09-04T07:30:00Z"
+    assert "topology_yaml" not in mine["items"][0]
+    assert (await client.get(url, headers=staff)).json()["items"][0]["due_at"] is None

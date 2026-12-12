@@ -11,8 +11,11 @@ import uuid
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -124,6 +127,18 @@ def create_app() -> FastAPI:
         expose_headers=["ETag", "Location", "X-Request-ID"],
     )
     app.add_middleware(RequestIdMiddleware)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        # Form validation must never echo a submitted password, even for invalid bodies.
+        if request.url.path.startswith(
+            (f"{settings.api_prefix}/auth/", f"{settings.api_prefix}/users")
+        ):
+            fields = ("loc", "msg", "type")
+            errors = [{key: error[key] for key in fields} for error in exc.errors()]
+            return JSONResponse({"detail": errors}, status_code=422)
+        return await request_validation_exception_handler(request, exc)
+
     app.include_router(api_router, prefix=settings.api_prefix)
     app.include_router(ws_router)
     return app

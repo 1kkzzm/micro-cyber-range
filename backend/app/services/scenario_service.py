@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import HTTPException
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -73,9 +73,9 @@ def challenges_from_topology(topo: Topology) -> list[Challenge]:
 def visible_scenarios(user: User):
     stmt = select(Scenario)
     if user.role == UserRole.STUDENT:
-        stmt = stmt.where(
-            Scenario.is_published.is_(True),
-            exists().where(Assignment.scenario_id == Scenario.id, Assignment.student_id == user.id),
+        # A student can have at most one assignment per scenario.
+        stmt = stmt.join(Assignment, Assignment.scenario_id == Scenario.id).where(
+            Scenario.is_published.is_(True), Assignment.student_id == user.id
         )
     return stmt
 
@@ -90,14 +90,31 @@ async def load_scenario(db: AsyncSession, scenario_id: uuid.UUID, user: User, *,
     return scenario
 
 
-async def list_scenarios(db: AsyncSession, user: User, limit: int, offset: int):
-    stmt = visible_scenarios(user)
-    total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
-    items = (
-        await db.scalars(
-            stmt.order_by(Scenario.created_at.desc(), Scenario.id).limit(limit).offset(offset)
+async def list_scenarios(db: AsyncSession, user: User, limit: int, offset: int, q: str = ""):
+    # Read just the fields in ScenarioSummary. A single topology may be up to 5 MiB.
+    stmt = visible_scenarios(user).with_only_columns(
+        Scenario.id,
+        Scenario.slug,
+        Scenario.title,
+        Scenario.difficulty,
+        Scenario.version,
+        Scenario.is_published,
+        Scenario.created_at,
+    )
+    if user.role == UserRole.STUDENT:
+        stmt = stmt.add_columns(Assignment.due_at)
+    if q:
+        stmt = stmt.where(
+            or_(
+                Scenario.title.icontains(q, autoescape=True),
+                Scenario.slug.icontains(q, autoescape=True),
+            )
         )
-    ).all()
+    total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
+    rows = await db.execute(
+        stmt.order_by(Scenario.created_at.desc(), Scenario.id).limit(limit).offset(offset)
+    )
+    items = rows.mappings().all()
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 

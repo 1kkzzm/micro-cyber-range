@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register
+         * @description Create a student account without granting any classroom assignments.
+         */
+        post: operations["register_api_v1_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1402,10 +1422,10 @@ export interface components {
             /** Offset */
             offset: number;
         };
-        /** Page[ScenarioSummary] */
-        Page_ScenarioSummary_: {
+        /** Page[ScenarioListItem] */
+        Page_ScenarioListItem_: {
             /** Items */
-            items: components["schemas"]["ScenarioSummary"][];
+            items: components["schemas"]["ScenarioListItem"][];
             /** Total */
             total: number;
             /** Limit */
@@ -1424,6 +1444,11 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** RegistrationReceipt */
+        RegistrationReceipt: {
+            /** Username */
+            username: string;
+        };
         /** SandboxAccepted */
         SandboxAccepted: {
             /**
@@ -1436,6 +1461,8 @@ export interface components {
              * Format: uuid
              */
             scenario_id: string;
+            /** Scenario Title */
+            scenario_title?: string | null;
             /**
              * Scenario Version
              * @default 1
@@ -1559,6 +1586,8 @@ export interface components {
              * Format: uuid
              */
             scenario_id: string;
+            /** Scenario Title */
+            scenario_title?: string | null;
             /**
              * Scenario Version
              * @default 1
@@ -1623,6 +1652,31 @@ export interface components {
              * @default false
              */
             is_published: boolean;
+        };
+        /** ScenarioListItem */
+        ScenarioListItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+            /** Difficulty */
+            difficulty: string;
+            /** Version */
+            version: number;
+            /** Is Published */
+            is_published: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Due At */
+            due_at?: string | null;
         };
         /** ScenarioOut */
         ScenarioOut: {
@@ -1722,29 +1776,6 @@ export interface components {
              */
             challenges: components["schemas"]["ChallengeOut"][];
         };
-        /** ScenarioSummary */
-        ScenarioSummary: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Slug */
-            slug: string;
-            /** Title */
-            title: string;
-            /** Difficulty */
-            difficulty: string;
-            /** Version */
-            version: number;
-            /** Is Published */
-            is_published: boolean;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-        };
         /** ScenarioUpdate */
         ScenarioUpdate: {
             /** Learning Topic */
@@ -1755,6 +1786,23 @@ export interface components {
             topology_yaml?: string | null;
             /** Is Published */
             is_published?: boolean | null;
+        };
+        /** StudentRegistration */
+        StudentRegistration: {
+            /** Username */
+            username: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /**
+             * Full Name
+             * @default
+             */
+            full_name: string;
+            /** Password */
+            password: string;
         };
         /** StudentScenarioProgress */
         StudentScenarioProgress: {
@@ -2033,6 +2081,60 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+        };
+    };
+    register_api_v1_auth_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentRegistration"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationReceipt"];
+                };
+            };
+            /** @description Account already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many registrations */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Registration temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2488,6 +2590,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -2501,7 +2604,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ScenarioSummary_"];
+                    "application/json": components["schemas"]["Page_ScenarioListItem_"];
                 };
             };
             /** @description Validation Error */
@@ -3050,6 +3153,7 @@ export interface operations {
                 owner_id?: string | null;
                 scenario_id?: string | null;
                 cleanup_blocked?: boolean | null;
+                include_destroyed?: boolean;
                 limit?: number;
                 offset?: number;
             };

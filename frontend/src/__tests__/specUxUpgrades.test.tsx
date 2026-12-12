@@ -17,7 +17,7 @@ describe("Spec & HTB UI/UX upgrades", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders tactical RangeShowcase topology preview on LoginPage", () => {
+  it("shows an identified sample and a registration link on LoginPage", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
@@ -25,8 +25,8 @@ describe("Spec & HTB UI/UX upgrades", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(screen.getByText("lab://ospf-ids-triage")).toBeInTheDocument();
-    expect(screen.getByText("OSPF Core")).toBeInTheDocument();
+    expect(screen.getByRole("link", {name: "Create account"})).toHaveAttribute("href", "/register");
+    expect(screen.getByLabelText("Sample lab")).toHaveTextContent("OSPF routing");
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 

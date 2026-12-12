@@ -3,34 +3,19 @@ RBAC qua dependency, phân trang limit/offset, 404/409 rõ ràng)."""
 
 from __future__ import annotations
 
-import sqlite3
 import uuid
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, or_, select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.core.security import hash_password_async
 from app.models import User, UserRole
 from app.schemas.common import Page
 from app.schemas.user import UserCreate, UserOut, UserUpdate
-from app.services import audit
+from app.services import accounts, audit
 
 router = APIRouter(prefix="/users", tags=["users"])
-
-
-async def _commit_user(db: AsyncSession) -> None:
-    try:
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        if getattr(exc.orig, "sqlstate", None) == "23505" or (
-            getattr(exc.orig, "sqlite_errorcode", None) == sqlite3.SQLITE_CONSTRAINT_UNIQUE
-        ):
-            raise HTTPException(409, "Username hoặc email đã tồn tại") from exc
-        raise
 
 
 @router.get("", response_model=Page[UserOut])
@@ -69,31 +54,7 @@ async def list_users(
     responses={409: {"description": "Username hoặc email đã tồn tại"}},
 )
 async def create_user(body: UserCreate, db: DbSession, admin: AdminUser) -> User:
-    exists = await db.scalar(
-        select(User.id).where(or_(User.username == body.username, User.email == body.email))
-    )
-    if exists:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Username hoặc email đã tồn tại")
-    user = User(
-        id=uuid.uuid4(),
-        username=body.username,
-        email=body.email,
-        full_name=body.full_name,
-        password_hash=await hash_password_async(body.password),
-        role=body.role,
-    )
-    db.add(user)
-    audit.record(
-        db,
-        action="user.create",
-        user_id=admin.id,
-        target_type="user",
-        target_id=str(user.id),
-        detail={"username": user.username, "role": user.role.value},
-    )
-    await _commit_user(db)
-    await db.refresh(user)
-    return user
+    return await accounts.create(db, body, admin_id=admin.id)
 
 
 @router.get("/{user_id}", response_model=UserOut)
@@ -147,7 +108,7 @@ async def update_user(
             target_id=str(user.id),
             detail={"username": user.username, "fields": sorted(changed_fields)},
         )
-    await _commit_user(db)
+    await accounts.commit_user(db)
     await db.refresh(user)
     return user
 

@@ -86,6 +86,8 @@ CR_SEED_DEMO=1 ./setup.sh --managed --gui
 ```
 
 - Truy cập ứng dụng tại `http://localhost:8080`.
+- Sinh viên chọn **Create account** ở trang đăng nhập hoặc mở [trang đăng ký](http://localhost:8080/register). Sau khi đăng nhập, gửi tên tài khoản cho giảng viên để nhận bài.
+- Giảng viên vào **Scenarios**, tìm bài theo tên hoặc slug, chọn **Publish** nếu bài còn ở dạng nháp, rồi chọn **Assign**. Sinh viên có thể bấm **Refresh labs** trong **My labs** để thấy bài ngay. Hạn nộp hiển thị theo múi giờ của trình duyệt.
 - Trình cài đặt tự in mật khẩu khởi tạo cho tài khoản `admin`, giảng viên `teacher` và các sinh viên mẫu `sv01`–`sv04`.
 - Tùy chọn mở rộng:
   - `CR_VM_ENABLED=1`: kích hoạt thêm các kịch bản máy ảo nhẹ QEMU kèm serial console trên trình duyệt.

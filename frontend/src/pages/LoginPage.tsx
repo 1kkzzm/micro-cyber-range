@@ -1,212 +1,232 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Crosshair, Loader2, Network, Server, ShieldAlert, Terminal } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
-import { api } from "../api/client";
-import type { AccessToken, User } from "../api/types";
+import { Link, useLocation, useNavigate } from "react-router";
+import { api, ApiError } from "../api/client";
+import type { AccessToken, RegistrationReceipt, StudentRegistration, User } from "../api/types";
 import ApiErrorBox from "../components/ApiErrorBox";
 import BrandMark from "../components/ui/BrandMark";
 import { useAuth } from "../store/auth";
 
-export default function LoginPage() {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<unknown>(null);
+function formError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 409)
+      return new Error("That username or email is taken. Try another or sign in.");
+    if (error.status === 401) return new Error("Check your username and password.");
+    if (error.status === 429)
+      return new Error("Too many requests. Please wait a minute and try again.");
+  }
+  if (error instanceof TypeError)
+    return new Error("Could not reach the server. Check your connection and try again.");
+  return error;
+}
+
+export default function LoginPage({ registering = false }: { registering?: boolean }) {
+  const location = useLocation();
+  const registered =
+    typeof location.state?.registered === "string" ? location.state.registered : "";
+  const [visible, setVisible] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { setAccessToken, setUser } = useAuth();
+  const [error, setError] = useState<unknown>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { setUser, setAccessToken } = useAuth();
 
-  async function submit(e: FormEvent) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setLoading(true);
+    if (loading) return;
+    const fields = new FormData(e.currentTarget);
+    const username = String(fields.get("username")).trim();
+    const password = String(fields.get("password"));
+    if (registering && password !== fields.get("confirm")) {
+      setError(new Error("The passwords do not match."));
+      e.currentTarget.querySelector<HTMLInputElement>("#confirm")?.focus();
+      return;
+    }
     setError(null);
+    setLoading(true);
     try {
-      // retry: false — sai mật khẩu cũng trả 401, không được kích hoạt refresh.
-      const t = await api<AccessToken>("/auth/login", {
+      if (registering) {
+        const created = await api<RegistrationReceipt>("/auth/register", {
+          method: "POST",
+          retry: false,
+          body: {
+            username,
+            password,
+            full_name: String(fields.get("full_name")).trim(),
+            email: String(fields.get("email")).trim(),
+          } satisfies StudentRegistration,
+        });
+        await navigate("/login", { replace: true, state: { registered: created.username } });
+        return;
+      }
+      const token = await api<AccessToken>("/auth/login", {
         method: "POST",
         body: { username, password },
         retry: false,
       });
-      setAccessToken(t.access_token); // refresh token đã nằm trong cookie HttpOnly
-      // Xóa sạch cache còn sót từ phiên/user cũ trước khi nạp dữ liệu mới.
+      setAccessToken(token.access_token);
       queryClient.clear();
-      setUser(await api<User>("/auth/me"));
-      navigate("/");
+      try {
+        setUser(await api<User>("/auth/me"));
+      } catch (err) {
+        useAuth.getState().clear();
+        throw err;
+      }
+      await navigate("/", { replace: true });
     } catch (err) {
-      setError(err);
+      setError(formError(err));
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="grid min-h-[100dvh] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <section
-        aria-hidden="true"
-        className="graph-canvas relative hidden flex-col justify-center overflow-hidden border-r border-line p-10 xl:p-14 lg:flex"
-      >
-        <RangeShowcase />
-      </section>
-
-      <main className="flex items-center justify-center p-6">
-        <div className="w-full max-w-sm space-y-6">
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <BrandMark size={36} />
-              <span className="text-lg font-bold tracking-tight">Micro Cyber Range</span>
+    <div className="auth-shell">
+      <main className="auth-main" data-registering={registering}>
+        <div className="flex items-center gap-3 text-lg font-semibold tracking-tight">
+          <BrandMark size={32} /> Micro Cyber Range
+        </div>
+        <div className="auth-form">
+          <h1>{registering ? "Create account" : "Sign in"}</h1>
+          <p className="mb-6 mt-2 text-muted">
+            {registering
+              ? "Register as a student to receive assigned labs."
+              : "Access your assigned labs and track progress."}
+          </p>
+          {registered && !error && (
+            <div role="status" className="notice notice-ok mb-5">
+              <CheckCircle2 size={17} /> Account created. Sign in to continue.
             </div>
-            <p className="text-muted">
-              Isolated network sandboxes for hands-on security training. Sign in to open your labs.
-            </p>
-          </div>
-
-          <form onSubmit={submit} className="card space-y-4 p-5">
-            <label className="field">
-              <span className="field-label">Username</span>
-              <input
-                className="input"
-                name="username"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoFocus
-              />
-            </label>
-            <label className="field">
-              <span className="field-label">Password</span>
-              <input
-                className="input"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
-            <button className="btn-primary w-full" disabled={loading}>
-              {loading && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
-              {loading ? "Signing in…" : "Sign in"}
-            </button>
-            <ApiErrorBox error={error} />
+          )}
+          <form onSubmit={submit}>
+            <fieldset disabled={loading} className="min-w-0 space-y-4">
+              {registering && (
+                <>
+                  <label className="field">
+                    <span className="field-label">
+                      Full name <span className="text-subtle">(optional)</span>
+                    </span>
+                    <input name="full_name" className="input" autoComplete="name" maxLength={120} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Email</span>
+                    <input
+                      name="email"
+                      className="input"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      maxLength={254}
+                    />
+                  </label>
+                </>
+              )}
+              <label className="field">
+                <span className="field-label">Username</span>
+                <input
+                  name="username"
+                  autoComplete="username"
+                  className="input"
+                  required
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  defaultValue={registered}
+                  autoFocus={!registered && !registering}
+                  {...(registering
+                    ? {
+                        minLength: 3,
+                        maxLength: 50,
+                        pattern: "[a-zA-Z0-9_.\\-]+",
+                        title: "Use 3–50 letters, numbers, periods, underscores or hyphens.",
+                      }
+                    : {})}
+                />
+              </label>
+              <div className="field">
+                <label className="field-label" htmlFor="password">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    id="password"
+                    name="password"
+                    className="input pr-12"
+                    type={visible ? "text" : "password"}
+                    autoComplete={registering ? "new-password" : "current-password"}
+                    autoFocus={!!registered}
+                    required
+                    minLength={registering ? 8 : undefined}
+                    maxLength={registering ? 128 : 1024}
+                    aria-describedby={registering ? "pw-note" : undefined}
+                  />
+                  <button
+                    className="absolute inset-y-0 right-0 grid w-11 cursor-pointer place-items-center rounded-control text-muted hover:text-fg"
+                    type="button"
+                    aria-label={visible ? "Hide password" : "Show password"}
+                    onClick={() => setVisible(!visible)}
+                  >
+                    {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+                {registering && (
+                  <span id="pw-note" className="text-xs text-muted">
+                    Use at least 8 characters.
+                  </span>
+                )}
+              </div>
+              {registering && (
+                <label className="field">
+                  <span className="field-label">Confirm password</span>
+                  <input
+                    id="confirm"
+                    name="confirm"
+                    className="input"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    maxLength={128}
+                  />
+                </label>
+              )}
+              <ApiErrorBox error={error} />
+              <button className="btn-primary mt-1 w-full" disabled={loading} type="submit">
+                {loading && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+                {registering
+                  ? loading
+                    ? "Creating account…"
+                    : "Create account"
+                  : loading
+                    ? "Signing in…"
+                    : "Sign in"}
+              </button>
+            </fieldset>
           </form>
+          <p className="mt-6 text-center text-muted">
+            {registering ? "Already registered?" : "New to the range?"}{" "}
+            <Link className="link" to={registering ? "/login" : "/register"}>
+              {registering ? "Sign in" : "Create account"}
+            </Link>
+          </p>
         </div>
       </main>
-    </div>
-  );
-}
-
-/** Crisp tactical overview of an active isolated sandbox topology + telemetry stream. */
-function RangeShowcase() {
-  return (
-    <div className="mx-auto w-full max-w-xl space-y-6">
-      <div className="space-y-2.5">
-        <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-subtle">
-          <span className="inline-block size-2 rounded-[2px] bg-accent" />
-          ISOLATED CYBER RANGE // LIVE LABS
-        </div>
-        <h2 className="text-2xl font-bold tracking-tight text-fg xl:text-[1.75rem]">
-          Real networks. Isolated sandboxes.
-        </h2>
-        <p className="max-w-md text-sm text-muted">
-          Multi-subnet routing, passive Suricata IDS mirrors, adversary campaigns, and browser consoles in isolated per-student network namespaces.
-        </p>
-      </div>
-
-      <div className="overflow-hidden rounded-panel border border-line bg-surface">
-        <div className="flex items-center justify-between border-b border-line bg-raised/60 px-4 py-2.5">
-          <div className="flex items-center gap-2 font-mono text-xs text-muted">
-            <Terminal size={13} className="text-accent" />
-            <span>lab://ospf-ids-triage</span>
-          </div>
-          <span className="badge badge-ok">
-            <span className="badge-dot" />
-            RUNNING
-          </span>
-        </div>
-
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 p-4 sm:p-5">
-          <div className="space-y-2">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-subtle">
-              LAN-A · 10.20.1.0/24
-            </div>
-            <div className="rounded-control border border-line bg-canvas px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-fg">h1</span>
-                <Terminal size={12} className="text-subtle" />
-              </div>
-              <div className="mt-0.5 font-mono text-[11px] text-subtle">10.20.1.10</div>
-            </div>
-            <div className="rounded-control border border-bad/40 bg-canvas px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-bad">red</span>
-                <Crosshair size={12} className="text-bad" />
-              </div>
-              <div className="mt-0.5 font-mono text-[11px] text-subtle">10.20.1.66</div>
-            </div>
-          </div>
-
-          <div className="hidden h-px w-5 bg-line-strong sm:block" />
-
-          <div className="rounded-control border border-line-strong border-t-2 border-t-accent bg-raised px-3.5 py-3 text-center">
-            <Network size={16} className="mx-auto text-accent" />
-            <div className="mt-1.5 font-mono text-xs font-semibold text-fg">r1</div>
-            <div className="font-mono text-[11px] text-subtle">OSPF Core</div>
-          </div>
-
-          <div className="hidden h-px w-5 bg-line-strong sm:block" />
-
-          <div className="space-y-2">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-subtle">
-              LAN-B · 10.20.2.0/24
-            </div>
-            <div className="rounded-control border border-line bg-canvas px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-fg">web</span>
-                <Server size={12} className="text-subtle" />
-              </div>
-              <div className="mt-0.5 font-mono text-[11px] text-subtle">10.20.2.10</div>
-            </div>
-            <div className="rounded-control border border-warn/40 bg-canvas px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-warn">ids</span>
-                <ShieldAlert size={12} className="text-warn" />
-              </div>
-              <div className="mt-0.5 font-mono text-[11px] text-subtle">tc mirror</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-1 border-t border-line bg-canvas px-4 py-3 font-mono text-[11px] text-muted">
-          <div className="flex items-center gap-2">
-            <span className="text-accent">[ok]</span>
-            <span>netns + linux-bridge provisioned in 0.6s</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-accent">[ok]</span>
-            <span>tc mirred active -&gt; ids:eth1 (passive sensor)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-warn">[ids]</span>
-            <span>sid:9000004 alert ingested -&gt; eve.json</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-4 border-t border-line pt-4">
-        <div>
-          <div className="font-mono text-[10px] uppercase tracking-wider text-subtle">Isolation</div>
-          <div className="mt-0.5 text-xs font-medium text-fg">Linux netns &amp; bridge</div>
-        </div>
-        <div>
-          <div className="font-mono text-[10px] uppercase tracking-wider text-subtle">Telemetry</div>
-          <div className="mt-0.5 text-xs font-medium text-fg">Suricata IDS mirror</div>
-        </div>
-        <div>
-          <div className="font-mono text-[10px] uppercase tracking-wider text-subtle">Consoles</div>
-          <div className="mt-0.5 text-xs font-medium text-fg">WebTTY · VNC · SSH</div>
-        </div>
-      </div>
+      <aside className="auth-figure" aria-label="Sample lab">
+        <figure>
+          <img
+            src="/ospf-lab.svg"
+            width="720"
+            height="474"
+            alt="Two hosts connected by a triangle of three routers, with a sensor on the east network."
+          />
+          <figcaption>
+            <span className="text-sm text-accent">Sample lab</span>
+            <h2 className="mb-2 mt-1 text-2xl font-semibold tracking-tight">OSPF routing</h2>
+            <p className="max-w-sm text-muted">
+              Restore the route between two hosts, then check which paths the routers learned.
+            </p>
+          </figcaption>
+        </figure>
+      </aside>
     </div>
   );
 }

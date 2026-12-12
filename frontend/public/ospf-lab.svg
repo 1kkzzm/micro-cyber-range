@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="474" viewBox="0 0 720 474">
+ <defs>
+  <pattern id="grid" width="72" height="40" patternUnits="userSpaceOnUse">
+   <path d="M0 0 72 40M0 40 72 0" fill="none" stroke="#24374a" stroke-width=".8"/>
+   <path d="M33 20h6m-3-3v6" stroke="#3b5266"/>
+  </pattern>
+  <g id="router" stroke-linejoin="round" stroke-width="1.6">
+   <path d="m-47 3 47 26 47-26v-19h-94z" fill="#163638" stroke="#64cfba"/>
+   <path d="M0 12V29L47 3v-19z" fill="#204949" stroke="#64cfba"/>
+   <path d="m-47-16 47-26 47 26L0 11z" fill="#214b4f" stroke="#86f0da"/>
+   <g stroke="#bbffec" stroke-width="2.4" fill="none">
+    <path d="m-19-27 38 22m-38 0 38-22m-38 6v-6h10m18 22h10v-6m-38 0v6h10M9-27h10v6"/>
+    <path d="m-37-2 3 1.7m4 2.3 3 1.7m4 2.3 3 1.7"/>
+   </g>
+   <path d="m11 15 26-15" stroke="#091d28" stroke-width="4"/>
+  </g>
+  <g id="host" stroke="#9fbde8" stroke-width="1.6" stroke-linejoin="round">
+   <path d="M-20 10 1-2 24 10 3 22Z" fill="#233853"/>
+   <path d="M-6-19V6l11 6v-26z" fill="#406089"/>
+   <path d="m-32-55 9-5 60 33v39l-9 5-60-33Z" fill="#2d476a"/>
+   <path d="m-32-55 60 33v39l-60-33Z" fill="#18283c"/>
+   <path d="m-26-46 48 27V7l-48-27Z" fill="#0e1b2b" stroke="#587a9e"/>
+   <path d="m-19-35 6 7-6 1m10 3 11 6" fill="none" stroke-width="2.3" stroke="#8cebd8"/>
+   <path d="m-47 10 14-8 44 24-14 8Z" fill="#29405c"/>
+   <path d="m-37 10 34 18m-29-21 34 18" stroke="#7195b6" stroke-dasharray="3 2"/>
+  </g>
+ </defs>
+ <path d="m360 1 356 197v78L360 473 4 276v-78Z" fill="url(#grid)"/>
+ <g fill="none" stroke-linejoin="round">
+  <path d="M248 236 360 108 472 236 360 299Z" stroke="#1b3942" stroke-width="13"/>
+  <path d="M248 236 360 108 472 236 360 299Z" stroke="#69d9c3" stroke-width="2"/>
+  <path d="M82 328 248 236M472 236 638 328" stroke="#243d56" stroke-width="12"/>
+  <path d="M82 328 248 236M472 236 638 328" stroke="#95bcf1" stroke-width="2"/>
+  <path d="m556 282 64-36v-72" stroke="#9eb0c9" stroke-dasharray="5 6" stroke-width="2"/>
+ </g>
+ <g fill="#8be8d4" stroke="#122031" stroke-width="3">
+  <circle cx="305" cy="171" r="5"/><circle cx="415" cy="171" r="5"/><circle cx="360" cy="299" r="5"/>
+  <circle cx="556" cy="282" r="6" fill="#a4c7ff"/><circle cx="164" cy="283" r="6" fill="#a4c7ff"/>
+ </g>
+ <use href="#router" x="360" y="108"/><use href="#router" x="248" y="236"/><use href="#router" x="472" y="236"/>
+ <use href="#host" x="82" y="328"/><use href="#host" transform="translate(638 328) scale(-1 1)"/>
+ <g transform="translate(620 160)" stroke-linejoin="round" stroke-width="1.5" stroke="#9bb5dd">
+  <path d="m-30-9 30-16 30 16V5L0 22-30 5Z" fill="#253b56"/>
+  <path d="m-30-9 30 17L30-9 0-25Z" fill="#344f70"/>
+  <path d="m-17-9 7 4 5-10 6 13 5-12 5 6 6-3" fill="none" stroke="#dceaff"/>
+ </g>
+ <g text-anchor="middle" font-family="Menlo,monospace" font-size="15" fill="#d5e7ed">
+  <text x="248" y="177">r1</text><text x="360" y="49">r2</text><text x="472" y="177">r3</text>
+  <text x="82" y="394">west-host</text><text x="638" y="394">east-host</text>
+  <text x="620" y="117">sensor</text>
+  <g fill="#a1b7cc" font-size="13">
+   <text x="82" y="416">10.250.11.10</text><text x="638" y="416">10.250.13.10</text>
+   <text x="360" y="235" fill="#98e1d0">Area 0</text>
+  </g>
+ </g>
+</svg>

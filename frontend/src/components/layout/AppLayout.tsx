@@ -8,12 +8,14 @@ import {
   LayoutDashboard,
   LogOut,
   Map,
+  Menu,
+  X,
   Server,
   Shield,
   Trophy,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { logout } from "../../api/client";
 import type { Role } from "../../api/types";
@@ -27,7 +29,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Workspace",
     items: [
-      { to: "/", label: "Dashboard", icon: LayoutDashboard },
+      { to: "/", label: "My labs", icon: LayoutDashboard },
       { to: "/learning-path", label: "Learning path", icon: Map, roles: ["student"] },
       { to: "/challenges", label: "Challenges", icon: Flag, roles: ["student"] },
       { to: "/scoreboard", label: "Scoreboard", icon: Trophy },
@@ -64,6 +66,8 @@ export default function AppLayout() {
   const user = useAuth((s) => s.user);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const sections = NAV.map((section) => ({
@@ -79,31 +83,55 @@ export default function AppLayout() {
       >
         Skip to content
       </a>
-      <aside className="flex flex-wrap items-center border-b border-line bg-sidebar md:w-60 md:flex-none md:flex-col md:items-stretch md:flex-nowrap md:border-b-0 md:border-r">
-        <div className="order-1 flex items-center gap-2.5 px-4 py-3 md:border-b md:border-line md:py-4">
+      <aside
+        className="flex flex-col border-b border-line bg-sidebar md:w-60 md:flex-none md:border-b-0 md:border-r"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && menuOpen) {
+            setMenuOpen(false);
+            menuButton.current?.focus();
+          }
+        }}
+      >
+        <div className="flex items-center gap-2.5 px-4 py-2 md:py-5">
           <BrandMark size={28} />
           <span className="font-semibold leading-tight tracking-tight">Micro Cyber Range</span>
+          <button
+            type="button"
+            className="ml-auto grid size-10 place-items-center rounded-control hover:bg-raised md:hidden"
+            aria-label={menuOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={menuOpen}
+            aria-controls="main-nav account-tools"
+            ref={menuButton}
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
         </div>
         <nav
+          id="main-nav"
           aria-label="Main"
-          className="order-3 flex w-full gap-1 overflow-x-auto px-2 pb-2 md:order-2 md:w-auto md:flex-1 md:flex-col md:gap-0 md:overflow-y-auto md:py-3 md:pb-0"
+          className={clsx(
+            "flex-col gap-4 overflow-y-auto px-3 pb-3 md:flex md:flex-1",
+            menuOpen ? "flex" : "hidden",
+          )}
         >
           {sections.map((section) => (
-            <div key={section.heading} className="flex gap-1 md:flex-col md:pb-4">
-              <div className="hidden px-3 pb-1.5 pt-1 font-mono text-[11px] font-medium uppercase tracking-wider text-subtle md:block">
-                {section.heading}
-              </div>
+            <div key={section.heading} className="flex flex-col gap-1">
+              {sections.length > 1 && (
+                <div className="px-3 pb-1 text-xs font-medium text-subtle">{section.heading}</div>
+              )}
               {section.items.map((n) => (
                 <NavLink
                   key={n.to}
                   to={n.to}
                   end={n.to === "/"}
+                  onClick={() => setMenuOpen(false)}
                   className={({ isActive }) =>
                     clsx(
-                      "flex items-center gap-2.5 whitespace-nowrap rounded-control border-l-2 px-3 py-2 text-sm font-medium transition-colors duration-150",
+                      "flex items-center gap-2.5 whitespace-nowrap rounded-control px-3 py-2.5 text-sm font-medium transition-colors duration-150",
                       isActive
-                        ? "border-accent bg-raised text-fg"
-                        : "border-transparent text-muted hover:bg-raised/50 hover:text-fg",
+                        ? "bg-raised text-fg"
+                        : "text-muted hover:bg-raised/50 hover:text-fg",
                     )
                   }
                 >
@@ -118,21 +146,30 @@ export default function AppLayout() {
             </div>
           ))}
         </nav>
-        <div className="order-2 ml-auto flex items-center gap-2 px-3 py-2 md:order-3 md:ml-0 md:flex-col md:items-stretch md:border-t md:border-line md:p-3">
-          <div className="hidden min-w-0 md:block">
-            <div className="truncate text-sm font-medium">{user?.username}</div>
-            <div className="font-mono text-[11px] uppercase tracking-wider text-subtle">{user?.role}</div>
+        <div
+          id="account-tools"
+          className={clsx(
+            "grid-cols-2 gap-2 border-t border-line p-4 md:grid",
+            menuOpen ? "grid" : "hidden",
+          )}
+        >
+          <div className="col-span-2 mb-1 flex min-w-0 flex-col">
+            <span className="truncate font-medium">{user?.full_name || user?.username}</span>
+            <span className="truncate text-xs text-muted">
+              <span className="capitalize">{user?.role}</span>
+              {user?.full_name && ` · @${user.username}`}
+            </span>
           </div>
           <button
             type="button"
-            className="btn-ghost btn-sm md:w-full"
+            className="btn-ghost btn-sm min-h-9 px-1"
             onClick={() => setChangingPassword(true)}
           >
             <KeyRound size={14} aria-hidden="true" /> Password
           </button>
           <button
             type="button"
-            className="btn-ghost btn-sm md:w-full"
+            className="btn-ghost btn-sm min-h-9 px-1"
             disabled={signingOut}
             onClick={async () => {
               if (signingOut) return;
@@ -151,7 +188,11 @@ export default function AppLayout() {
           </button>
         </div>
       </aside>
-      <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto p-4 outline-none md:p-6">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="min-w-0 flex-1 overflow-auto p-4 outline-none md:p-6"
+      >
         <Outlet />
       </main>
       <ChangePasswordModal open={changingPassword} onClose={() => setChangingPassword(false)} />

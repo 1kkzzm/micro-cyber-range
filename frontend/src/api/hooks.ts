@@ -103,13 +103,20 @@ export const useUsers = (q: string, offset: number) =>
     queryFn: () => api<Page<User>>(`/users?${new URLSearchParams({ q, offset: String(offset) })}`),
   });
 
-export const useScenarios = (live = false, offset = 0) =>
-  useQuery({
-    queryKey: offset ? [...qk.scenarios, offset] : qk.scenarios,
-    queryFn: () => api<Page<ScenarioSummary>>(offset ? `/scenarios?offset=${offset}` : "/scenarios"),
-    refetchInterval: live ? 5000 : false,
+export function useScenarios(live = false, offset = 0, q = "") {
+  const params = new URLSearchParams();
+  if (offset) params.set("offset", String(offset));
+  if (q) params.set("q", q);
+  const key = offset ? [...qk.scenarios, offset] : qk.scenarios;
+  return useQuery({
+    queryKey: q ? [...key, { q }] : key,
+    queryFn: ({ signal }) => api<Page<ScenarioSummary>>(
+      params.size ? `/scenarios?${params}` : "/scenarios", { signal }
+    ),
+    refetchInterval: live ? 30_000 : false,
     refetchOnWindowFocus: live,
   });
+}
 
 export async function loadScenarioRevision(id: string) {
   const { data, headers } = await apiResponse<Scenario>(`/scenarios/${id}`);
@@ -125,12 +132,11 @@ export const useScenario = (id?: string) =>
     enabled: Boolean(id),
   });
 
-export const useAssignments = (scenario?: string, live = false) =>
+export const useAssignments = (scenario: string) =>
   useQuery({
     queryKey: ["assignments", scenario],
-    queryFn: () => api<Assignment[]>(`/assignments${scenario ? `?scenario_id=${scenario}` : ""}`),
-    refetchInterval: live ? 5000 : false,
-    refetchOnWindowFocus: live,
+    queryFn: ({ signal }) => api<Assignment[]>(`/assignments?scenario_id=${scenario}`, { signal }),
+    refetchOnWindowFocus: true,
   });
 
 export const useAssignmentStudents = (q: string) =>
@@ -146,7 +152,8 @@ export const useSandboxes = (filters = "", offset = 0) => {
   const query = params.toString();
   return useQuery({
     queryKey: offset > 0 ? [...qk.sandboxes, filters, offset] : [...qk.sandboxes, filters],
-    queryFn: () => api<Page<Sandbox>>(`/sandboxes${query ? `?${query}` : ""}`),
+    queryFn: ({ signal }) => api<Page<Sandbox>>(`/sandboxes${query ? `?${query}` : ""}`, { signal }),
+    refetchOnWindowFocus: true,
     refetchInterval: (queryState) => queryState.state.data?.items.some(
       (sandbox) => transientStatuses.includes(sandbox.status),
     ) ? 2000 : false,

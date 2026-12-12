@@ -35,8 +35,8 @@ from app.core.security import (
 )
 from app.models import User
 from app.schemas.auth import AccessToken, ChangePasswordRequest, LoginRequest, WsTicket
-from app.schemas.user import UserOut
-from app.services import audit, event_bus, refresh_tokens
+from app.schemas.user import RegistrationReceipt, StudentRegistration, UserOut
+from app.services import accounts, audit, event_bus, refresh_tokens
 from app.services import ws_ticket as tickets
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -143,6 +143,34 @@ def _cookie_options(request: Request) -> dict:
         "samesite": "strict",
         "secure": _is_https(request),
     }
+
+
+@router.post(
+    "/register",
+    status_code=201,
+    response_model=RegistrationReceipt,
+    responses={
+        409: {"description": "Account already exists"},
+        429: {"description": "Too many registrations"},
+        503: {"description": "Registration temporarily unavailable"},
+    },
+)
+async def register(body: StudentRegistration, request: Request, db: DbSession):
+    """Create a student account without granting any classroom assignments."""
+    window = 60
+    try:
+        async with asyncio.timeout(1.0):
+            allowed = await _sliding_window_allow(
+                event_bus.get_async_redis(), f"auth:rl:register:{_client_ip(request)}", 20, window
+            )
+    except (RedisError, RuntimeError, TimeoutError) as exc:
+        raise HTTPException(503, "Registration is temporarily unavailable.") from exc
+    if not allowed:
+        raise HTTPException(
+            429, "Please try again in a minute.", headers={"Retry-After": str(window)}
+        )
+    user = await accounts.create(db, body)
+    return RegistrationReceipt(username=user.username)
 
 
 async def _authenticate(db: DbSession, request: Request, username: str, password: str) -> User:

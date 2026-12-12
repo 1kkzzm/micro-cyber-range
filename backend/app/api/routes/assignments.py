@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import func, select
@@ -38,6 +39,8 @@ async def assign(body: AssignmentCreate, db: DbSession, user: StaffUser):
             )
         ).all()
     }
+    # SQLite stores wall time without its offset. Normalize while we still know the zone.
+    due_at = body.due_at.astimezone(UTC) if body.due_at else None
     rows = []
     created_ids: list[str] = []
     for student_id in student_ids:
@@ -47,7 +50,7 @@ async def assign(body: AssignmentCreate, db: DbSession, user: StaffUser):
                 scenario_id=body.scenario_id,
                 student_id=student_id,
                 assigned_by=user.id,
-                due_at=body.due_at,
+                due_at=due_at,
             )
             db.add(row)
             created_ids.append(str(student_id))

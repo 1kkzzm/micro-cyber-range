@@ -93,6 +93,7 @@ async def list_sandboxes(
     owner_id: uuid.UUID | None = None,
     scenario_id: uuid.UUID | None = None,
     cleanup_blocked: bool | None = None,
+    include_destroyed: bool = True,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
@@ -103,6 +104,7 @@ async def list_sandboxes(
         owner_id=owner_id,
         scenario_id=scenario_id,
         cleanup_blocked=cleanup_blocked,
+        include_destroyed=include_destroyed,
         limit=limit,
         offset=offset,
     )

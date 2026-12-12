@@ -24,10 +24,10 @@ from app.schemas.common import Page
 from app.schemas.sandbox import TopologyGraph
 from app.schemas.scenario import (
     ScenarioCreate,
+    ScenarioListItem,
     ScenarioOut,
     ScenarioProgressOut,
     ScenarioPublic,
-    ScenarioSummary,
     ScenarioUpdate,
     ValidationResult,
 )
@@ -90,14 +90,15 @@ async def preview_topology(
     return graph_service.topology_to_graph(topo)
 
 
-@router.get("", response_model=Page[ScenarioSummary])
+@router.get("", response_model=Page[ScenarioListItem])
 async def list_scenarios(
     db: DbSession,
     user: CurrentUser,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    q: str = Query("", max_length=200),
 ):
-    return await scenario_service.list_scenarios(db, user, limit, offset)
+    return await scenario_service.list_scenarios(db, user, limit, offset, q.strip())
 
 
 @router.post("", response_model=ScenarioOut, status_code=201, responses={201: {"headers": CREATED}})

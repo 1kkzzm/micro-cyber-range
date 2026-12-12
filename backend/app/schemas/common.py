@@ -1,10 +1,19 @@
 from __future__ import annotations
 
-from typing import Generic, TypeVar
+from datetime import UTC, datetime
+from typing import Annotated, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict
 
 T = TypeVar("T")
+
+
+def _with_timezone(value: datetime) -> datetime:
+    # SQLite omits the UTC offset on read. Browsers interpret naive timestamps as local time.
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+Timestamp = Annotated[datetime, AfterValidator(_with_timezone)]
 
 
 class ORMModel(BaseModel):

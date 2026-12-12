@@ -14,8 +14,8 @@ export const KIND_STYLE: Record<string, { color: string }> = {
 };
 
 export const STATUS_COLOR: Record<string, string> = {
-  running: "#9fef00",
-  up: "#9fef00",
+  running: "#74e4ca",
+  up: "#74e4ca",
   created: "#ffaf00",
   pending: "#ffaf00",
   stopped: "#6d7d99",
